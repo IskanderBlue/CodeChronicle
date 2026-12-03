@@ -63,8 +63,8 @@ def extract_keywords():
     filtered_keywords = sorted(kw for kw in keywords if is_searchable_keyword(kw))
 
     # Write to data/keywords.py
-    output_path = os.path.join("config", "keywords.py")
-    os.makedirs("config", exist_ok=True)
+    output_path = os.path.join("data", "keywords.py")
+    os.makedirs("data", exist_ok=True)
 
     with open(output_path, "w", encoding="utf-8") as f:
         f.write('"""\nAuto-generated building code keywords derived from map files.\n"""\n\n')

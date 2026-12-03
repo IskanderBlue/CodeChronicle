@@ -45,6 +45,7 @@ clone at all, and so it is the only one that runs in CI.
 """
 
 import re
+import unicodedata
 
 from data.keywords import VALID_KEYWORDS
 
@@ -53,42 +54,39 @@ from data.keywords import VALID_KEYWORDS
 #: — so nothing derived can live beside it.
 KEYWORD_SET = frozenset(VALID_KEYWORDS)
 
-#: Vendored from ``chronicle_mapping.shared.mcp_imports``, which extends the
+#: Vendored from ``chronicle_mapping.shared.keywords``, which extends the
 #: upstream MCP set with domain filler.  Several entries look wrong for a query
 #: — ``building``, ``minimum``, ``code`` — but they are right: the same filter
 #: ran over every provision, so no provision's ``keyword_counts`` holds them.
 #: Keeping such a word would produce a term that matches nothing.
 STOPWORDS = frozenset({
-    'a', 'about', 'above', 'accordance', 'additional', 'after', 'align', 'all', 'also',
-    'an', 'and', 'annex', 'annexes', 'any', 'appendices', 'appendix', 'applicable',
+    'a', 'about', 'above', 'accordance', 'additional', 'after', 'all', 'also', 'an',
+    'and', 'annex', 'annexes', 'any', 'appendices', 'appendix', 'applicable',
     'application', 'applied', 'applies', 'apply', 'are', 'article', 'articles', 'as',
-    'at', 'based', 'be', 'been', 'before', 'being', 'below', 'between', 'black',
-    'border', 'border-bottom', 'border-collapse', 'border-left', 'border-right',
-    'border-top', 'both', 'building', 'buildings', 'but', 'by', 'can', 'cellpadding',
-    'cellspacing', 'certain', 'classified', 'clause', 'clauses', 'code', 'collapse',
-    'colspan', 'commentaries', 'commentary', 'compliance', 'comply', 'conform',
+    'at', 'based', 'be', 'been', 'before', 'being', 'below', 'between', 'both',
+    'building', 'buildings', 'but', 'by', 'can', 'certain', 'classified', 'clause',
+    'clauses', 'code', 'commentaries', 'commentary', 'compliance', 'comply', 'conform',
     'conformance', 'conforming', 'conforms', 'considered', 'constructed', 'contained',
     'could', 'described', 'design', 'designed', 'determined', 'did', 'division',
     'divisions', 'do', 'does', 'down', 'due', 'each', 'eight', 'entitled', 'every',
-    'except', 'figure', 'figures', 'five', 'following', 'font-weight', 'for', 'forming',
-    'found', 'four', 'from', 'general', 'given', 'greater', 'guide', 'had', 'has',
-    'have', 'having', 'how', 'however', 'if', 'in', 'include', 'included', 'includes',
+    'except', 'figure', 'figures', 'five', 'following', 'for', 'forming', 'found',
+    'four', 'from', 'general', 'given', 'greater', 'guide', 'had', 'has', 'have',
+    'having', 'how', 'however', 'if', 'in', 'include', 'included', 'includes',
     'including', 'information', 'installation', 'installed', 'intended', 'into', 'is',
     'it', 'its', 'just', 'least', 'less', 'listed', 'located', 'location', 'made',
     'max', 'maximum', 'may', 'means', 'might', 'min', 'minimum', 'more', 'most', 'must',
-    'nbc', 'need', 'nine', 'no', 'not', 'note', 'notes', 'nowrap', 'number', 'of',
-    'off', 'on', 'one', 'only', 'or', 'other', 'out', 'over', 'own', 'padding', 'part',
-    'parts', 'per', 'permitted', 'provide', 'provided', 'provision', 'provisions',
-    'refer', 'reference', 'references', 'referred', 'required', 'requirement',
-    'requirements', 'rowspan', 'same', 'scope', 'section', 'sections', 'see',
-    'sentence', 'sentences', 'seven', 'shall', 'should', 'single', 'six', 'so', 'solid',
-    'some', 'specified', 'standard', 'standards', 'style', 'sub', 'subsection',
-    'subsections', 'such', 'sup', 'supported', 'table', 'tables', 'taken', 'tbody',
-    'ten', 'text-align', 'than', 'that', 'the', 'thead', 'their', 'then', 'there',
-    'these', 'they', 'this', 'those', 'three', 'through', 'to', 'total', 'two', 'type',
-    'types', 'under', 'unless', 'up', 'use', 'used', 'using', 'valign', 'various',
-    'was', 'were', 'what', 'when', 'where', 'whether', 'which', 'white-space', 'who',
-    'whom', 'whose', 'why', 'will', 'with', 'within', 'without', 'would',
+    'nbc', 'need', 'nine', 'no', 'not', 'note', 'notes', 'number', 'of', 'off', 'on',
+    'one', 'only', 'or', 'other', 'out', 'over', 'own', 'part', 'parts', 'per',
+    'permitted', 'provide', 'provided', 'provision', 'provisions', 'refer', 'reference',
+    'references', 'referred', 'required', 'requirement', 'requirements', 'same',
+    'scope', 'section', 'sections', 'see', 'sentence', 'sentences', 'seven', 'shall',
+    'should', 'single', 'six', 'so', 'some', 'specified', 'standard', 'standards',
+    'subsection', 'subsections', 'such', 'supported', 'table', 'tables', 'taken', 'ten',
+    'than', 'that', 'the', 'their', 'then', 'there', 'these', 'they', 'this', 'those',
+    'three', 'through', 'to', 'total', 'two', 'type', 'types', 'under', 'unless', 'up',
+    'use', 'used', 'using', 'various', 'was', 'were', 'what', 'when', 'where',
+    'whether', 'which', 'who', 'whom', 'whose', 'why', 'will', 'with', 'within',
+    'without', 'would',
 })
 
 #: Letter-initial, so a bare number never becomes a term.  The ids a query
@@ -104,6 +102,15 @@ _DOT_MARKER = "-dot-"
 #: Shortest term the tokenizer keeps.  CCM's rule, and the vocabulary was built
 #: under it.
 _MIN_LENGTH = 2
+
+
+def _fold_accents(text: str) -> str:
+    """*text* in its compatibility decomposition (NFKD), without the combining marks.
+
+    CCM's ``fold_accents``: "Québec" is the term ``quebec`` on both sides, so a
+    reader who types the accent and a reader who does not both match.
+    """
+    return "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
 
 
 def _split_hyphenated(word: str) -> list[str]:
@@ -135,7 +142,7 @@ def tokenize(text: str) -> list[str]:
     """
     if not text or not text.strip():
         return []
-    hidden = _OBJECTIVE_CODE_RE.sub(rf"\1{_DOT_MARKER}\2", text)
+    hidden = _OBJECTIVE_CODE_RE.sub(rf"\1{_DOT_MARKER}\2", _fold_accents(text))
     words: list[str] = []
     for match in _WORD_RE.findall(hidden.lower()):
         words.extend(_split_hyphenated(match))

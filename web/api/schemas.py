@@ -37,7 +37,7 @@ class TableOut(Schema):
     """A table belonging to the provision version."""
 
     id: str
-    caption: str
+    title: str
     #: The table as e-Laws marks it up.  Empty when the edition ships the table
     #: only as a page scan.
     html: str

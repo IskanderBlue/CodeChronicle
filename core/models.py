@@ -1882,7 +1882,7 @@ class ProvisionVersionTable(models.Model):
         CodeEditionProvisionVersion, on_delete=models.CASCADE, related_name="tables",
     )
     table_id = models.CharField(max_length=200)
-    caption = models.CharField(max_length=500, blank=True, default="")
+    title = models.CharField(max_length=500, blank=True, default="")
     images = models.JSONField(default=list)
     html = models.TextField(blank=True, default="")
     notes = models.TextField(blank=True, default="")

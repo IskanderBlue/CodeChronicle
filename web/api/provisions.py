@@ -134,7 +134,7 @@ def provision_out(version: CodeEditionProvisionVersion) -> ProvisionOut:
         tables=[
             TableOut(
                 id=table.table_id,
-                caption=table.caption,
+                title=table.title,
                 html=table.html,
                 notes=table.notes,
             )

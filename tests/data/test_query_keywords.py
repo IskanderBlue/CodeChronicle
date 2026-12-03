@@ -57,6 +57,17 @@ CCM_SAMPLES: dict[str, dict[str, int]] = {
     "minimum ceiling height in a basement bedroom": {
         "ceiling": 1, "height": 1, "basement": 1, "bedroom": 1,
     },
+    "Bureau de Normalisation du Québec": {
+        "bureau": 1, "normalisation": 1, "quebec": 1,
+    },
+    "650ºC factory-built chimneys and the ﬁre separation": {
+        "factory": 1, "built": 1, "chimneys": 1, "fire": 1, "separation": 1,
+    },
+    "solid fuel furnace, firewall collapse, black steel pipe, combustible padding, mansard style roof": {
+        "solid": 1, "fuel": 1, "furnace": 1, "firewall": 1, "collapse": 1,
+        "black": 1, "steel": 1, "pipe": 1, "combustible": 1, "padding": 1,
+        "mansard": 1, "style": 1, "roof": 1,
+    },
 }
 
 
@@ -71,6 +82,7 @@ _DRIFT_SAMPLES = tuple(CCM_SAMPLES) + (
     "smoke alarms, carbon-monoxide alarms and sprinklers",
     "a 1 070 mm guard around a landing",
     "wood-frame construction: joists, rafters and lintels",
+    "Fédération Internationale de Natation",
 )
 
 
@@ -151,6 +163,26 @@ class TestNoDriftFromCCM:
         theirs = _run_ccm((text,))[text]
         assert theirs == {"guard": 1, "height": 1, "9.8.8.3.": 1}
         assert tokenize(text) == ["guard", "height"]
+
+    def test_stopwords_match_ccm(self) -> None:
+        """Both repositories must carry the exact same STOPWORDS set."""
+        python = _ccm_python()
+        assert python is not None
+        done = subprocess.run(
+            [
+                str(python),
+                "-c",
+                "import sys, json; sys.path.insert(0, 'src');"
+                "from chronicle_mapping.shared.keywords import STOPWORDS;"
+                "print(json.dumps(sorted(STOPWORDS)))",
+            ],
+            cwd=str(_CCM),
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        assert done.returncode == 0, done.stderr
+        assert set(STOPWORDS) == set(json.loads(done.stdout))
 
 
 class TestTokenizerMatchesCCM:

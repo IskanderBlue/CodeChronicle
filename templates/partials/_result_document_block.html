@@ -179,8 +179,8 @@
         {% if table.table_id %}
         <span class="shrink-0 font-mono text-[10px] font-bold uppercase tracking-[0.08em] text-secondary bg-secondary-soft px-1.5 py-0.5">Table {{ table.table_id|cut:"Table-" }}</span>
         {% endif %}
-        {% if table.caption %}
-        <span class="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-3">{{ table.caption }}</span>
+        {% if table.title %}
+        <span class="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-3">{{ table.title }}</span>
         {% endif %}
     </p>
     <div x-show="open" x-cloak>
