@@ -55,6 +55,45 @@ def _require_date(value: str | None, field: str) -> date:
     return date.fromisoformat(value)
 
 
+# The keys of every ``regulations[]`` entry (CCM ``contract.edition.Regulation``).
+# ``assets`` is the one optional key: CCM writes it only when the e-Laws
+# filing has images.
+_REGULATION_KEYS = (
+    "reg_id", "role", "amends", "filed_date", "effective_date", "source_doc",
+    "source_url", "source_kind", "clauses", "notes", "commencement",
+)
+
+
+def _check_regulation(reg_data: dict[str, Any]) -> None:
+    """Raise ``CommandError`` when a ``regulations[]`` entry breaks the contract.
+
+    A missing key or an empty source is an edition that CCM built before the
+    contract changed, or a CCM defect; a load with a default would hide the
+    loss of the source link and the page images.
+    """
+    reg_id = reg_data.get("reg_id")
+    missing = [key for key in _REGULATION_KEYS if key not in reg_data]
+    if missing:
+        raise CommandError(f"Regulation {reg_id!r} has no {', '.join(missing)}.")
+    if reg_data["role"] not in Regulation.Role.values:
+        raise CommandError(f"Regulation {reg_id!r} has the unknown role {reg_data['role']!r}.")
+    for key in ("source_doc", "source_url"):
+        if not reg_data[key]:
+            raise CommandError(f"Regulation {reg_id!r} has an empty {key}.")
+    if reg_data["source_kind"] not in Regulation.SourceKind.values:
+        raise CommandError(
+            f"Regulation {reg_id!r} has the unknown source_kind {reg_data['source_kind']!r}."
+        )
+    is_base = reg_data["role"] == Regulation.Role.BASE
+    if is_base != (reg_data["amends"] is None):
+        raise CommandError(
+            f"Regulation {reg_id!r}: amends must be null for the base regulation "
+            f"only (role {reg_data['role']!r}, amends {reg_data['amends']!r})."
+        )
+    if not isinstance(reg_data["commencement"], list):
+        raise CommandError(f"Regulation {reg_id!r}: commencement must be a list.")
+
+
 def _asset_fields(asset_data: dict[str, Any]) -> dict[str, Any] | None:
     """Read the five manifest keys both asset scopes share.
 
@@ -369,7 +408,9 @@ class Command(BaseCommand):
 
         with transaction.atomic():
             code, edition = self._load_edition(data)
-            reg_lookup = self._load_regulations(edition, data.get("regulations", []))
+            if "regulations" not in data:
+                raise CommandError("Edition JSON has no 'regulations'.")
+            reg_lookup = self._load_regulations(edition, data["regulations"])
             clause_lookup = self._load_clauses(reg_lookup, data.get("regulations", []))
             asset_count = self._load_assets(reg_lookup, data.get("regulations", []))
             prov_lookup = self._load_provisions(edition, data.get("provisions", []))
@@ -514,30 +555,36 @@ class Command(BaseCommand):
         reg_lookup: dict[str, Regulation] = {}
 
         for reg_data in regulations:
+            _check_regulation(reg_data)
             reg_id = reg_data["reg_id"]
             reg = Regulation.objects.create(
                 reg_id=reg_id,
                 edition=edition,
-                role=reg_data.get("role", Regulation.Role.AMENDMENT),
-                filed_date=_parse_date(reg_data.get("filed_date")),
+                role=reg_data["role"],
+                filed_date=_parse_date(reg_data["filed_date"]),
                 effective_date=_require_date(
-                    reg_data.get("effective_date"), f"{reg_id}.effective_date",
+                    reg_data["effective_date"], f"{reg_id}.effective_date",
                 ),
-                source_pdf=reg_data.get("source_pdf", ""),
-                source_pages=reg_data.get("source_pages"),
-                source_url=reg_data.get("source_url", ""),
-                source_kind=reg_data.get("source_kind", ""),
-                commencement=reg_data.get("commencement"),
+                source_doc=reg_data["source_doc"],
+                source_url=reg_data["source_url"],
+                source_kind=reg_data["source_kind"],
+                commencement=reg_data["commencement"],
             )
             reg_lookup[reg_id] = reg
 
         # Second pass: set amends FK
         for reg_data in regulations:
-            amends_id = reg_data.get("amends")
-            if amends_id and amends_id in reg_lookup:
-                reg = reg_lookup[reg_data["reg_id"]]
-                reg.amends = reg_lookup[amends_id]
-                reg.save(update_fields=["amends"])
+            amends_id = reg_data["amends"]
+            if amends_id is None:
+                continue
+            if amends_id not in reg_lookup:
+                raise CommandError(
+                    f"Regulation {reg_data['reg_id']!r} amends {amends_id!r}, "
+                    f"which is not a regulation of this edition."
+                )
+            reg = reg_lookup[reg_data["reg_id"]]
+            reg.amends = reg_lookup[amends_id]
+            reg.save(update_fields=["amends"])
 
         return reg_lookup
 

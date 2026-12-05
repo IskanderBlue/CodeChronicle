@@ -69,6 +69,47 @@ class TestLoadEdition:
         assert amendment.amends == base
         assert amendment.filed_date == date(1998, 1, 27)
 
+    def test_creates_regulation_sources(self, edition_json: Path) -> None:
+        call_command("load_edition", "--source", str(edition_json))
+
+        base = Regulation.objects.get(reg_id="403/97")
+        assert base.source_doc == "ont_reg_1997_v2.pdf"
+        assert base.source_url == "https://archive.org/details/v2ontarioregulatio1997ontauoft"
+        assert base.source_kind == Regulation.SourceKind.ARCHIVE_GAZETTE
+
+    @pytest.mark.parametrize(
+        ("key", "value", "message"),
+        [
+            ("source_doc", None, "has no source_doc"),
+            ("source_url", None, "has no source_url"),
+            ("source_kind", None, "has no source_kind"),
+            ("role", None, "has no role"),
+            ("commencement", None, "has no commencement"),
+            ("source_doc", "", "has an empty source_doc"),
+            ("source_url", "", "has an empty source_url"),
+            ("source_kind", "gazette", "unknown source_kind 'gazette'"),
+            ("role", "amending", "unknown role 'amending'"),
+            ("amends", None, "amends must be null for the base regulation only"),
+            ("amends", "999/99", "amends '999/99', which is not a regulation"),
+        ],
+    )
+    def test_regulation_that_breaks_the_contract_raises(
+        self, edition_json: Path, tmp_path: Path, key: str, value: str | None, message: str,
+    ) -> None:
+        """``value`` None removes the key from the amendment 22/98."""
+        data = json.loads(edition_json.read_text(encoding="utf-8"))
+        amendment = next(r for r in data["regulations"] if r["reg_id"] == "22/98")
+        if value is None and key != "amends":
+            del amendment[key]
+        else:
+            amendment[key] = value
+        broken = tmp_path / "OBC_1997_broken.json"
+        broken.write_text(json.dumps(data), encoding="utf-8")
+
+        with pytest.raises(CommandError, match=message):
+            call_command("load_edition", "--source", str(broken))
+        assert Regulation.objects.count() == 0
+
     def test_creates_clauses(self, edition_json: Path) -> None:
         call_command("load_edition", "--source", str(edition_json))
 
@@ -195,12 +236,13 @@ class TestLoadEdition:
     def test_commencement_fields_default_when_absent(
         self, edition_json: Path,
     ) -> None:
-        """Regulations/clauses without the new keys ingest with safe
-        defaults (None / "") — the fields are optional in the contract."""
+        """Clauses without the new keys ingest with safe defaults
+        (None / "") — the clause fields are optional in the contract.  A
+        regulation must have ``commencement``; an empty list loads as is."""
         call_command("load_edition", "--source", str(edition_json))
 
         base = Regulation.objects.get(reg_id="403/97")
-        assert base.commencement is None
+        assert base.commencement == []
 
         cl = RegulationClause.objects.get(clause_id="15.(1)")
         assert cl.effective_date is None
@@ -778,8 +820,11 @@ class TestLoadEdition:
             "amends": "403/97",
             "filed_date": "1999-06-01",
             "effective_date": "1998-04-06",
-            "source_pdf": "ont_reg_1999.pdf",
-            "source_pages": [1, 5],
+            "source_doc": "ont_reg_1999_v1.pdf",
+            "source_url": "https://archive.org/details/ontarioregulatio1999ontauoft",
+            "source_kind": "archive_gazette",
+            "notes": [],
+            "commencement": [],
             "clauses": [{
                 "clause_id": "2",
                 "parent_clause": "2",

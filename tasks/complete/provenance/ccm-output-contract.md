@@ -52,6 +52,19 @@ the editions that actually carry non-empty bboxes declare it).
 All regulations for this edition (base + amendments), ordered by
 effective date then filing date.
 
+`source_doc` is the source file of the regulation: the gazette `.pdf` or the
+e-Laws `<filing>.html`. It is never empty. The field was `source_pdf` before
+2026-12-04.
+
+Each entry has these keys: `reg_id`, `role`, `amends`, `filed_date`,
+`effective_date`, `source_doc`, `source_url`, `source_kind`, `clauses`,
+`notes` and `commencement`. `amends` is `null` only for the base regulation.
+`source_url` is not empty, and `source_kind` is a `Regulation.SourceKind`
+value. `assets` is the one optional key: an entry has it only when the e-Laws
+filing has images. `load_edition` raises on an entry that breaks these rules.
+The contract has no `source_pages` after 2026-12-04, because CCM never wrote
+it.
+
 ```json
 {
   "reg_id": "403/97",
@@ -59,9 +72,12 @@ effective date then filing date.
   "amends": null,
   "filed_date": "1997-11-03",
   "effective_date": "1998-04-06",
-  "source_pdf": "ont_reg_1997_v3.pdf",
-  "source_pages": [1, 400],
-  "clauses": []
+  "source_doc": "ont_reg_1997_v2.pdf",
+  "source_url": "https://archive.org/details/v2ontarioregulatio1997ontauoft",
+  "source_kind": "archive_gazette",
+  "clauses": [],
+  "notes": [],
+  "commencement": []
 }
 ```
 
@@ -72,8 +88,11 @@ effective date then filing date.
   "amends": "403/97",
   "filed_date": "1998-01-27",
   "effective_date": "1998-04-06",
-  "source_pdf": "ont_reg_1998_v1.pdf",
-  "source_pages": [29, 51],
+  "source_doc": "ont_reg_1998_v1.pdf",
+  "source_url": "https://archive.org/details/v1ontarioregulatio1998ontauoft",
+  "source_kind": "archive_gazette",
+  "notes": [],
+  "commencement": [],
   "clauses": [
     {
       "clause_id": "1.(1)",
@@ -200,10 +219,10 @@ both are present; otherwise render as a back-pointer-only row.
 ### `clauses[].page`, `clauses[].bbox`
 
 Locate the clause on its gazette source page. The regulation detail view
-shows the full page (`documents/{source_pdf}/{page}.webp`) with an
+shows the full page (`documents/{source_doc}/{page}.webp`) with an
 overlay marking where the clause sits.
 
-- `page`: 1-based page number in `source_pdf`.
+- `page`: 1-based page number in `source_doc`.
 - `bbox`: `{x, y, w, h}` of the clause **body region** on that page, in
   the same `bbox_format` fraction system as the image bboxes (top-left
   origin, all 0–1; overlay position is value × 100% directly).
@@ -987,13 +1006,13 @@ uncropped image. No `id_bbox`: `bboxes[0]` is the start anchor.
 
 Regulation browsing in CodeChronicle shows gazette pages for each clause.
 These are source document pages referenced by `RegulationClause.page` +
-the regulation's `source_pdf`:
+the regulation's `source_doc`:
 
 ```
-documents/{source_pdf}/{page}.webp
+documents/{source_doc}/{page}.webp
 ```
 
-CodeChronicle constructs the path from the regulation's `source_pdf` and
+CodeChronicle constructs the path from the regulation's `source_doc` and
 the clause's `page` number.
 
 ## What CodeChronicle Does NOT Expect

@@ -1199,8 +1199,8 @@ class Regulation(models.Model):
     )
     filed_date = models.DateField(null=True, blank=True)
     effective_date = models.DateField()
-    source_pdf = models.CharField(max_length=200, blank=True, default="")
-    source_pages = models.JSONField(null=True, blank=True)
+    # The source file: the gazette .pdf or the e-Laws <filing>.html.
+    source_doc = models.CharField(max_length=200, blank=True, default="")
     source_url = models.URLField(
         max_length=500,
         blank=True,

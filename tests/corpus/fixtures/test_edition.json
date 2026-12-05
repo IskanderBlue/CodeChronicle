@@ -16,12 +16,12 @@
       "amends": null,
       "filed_date": "1997-11-03",
       "effective_date": "1998-04-06",
-      "source_pdf": "ont_reg_1997_v3.pdf",
-      "source_pages": [
-        1,
-        400
-      ],
-      "clauses": []
+      "source_doc": "ont_reg_1997_v2.pdf",
+      "source_url": "https://archive.org/details/v2ontarioregulatio1997ontauoft",
+      "source_kind": "archive_gazette",
+      "clauses": [],
+      "notes": [],
+      "commencement": []
     },
     {
       "reg_id": "22/98",
@@ -29,11 +29,11 @@
       "amends": "403/97",
       "filed_date": "1998-01-27",
       "effective_date": "1998-04-06",
-      "source_pdf": "ont_reg_1998_v1.pdf",
-      "source_pages": [
-        29,
-        51
-      ],
+      "source_doc": "ont_reg_1998_v1.pdf",
+      "source_url": "https://archive.org/details/v1ontarioregulatio1998ontauoft",
+      "source_kind": "archive_gazette",
+      "notes": [],
+      "commencement": [],
       "clauses": [
         {
           "clause_id": "1.(1)",
