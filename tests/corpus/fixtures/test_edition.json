@@ -19,7 +19,7 @@
       "source_doc": "ont_reg_1997_v2.pdf",
       "source_url": "https://archive.org/details/v2ontarioregulatio1997ontauoft",
       "source_kind": "archive_gazette",
-      "clauses": [],
+      "reg_clauses": [],
       "notes": [],
       "commencement": []
     },
@@ -34,15 +34,15 @@
       "source_kind": "archive_gazette",
       "notes": [],
       "commencement": [],
-      "clauses": [
+      "reg_clauses": [
         {
-          "clause_id": "1.(1)",
-          "parent_clause": "1",
+          "reg_clause_id": "1.(1)",
+          "parent_reg_clause": "1",
           "action": "revoke_and_substitute",
           "target_level": "article",
           "target_id": "1.1.3.2.",
           "target_division": "B",
-          "clause_text": "The definitions of \u2018Alternative measure\u2019, \u2018Private sewage disposal system\u2019 and \u2018Sewage system\u2019 set out in Article 1.1.3.2. of the Regulation are revoked and the following substituted",
+          "reg_clause_text": "The definitions of \u2018Alternative measure\u2019, \u2018Private sewage disposal system\u2019 and \u2018Sewage system\u2019 set out in Article 1.1.3.2. of the Regulation are revoked and the following substituted",
           "strike_text": null,
           "sub_text": null,
           "page": 29,
@@ -50,12 +50,12 @@
           "overlay": null
         },
         {
-          "clause_id": "15.(1)",
-          "parent_clause": "15",
+          "reg_clause_id": "15.(1)",
+          "parent_reg_clause": "15",
           "action": "amend_strike_sub",
           "target_level": "sentence",
           "target_id": "3.1.16.1.(6)",
-          "clause_text": "Sentence 3.1.16.1.(6) of the Regulation is amended by striking out \u201cinstitutional occupancies\u201d and substituting \u201ccare or detention occupancies\u201d",
+          "reg_clause_text": "Sentence 3.1.16.1.(6) of the Regulation is amended by striking out \u201cinstitutional occupancies\u201d and substituting \u201ccare or detention occupancies\u201d",
           "strike_text": "institutional occupancies",
           "sub_text": "care or detention occupancies",
           "page": 47,
@@ -75,7 +75,7 @@
       "versions": [
         {
           "version": 0,
-          "clauses": [],
+          "reg_clauses": [],
           "effective_date": "1998-04-06",
           "ineffective_date": null,
           "title": "Application",
@@ -96,7 +96,7 @@
       "versions": [
         {
           "version": 0,
-          "clauses": [],
+          "reg_clauses": [],
           "effective_date": "1998-04-06",
           "ineffective_date": null,
           "title": "Defined Terms",
@@ -119,7 +119,7 @@
       "versions": [
         {
           "version": 0,
-          "clauses": [],
+          "reg_clauses": [],
           "effective_date": "1998-04-06",
           "ineffective_date": "1998-04-06",
           "title": "Definitions",
@@ -139,10 +139,10 @@
         },
         {
           "version": 1,
-          "clauses": [
+          "reg_clauses": [
             {
               "regulation": "22/98",
-              "clause_id": "1.(1)"
+              "reg_clause_id": "1.(1)"
             }
           ],
           "effective_date": "1998-04-06",
@@ -175,7 +175,7 @@
       "versions": [
         {
           "version": 0,
-          "clauses": [],
+          "reg_clauses": [],
           "effective_date": "1998-04-06",
           "ineffective_date": null,
           "title": "General",
@@ -196,7 +196,7 @@
       "versions": [
         {
           "version": 0,
-          "clauses": [],
+          "reg_clauses": [],
           "effective_date": "1998-04-06",
           "ineffective_date": null,
           "title": "Structural Fire Protection",
@@ -221,7 +221,7 @@
       "versions": [
         {
           "version": 0,
-          "clauses": [],
+          "reg_clauses": [],
           "effective_date": "1998-04-06",
           "ineffective_date": null,
           "title": "Fire Separations",
@@ -285,7 +285,7 @@
       "versions": [
         {
           "version": 0,
-          "clauses": [],
+          "reg_clauses": [],
           "effective_date": "1998-04-06",
           "ineffective_date": null,
           "title": "Fire Safety in High Buildings",
@@ -311,7 +311,7 @@
       "versions": [
         {
           "version": 0,
-          "clauses": [],
+          "reg_clauses": [],
           "effective_date": "1998-04-06",
           "ineffective_date": null,
           "title": "Application",
@@ -342,7 +342,7 @@
       "versions": [
         {
           "version": 0,
-          "clauses": [],
+          "reg_clauses": [],
           "effective_date": "1998-04-06",
           "ineffective_date": "1998-04-06",
           "title": "Ventilation Requirements",
@@ -357,10 +357,10 @@
         },
         {
           "version": 1,
-          "clauses": [
+          "reg_clauses": [
             {
               "regulation": "22/98",
-              "clause_id": "1.(1)"
+              "reg_clause_id": "1.(1)"
             }
           ],
           "effective_date": "1998-04-06",
@@ -385,7 +385,7 @@
       "versions": [
         {
           "version": 0,
-          "clauses": [],
+          "reg_clauses": [],
           "effective_date": "1998-04-06",
           "ineffective_date": null,
           "title": "",

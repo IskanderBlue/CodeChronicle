@@ -58,7 +58,7 @@
             </span>
             {% if state == "past" %}<span>Was</span>{% elif state == "never" %}<span>Never</span>{% elif state == "future" %}<span>Not yet</span>{% else %}<span>Currently</span>{% endif %}
             <span>In force</span>
-            {% if not compare_pane and state != "never" %}{% if result.is_added %}<span>&middot; added</span>{% elif result.clause %}<span>&middot; amended</span>{% endif %}{% endif %}
+            {% if not compare_pane and state != "never" %}{% if result.is_added %}<span>&middot; added</span>{% elif result.reg_clause %}<span>&middot; amended</span>{% endif %}{% endif %}
         </div>
         {% endwith %}
 

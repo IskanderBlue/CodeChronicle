@@ -15,7 +15,7 @@ from core.models import (
     CodeEdition,
     CodeEditionProvision,
     CodeEditionProvisionVersion,
-    CodeEditionProvisionVersionClause,
+    CodeEditionProvisionVersionRegClause,
     Consolidation,
     EditionTransition,
     ProvinceCode,
@@ -24,8 +24,8 @@ from core.models import (
     ProvisionDisposition,
     ProvisionMapping,
     ProvisionVersionTable,
+    RegClause,
     Regulation,
-    RegulationClause,
 )
 from corpus.management.commands.load_edition import Command
 
@@ -113,15 +113,15 @@ class TestLoadEdition:
     def test_creates_clauses(self, edition_json: Path) -> None:
         call_command("load_edition", "--source", str(edition_json))
 
-        assert RegulationClause.objects.count() == 2
-        cl = RegulationClause.objects.get(clause_id="1.(1)")
+        assert RegClause.objects.count() == 2
+        cl = RegClause.objects.get(reg_clause_id="1.(1)")
         assert cl.regulation.reg_id == "22/98"
-        assert cl.action == RegulationClause.Action.REVOKE_AND_SUBSTITUTE
-        assert cl.target_level == RegulationClause.TargetLevel.ARTICLE
+        assert cl.action == RegClause.Action.REVOKE_AND_SUBSTITUTE
+        assert cl.target_level == RegClause.TargetLevel.ARTICLE
         assert cl.target_id == "1.1.3.2."
         assert cl.target_division == "B"
 
-        cl2 = RegulationClause.objects.get(clause_id="15.(1)")
+        cl2 = RegClause.objects.get(reg_clause_id="15.(1)")
         assert cl2.strike_text == "institutional occupancies"
         assert cl2.sub_text == "care or detention occupancies"
 
@@ -136,20 +136,20 @@ class TestLoadEdition:
             if reg["reg_id"] == "22/98":
                 reg["commencement"] = [
                     {
-                        "clause": "5(1)", "is_default": True,
+                        "reg_clause": "5(1)", "is_default": True,
                         "effective_date": "1998-04-06", "resolved_provisions": [],
-                        "commencement_clause": "Comes into force on April 6, 1998.",
+                        "commencement_reg_clause": "Comes into force on April 6, 1998.",
                     },
                     {
-                        "clause": "5(2)", "is_default": False,
+                        "reg_clause": "5(2)", "is_default": False,
                         "effective_date": "1999-01-01",
                         "resolved_provisions": ["1.1.3.2.|B"],
-                        "commencement_clause": "Article 1.1.3.2. comes into force "
+                        "commencement_reg_clause": "Article 1.1.3.2. comes into force "
                                                "on January 1, 1999.",
                     },
                 ]
-                for cl in reg["clauses"]:
-                    if cl["clause_id"] == "1.(1)":
+                for cl in reg["reg_clauses"]:
+                    if cl["reg_clause_id"] == "1.(1)":
                         cl["effective_date"] = "1999-01-01"  # deferred / staggered
                         cl["add_text"] = "(FT1 Rating)"
                         cl["add_anchor"] = "after:CSA C22.2 No. 0.3"
@@ -170,7 +170,7 @@ class TestLoadEdition:
         assert reg.commencement[1]["effective_date"] == "1999-01-01"
         assert reg.commencement[1]["resolved_provisions"] == ["1.1.3.2.|B"]
 
-        cl = RegulationClause.objects.get(regulation=reg, clause_id="1.(1)")
+        cl = RegClause.objects.get(regulation=reg, reg_clause_id="1.(1)")
         assert cl.effective_date == date(1999, 1, 1)
         assert cl.add_text == "(FT1 Rating)"
         assert cl.add_anchor == "after:CSA C22.2 No. 0.3"
@@ -185,7 +185,7 @@ class TestLoadEdition:
         self, edition_json: Path, tmp_path: Path,
     ) -> None:
         """Each clause is linked to the commencement entry that set its date
-        (CCM normalises ``resolved_clauses`` to the ``clause_id`` form, so the
+        (CCM normalises ``resolved_reg_clauses`` to the ``reg_clause_id`` form, so the
         ids match directly), with the default entry covering clauses no
         deferred entry claims."""
         data = json.loads(edition_json.read_text(encoding="utf-8"))
@@ -193,35 +193,35 @@ class TestLoadEdition:
             if reg["reg_id"] == "22/98":
                 reg["commencement"] = [
                     {
-                        "clause": "5(1)", "is_default": True,
-                        "effective_date": "1998-04-06", "resolved_clauses": [],
+                        "reg_clause": "5(1)", "is_default": True,
+                        "effective_date": "1998-04-06", "resolved_reg_clauses": [],
                         "source": "parsed",
-                        "commencement_clause": "In force on April 6, 1998.",
+                        "commencement_reg_clause": "In force on April 6, 1998.",
                     },
                     {
-                        "clause": "5(2)", "is_default": False,
+                        "reg_clause": "5(2)", "is_default": False,
                         "effective_date": "1999-01-01",
-                        # Normalised to the clause_id form CCM now emits.
-                        "resolved_clauses": ["1.(1)"],
+                        # Normalised to the reg_clause_id form CCM now emits.
+                        "resolved_reg_clauses": ["1.(1)"],
                         "source": "parsed",
-                        "commencement_clause": "Clause 1 in force on Jan 1, 1999.",
+                        "commencement_reg_clause": "Clause 1 in force on Jan 1, 1999.",
                     },
                 ]
-                for cl in reg["clauses"]:
-                    if cl["clause_id"] == "1.(1)":
+                for cl in reg["reg_clauses"]:
+                    if cl["reg_clause_id"] == "1.(1)":
                         cl["effective_date"] = "1999-01-01"
-        out = tmp_path / "OBC_1997_clause_commencement.json"
+        out = tmp_path / "OBC_1997_reg_clause_commencement.json"
         out.write_text(json.dumps(data), encoding="utf-8")
         call_command("load_edition", "--source", str(out))
 
         reg = Regulation.objects.get(reg_id="22/98")
         # Deferred clause linked to the non-default entry by its resolved id.
-        deferred = RegulationClause.objects.get(regulation=reg, clause_id="1.(1)")
+        deferred = RegClause.objects.get(regulation=reg, reg_clause_id="1.(1)")
         assert deferred.commencement is not None
         assert deferred.commencement["is_default"] is False
         assert deferred.commencement["effective_date"] == "1999-01-01"
         # A clause no deferred entry claims falls under the default entry.
-        other = RegulationClause.objects.get(regulation=reg, clause_id="15.(1)")
+        other = RegClause.objects.get(regulation=reg, reg_clause_id="15.(1)")
         assert other.commencement is not None
         assert other.commencement["is_default"] is True
 
@@ -230,7 +230,7 @@ class TestLoadEdition:
     ) -> None:
         """Clauses of a regulation with no commencement schedule link to None."""
         call_command("load_edition", "--source", str(edition_json))
-        cl = RegulationClause.objects.get(clause_id="1.(1)")
+        cl = RegClause.objects.get(reg_clause_id="1.(1)")
         assert cl.commencement is None
 
     def test_commencement_fields_default_when_absent(
@@ -244,7 +244,7 @@ class TestLoadEdition:
         base = Regulation.objects.get(reg_id="403/97")
         assert base.commencement == []
 
-        cl = RegulationClause.objects.get(clause_id="15.(1)")
+        cl = RegClause.objects.get(reg_clause_id="15.(1)")
         assert cl.effective_date is None
         assert cl.add_text == ""
         assert cl.add_anchor == ""
@@ -290,17 +290,17 @@ class TestLoadEdition:
 
         v0 = versions[0]
         assert v0.version == 0
-        assert v0.contributing_clauses.count() == 0
+        assert v0.contributing_reg_clauses.count() == 0
         assert v0.effective_date == date(1998, 4, 6)
         assert v0.ineffective_date == date(1998, 4, 6)
         assert "Alternative measure" in v0.html
 
         v1 = versions[1]
         assert v1.version == 1
-        assert v1.contributing_clauses.count() == 1
-        first_clause = v1.contributing_clauses.first()
-        assert first_clause is not None
-        assert first_clause.clause_id == "1.(1)"
+        assert v1.contributing_reg_clauses.count() == 1
+        first_reg_clause = v1.contributing_reg_clauses.first()
+        assert first_reg_clause is not None
+        assert first_reg_clause.reg_clause_id == "1.(1)"
         assert v1.ineffective_date is None
         assert "other than Part 8" in v1.html
 
@@ -470,7 +470,7 @@ class TestLoadEdition:
         assert Code.objects.count() == 1
         assert CodeEdition.objects.count() == 1
         assert Regulation.objects.count() == 2
-        assert RegulationClause.objects.count() == 2
+        assert RegClause.objects.count() == 2
         assert CodeEditionProvision.objects.count() == 10
         assert CodeEditionProvisionVersion.objects.count() == 12
         assert ProvisionVersionTable.objects.count() == 1
@@ -778,16 +778,16 @@ class TestLoadEdition:
         self, edition_json: Path, tmp_path: Path,
     ) -> None:
         """A back-pointer stub and a full clause for the same
-        ``(regulation, clause_id)`` collapse to one row."""
+        ``(regulation, reg_clause_id)`` collapse to one row."""
         data = json.loads(edition_json.read_text(encoding="utf-8"))
         # Pick an existing clause and inject a duplicate stub carrying
         # only amended_by — exercises the loader's merge path.
         for reg in data["regulations"]:
             if reg["reg_id"] == "22/98":
-                reg["clauses"].append({
-                    "clause_id": "1.(1)",
+                reg["reg_clauses"].append({
+                    "reg_clause_id": "1.(1)",
                     "amended_by": [
-                        {"reg_id": "999/99", "clause_id": "5", "action": "revoke"}
+                        {"reg_id": "999/99", "reg_clause_id": "5", "action": "revoke"}
                     ],
                 })
         with_stub = tmp_path / "OBC_1997_with_stub.json"
@@ -796,13 +796,13 @@ class TestLoadEdition:
 
         # One row, not two — full clause's payload survives, stub's
         # amended_by is grafted on.
-        rows = RegulationClause.objects.filter(
-            regulation__reg_id="22/98", clause_id="1.(1)",
+        rows = RegClause.objects.filter(
+            regulation__reg_id="22/98", reg_clause_id="1.(1)",
         )
         assert rows.count() == 1
         merged = rows.first()
         assert merged is not None
-        assert merged.action == RegulationClause.Action.REVOKE_AND_SUBSTITUTE  # from full
+        assert merged.action == RegClause.Action.REVOKE_AND_SUBSTITUTE  # from full
         assert merged.amended_by  # from stub
         assert merged.amended_by[0]["reg_id"] == "999/99"
 
@@ -810,7 +810,7 @@ class TestLoadEdition:
         self, edition_json: Path, tmp_path: Path,
     ) -> None:
         """Two contributing clauses on the same version sort by
-        (regulation.filed_date, clause_id) into ``apply_order``."""
+        (regulation.filed_date, reg_clause_id) into ``apply_order``."""
         data = json.loads(edition_json.read_text(encoding="utf-8"))
         # Add a second amending regulation filed AFTER 22/98 and have it
         # also contribute to the 1.1.3.2. v1 version.
@@ -825,22 +825,22 @@ class TestLoadEdition:
             "source_kind": "archive_gazette",
             "notes": [],
             "commencement": [],
-            "clauses": [{
-                "clause_id": "2",
-                "parent_clause": "2",
+            "reg_clauses": [{
+                "reg_clause_id": "2",
+                "parent_reg_clause": "2",
                 "action": "amend_add",
                 "target_level": "article",
                 "target_id": "1.1.3.2.",
-                "clause_text": "Add nothing useful.",
+                "reg_clause_text": "Add nothing useful.",
             }],
         })
         for prov in data["provisions"]:
             if prov["provision_id"] == "1.1.3.2.":
                 for ver in prov["versions"]:
                     if ver["version"] == 1:
-                        ver["clauses"] = [
-                            {"regulation": "99/99", "clause_id": "2"},
-                            {"regulation": "22/98", "clause_id": "1.(1)"},
+                        ver["reg_clauses"] = [
+                            {"regulation": "99/99", "reg_clause_id": "2"},
+                            {"regulation": "22/98", "reg_clause_id": "1.(1)"},
                         ]
         ordered = tmp_path / "OBC_1997_ordered.json"
         ordered.write_text(json.dumps(data), encoding="utf-8")
@@ -850,16 +850,16 @@ class TestLoadEdition:
             provision__provision_id="1.1.3.2.", version=1,
         )
         links = list(
-            CodeEditionProvisionVersionClause.objects
+            CodeEditionProvisionVersionRegClause.objects
             .filter(version=v1)
             .order_by("apply_order")
         )
         assert len(links) == 2
         # 22/98 was filed 1998-01-27; 99/99 was filed 1999-06-01.
         # 22/98 must come first regardless of JSON emission order.
-        assert links[0].clause.regulation.reg_id == "22/98"
+        assert links[0].reg_clause.regulation.reg_id == "22/98"
         assert links[0].apply_order == 0
-        assert links[1].clause.regulation.reg_id == "99/99"
+        assert links[1].reg_clause.regulation.reg_id == "99/99"
         assert links[1].apply_order == 1
 
 

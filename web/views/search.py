@@ -519,7 +519,7 @@ def in_force_versions(
         )
         .exclude(ineffective_date=F("effective_date"))
         .select_related("transition_provision__provision")
-        .prefetch_related("tables", "contributing_clauses__regulation")
+        .prefetch_related("tables", "contributing_reg_clauses__regulation")
         .order_by("provision_id", "version")
     )
     return list(versions)

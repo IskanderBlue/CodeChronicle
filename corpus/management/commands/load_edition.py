@@ -22,7 +22,7 @@ from core.models import (
     CodeEdition,
     CodeEditionProvision,
     CodeEditionProvisionVersion,
-    CodeEditionProvisionVersionClause,
+    CodeEditionProvisionVersionRegClause,
     CorpusCurrency,
     EditionTransition,
     ProvinceCode,
@@ -32,9 +32,9 @@ from core.models import (
     ProvisionMapping,
     ProvisionVersionAsset,
     ProvisionVersionTable,
+    RegClause,
     Regulation,
     RegulationAsset,
-    RegulationClause,
 )
 from core.provision_notes import normalize_loaded_notes
 from corpus.cross_refs import assign_occurrences
@@ -60,7 +60,7 @@ def _require_date(value: str | None, field: str) -> date:
 # filing has images.
 _REGULATION_KEYS = (
     "reg_id", "role", "amends", "filed_date", "effective_date", "source_doc",
-    "source_url", "source_kind", "clauses", "notes", "commencement",
+    "source_url", "source_kind", "reg_clauses", "notes", "commencement",
 )
 
 
@@ -411,12 +411,12 @@ class Command(BaseCommand):
             if "regulations" not in data:
                 raise CommandError("Edition JSON has no 'regulations'.")
             reg_lookup = self._load_regulations(edition, data["regulations"])
-            clause_lookup = self._load_clauses(reg_lookup, data.get("regulations", []))
+            reg_clause_lookup = self._load_reg_clauses(reg_lookup, data.get("regulations", []))
             asset_count = self._load_assets(reg_lookup, data.get("regulations", []))
             prov_lookup = self._load_provisions(edition, data.get("provisions", []))
             version_lookup = self._load_versions(prov_lookup, data.get("provisions", []))
-            clause_link_count = self._load_version_clause_links(
-                version_lookup, clause_lookup, reg_lookup, data.get("provisions", []),
+            reg_clause_link_count = self._load_version_reg_clause_links(
+                version_lookup, reg_clause_lookup, reg_lookup, data.get("provisions", []),
             )
             table_count = self._load_tables(version_lookup, data.get("provisions", []))
             version_asset_count = self._load_version_assets(
@@ -457,11 +457,11 @@ class Command(BaseCommand):
             code_str,
             edition_str,
             len(reg_lookup),
-            len(clause_lookup),
+            len(reg_clause_lookup),
             asset_count,
             len(prov_lookup),
             len(version_lookup),
-            clause_link_count,
+            reg_clause_link_count,
             table_count,
             version_asset_count,
             mapping_count,
@@ -588,16 +588,16 @@ class Command(BaseCommand):
 
         return reg_lookup
 
-    def _load_clauses(
+    def _load_reg_clauses(
         self,
         reg_lookup: dict[str, Regulation],
         regulations: list[dict[str, Any]],
-    ) -> dict[tuple[str, str], RegulationClause]:
-        """Build RegulationClause rows from each regulation's clauses[].
+    ) -> dict[tuple[str, str], RegClause]:
+        """Build RegClause rows from each regulation's clauses[].
 
         Meta-amendment back-pointer stubs (clauses carrying only
-        ``clause_id`` + ``amended_by``, no ``action``/``target_*``) and
-        full clauses for the same ``(regulation, clause_id)`` are merged
+        ``reg_clause_id`` + ``amended_by``, no ``action``/``target_*``) and
+        full clauses for the same ``(regulation, reg_clause_id)`` are merged
         into one row to satisfy the unique constraint.  The full clause
         wins on the populated fields; ``amended_by`` from the stub is
         preserved when the full clause lacks it.
@@ -606,9 +606,9 @@ class Command(BaseCommand):
 
         for reg_data in regulations:
             reg_id = reg_data["reg_id"]
-            for cl_data in reg_data.get("clauses", []):
-                clause_id = cl_data["clause_id"]
-                key = (reg_id, clause_id)
+            for cl_data in reg_data.get("reg_clauses", []):
+                reg_clause_id = cl_data["reg_clause_id"]
+                key = (reg_id, reg_clause_id)
                 existing = merged.get(key)
                 if existing is None:
                     merged[key] = dict(cl_data)
@@ -628,54 +628,54 @@ class Command(BaseCommand):
                             full_ab.append(entry)
                     existing["amended_by"] = full_ab
 
-        commencement_by_clause = self._resolve_clause_commencement(regulations)
+        commencement_by_reg_clause = self._resolve_reg_clause_commencement(regulations)
 
-        clause_lookup: dict[tuple[str, str], RegulationClause] = {}
-        clauses_to_create: list[RegulationClause] = []
-        for (reg_id, clause_id), cl_data in merged.items():
-            clause = RegulationClause(
+        reg_clause_lookup: dict[tuple[str, str], RegClause] = {}
+        reg_clauses_to_create: list[RegClause] = []
+        for (reg_id, reg_clause_id), cl_data in merged.items():
+            reg_clause = RegClause(
                 regulation=reg_lookup[reg_id],
-                clause_id=clause_id,
-                parent_clause=cl_data.get("parent_clause", ""),
+                reg_clause_id=reg_clause_id,
+                parent_reg_clause=cl_data.get("parent_reg_clause", ""),
                 action=cl_data.get("action", ""),
                 target_level=cl_data.get("target_level", ""),
                 target_id=cl_data.get("target_id", ""),
                 target_division=cl_data.get("target_division", ""),
                 target_reg=cl_data.get("target_reg", ""),
                 effective_date=_parse_date(cl_data.get("effective_date")),
-                clause_text=cl_data.get("clause_text", ""),
+                reg_clause_text=cl_data.get("reg_clause_text", ""),
                 strike_text=cl_data.get("strike_text"),
                 sub_text=cl_data.get("sub_text"),
                 add_text=cl_data.get("add_text", ""),
                 add_anchor=cl_data.get("add_anchor", ""),
                 directives=cl_data.get("directives"),
-                commencement=commencement_by_clause.get((reg_id, clause_id)),
+                commencement=commencement_by_reg_clause.get((reg_id, reg_clause_id)),
                 amended_by=cl_data.get("amended_by"),
                 page=cl_data.get("page"),
                 bbox=cl_data.get("bbox"),
                 overlay=cl_data.get("overlay"),
             )
-            clauses_to_create.append(clause)
-            clause_lookup[(reg_id, clause_id)] = clause
+            reg_clauses_to_create.append(reg_clause)
+            reg_clause_lookup[(reg_id, reg_clause_id)] = reg_clause
 
-        if clauses_to_create:
-            RegulationClause.objects.bulk_create(clauses_to_create)
+        if reg_clauses_to_create:
+            RegClause.objects.bulk_create(reg_clauses_to_create)
 
-        return clause_lookup
+        return reg_clause_lookup
 
-    def _resolve_clause_commencement(
+    def _resolve_reg_clause_commencement(
         self, regulations: list[dict[str, Any]],
     ) -> dict[tuple[str, str], dict[str, Any]]:
-        """Map each ``(reg_id, clause_id)`` to the commencement entry that set
+        """Map each ``(reg_id, reg_clause_id)`` to the commencement entry that set
         its ``effective_date`` — the clause-side companion the contract added
-        as ``resolved_clauses`` (CCM provenance contract).
+        as ``resolved_reg_clauses`` (CCM provenance contract).
 
         A regulation's ``commencement`` schedule is a default entry plus
         deferred entries; each deferred entry names the clause ids it governs
-        in ``resolved_clauses``.  We invert that to clause -> entry, with the
+        in ``resolved_reg_clauses``.  We invert that to clause -> entry, with the
         default entry covering any clause no deferred entry claims (its
         ``effective_date`` is then the regulation's blanket date).  CCM now
-        normalises ``resolved_clauses`` to the same form as ``clause_id``, so
+        normalises ``resolved_reg_clauses`` to the same form as ``reg_clause_id``, so
         the ids match directly.  One that matches no clause is warned, not
         silently dropped — it would signal a regression in that normalisation.
         """
@@ -688,17 +688,17 @@ class Command(BaseCommand):
             default_entry = next(
                 (e for e in entries if e.get("is_default")), None
             )
-            clause_ids = {
-                cl["clause_id"] for cl in reg_data.get("clauses", [])
+            reg_clause_ids = {
+                cl["reg_clause_id"] for cl in reg_data.get("reg_clauses", [])
             }
 
             claimed: set[str] = set()
             for entry in entries:
-                for rc in entry.get("resolved_clauses") or []:
-                    if rc not in clause_ids:
+                for rc in entry.get("resolved_reg_clauses") or []:
+                    if rc not in reg_clause_ids:
                         logger.warning(
-                            "Reg %s commencement entry %r: resolved_clauses id "
-                            "%r matches no clause_id", reg_id, entry.get("clause"), rc,
+                            "Reg %s commencement entry %r: resolved_reg_clauses id "
+                            "%r matches no reg_clause_id", reg_id, entry.get("reg_clause"), rc,
                         )
                         continue
                     out[(reg_id, rc)] = entry
@@ -706,7 +706,7 @@ class Command(BaseCommand):
 
             # Clauses no deferred entry claims fall under the default entry.
             if default_entry is not None:
-                for cid in clause_ids:
+                for cid in reg_clause_ids:
                     if cid not in claimed:
                         out.setdefault((reg_id, cid), default_entry)
 
@@ -968,23 +968,23 @@ class Command(BaseCommand):
                     f"effective_date/ineffective_date ranges."
                 )
 
-    def _load_version_clause_links(
+    def _load_version_reg_clause_links(
         self,
         version_lookup: dict[tuple[str, str, int], CodeEditionProvisionVersion],
-        clause_lookup: dict[tuple[str, str], RegulationClause],
+        reg_clause_lookup: dict[tuple[str, str], RegClause],
         reg_lookup: dict[str, Regulation],
         provisions: list[dict[str, Any]],
     ) -> int:
-        """Populate ``CodeEditionProvisionVersionClause`` from
+        """Populate ``CodeEditionProvisionVersionRegClause`` from
         ``versions[].clauses[]``.
 
         Contract: clauses are listed in application order, which is
-        ``(regulation.filed_date, clause_id)``.  CCM commits to this
+        ``(regulation.filed_date, reg_clause_id)``.  CCM commits to this
         ordering on the producer side, but we re-sort defensively so
         ``apply_order`` is a stable projection of the contract rule
         rather than a snapshot of however the producer happened to emit.
         """
-        through_rows: list[CodeEditionProvisionVersionClause] = []
+        through_rows: list[CodeEditionProvisionVersionRegClause] = []
 
         for prov_data in provisions:
             provision_id = prov_data["provision_id"]
@@ -996,37 +996,37 @@ class Command(BaseCommand):
                     continue
 
                 refs: list[tuple[str, str]] = []
-                for cl_ref in ver_data.get("clauses", []) or []:
+                for cl_ref in ver_data.get("reg_clauses", []) or []:
                     reg_id = cl_ref.get("regulation")
-                    clause_id = cl_ref.get("clause_id")
-                    if not reg_id or not clause_id:
+                    reg_clause_id = cl_ref.get("reg_clause_id")
+                    if not reg_id or not reg_clause_id:
                         continue
-                    refs.append((reg_id, clause_id))
+                    refs.append((reg_id, reg_clause_id))
 
                 def _sort_key(ref: tuple[str, str]) -> tuple[date, str]:
-                    reg_id, clause_id = ref
+                    reg_id, reg_clause_id = ref
                     reg = reg_lookup.get(reg_id)
                     filed = reg.filed_date if reg and reg.filed_date else date.min
-                    return (filed, clause_id)
+                    return (filed, reg_clause_id)
 
                 refs.sort(key=_sort_key)
 
                 for apply_order, ref in enumerate(refs):
-                    clause = clause_lookup.get(ref)
-                    if clause is None:
+                    reg_clause = reg_clause_lookup.get(ref)
+                    if reg_clause is None:
                         logger.warning(
                             "Version %s/%s v%d references missing clause %s/%s",
                             provision_id, division, version_num, ref[0], ref[1],
                         )
                         continue
-                    through_rows.append(CodeEditionProvisionVersionClause(
+                    through_rows.append(CodeEditionProvisionVersionRegClause(
                         version=version,
-                        clause=clause,
+                        reg_clause=reg_clause,
                         apply_order=apply_order,
                     ))
 
         if through_rows:
-            CodeEditionProvisionVersionClause.objects.bulk_create(through_rows)
+            CodeEditionProvisionVersionRegClause.objects.bulk_create(through_rows)
 
         return len(through_rows)
 

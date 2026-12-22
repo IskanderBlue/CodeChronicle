@@ -33,7 +33,7 @@
                class="ui-cite inline-flex items-center gap-1">{{ regulation.source_link_label|upper }}<span aria-hidden="true">&#8599;</span></a>
             <span class="text-rule">&middot;</span>
             {% endif %}
-            <span>{{ clauses|length }} CLAUSE{{ clauses|length|pluralize|upper }}</span>
+            <span>{{ reg_clauses|length }} CLAUSE{{ reg_clauses|length|pluralize|upper }}</span>
             <span class="text-rule">&middot;</span>
             <a href="{% url 'web:edition_chain' regulation.edition.pk %}"
                class="text-secondary border-b border-secondary hover:text-secondary-2">VIEW AMENDMENT CHAIN →</a>
@@ -62,23 +62,23 @@
             const obs = new IntersectionObserver((entries) => {
                 entries.forEach((e) => { if (e.isIntersecting) activeId = e.target.id; });
             }, { rootMargin: '-12% 0px -78% 0px', threshold: 0 });
-            $el.querySelectorAll('[data-clause-anchor]').forEach((el) => obs.observe(el));
+            $el.querySelectorAll('[data-reg-clause-anchor]').forEach((el) => obs.observe(el));
          ">
 
         {% comment %} Clause index — sticky, independently scrollable.  A staggered
            (deferred-commencement) clause gets a small highlight dot. {% endcomment %}
         <nav aria-label="Clauses" class="hidden lg:block sticky top-20 self-start max-h-[calc(100vh-6rem)] overflow-y-auto pr-1">
             <div class="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-3 mb-2">
-                Clauses ({{ clauses|length }})
+                Clauses ({{ reg_clauses|length }})
             </div>
             <div class="space-y-0.5">
-                {% for clause in clauses %}
-                <a href="#clause-{{ clause.pk }}"
-                   @click="activeId = 'clause-{{ clause.pk }}'"
-                   :class="activeId === 'clause-{{ clause.pk }}' ? 'border-secondary bg-secondary-soft text-ink' : 'border-transparent text-ink-3 hover:text-ink hover:border-rule'"
+                {% for reg_clause in reg_clauses %}
+                <a href="#reg-clause-{{ reg_clause.pk }}"
+                   @click="activeId = 'reg-clause-{{ reg_clause.pk }}'"
+                   :class="activeId === 'reg-clause-{{ reg_clause.pk }}' ? 'border-secondary bg-secondary-soft text-ink' : 'border-transparent text-ink-3 hover:text-ink hover:border-rule'"
                    class="flex items-center gap-1.5 border-l-2 pl-2.5 pr-1 py-1 font-mono text-[11px] leading-tight transition-colors">
-                    <span class="truncate">cl. {{ clause.clause_id }}</span>
-                    {% if clause.is_staggered %}<span class="ml-auto shrink-0 text-highlight" title="Deferred commencement">&bull;</span>{% endif %}
+                    <span class="truncate">cl. {{ reg_clause.reg_clause_id }}</span>
+                    {% if reg_clause.is_staggered %}<span class="ml-auto shrink-0 text-highlight" title="Deferred commencement">&bull;</span>{% endif %}
                 </a>
                 {% endfor %}
             </div>
@@ -176,8 +176,8 @@
        with a ruled spine); identifying metadata (clause id, action, targets,
        provenance) sits in a 240px margin note.  The bulky source-document image
        spans full width below both columns, sharing one Alpine toggle. {% endcomment %}
-        {% for clause in clauses %}
-        <div id="clause-{{ clause.pk }}" data-clause-anchor
+        {% for reg_clause in reg_clauses %}
+        <div id="reg-clause-{{ reg_clause.pk }}" data-reg-clause-anchor
              class="scroll-mt-24 border-b border-rule-2 py-[22px] target:bg-secondary-soft"
              x-data="{ showSource: false }">
             <div class="grid gap-7 md:grid-cols-[1fr_240px]">
@@ -191,12 +191,12 @@
                over the margin note.  The toggle only appears when content actually
                overflows the cap (measured once in x-init). {% endcomment %}
             <div class="min-w-0 border-l-2 border-rule pl-[18px]">
-                {% if clause.clause_text %}
+                {% if reg_clause.reg_clause_text %}
                 <div x-data="{ expanded: false, overflowing: false }"
                      x-init="$nextTick(() => overflowing = $refs.body.scrollHeight > $refs.body.clientHeight + 4)">
                     <div x-ref="body" class="relative overflow-x-auto overflow-y-hidden"
                          :style="{ maxHeight: expanded ? 'none' : '24rem' }">
-                        <div class="font-serif text-base leading-[1.6] text-ink-2 provision-content">{{ clause.clause_text|safe }}</div>
+                        <div class="font-serif text-base leading-[1.6] text-ink-2 provision-content">{{ reg_clause.reg_clause_text|safe }}</div>
                         <div x-show="!expanded && overflowing" x-cloak
                              class="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-surface to-transparent"></div>
                     </div>
@@ -212,13 +212,13 @@
             {# Margin note: identifier, action, change, targets, provenance. #}
             <aside class="border-l border-rule pl-[18px] font-sans text-[11.5px] leading-[1.55] text-ink-2">
                 <div class="flex flex-wrap items-center gap-[10px] mb-[10px]">
-                    <span class="font-mono text-[15px] font-bold text-ink">cl. {{ clause.clause_id }}</span>
-                    {% if clause.action %}
+                    <span class="font-mono text-[15px] font-bold text-ink">cl. {{ reg_clause.reg_clause_id }}</span>
+                    {% if reg_clause.action %}
                     {% comment %} Square ruled action tag — only revoke* gets the
                        danger (strike) hue; additions get insert; the rest are
                        neutral.  We don't rainbow the page. {% endcomment %}
                     <span class="font-mono text-[10px] font-semibold uppercase tracking-[0.06em] border px-1.5 py-0.5
-                        {% if clause.action == 'revoke' or clause.action == 'revoke_and_substitute' %}text-strike border-strike{% elif clause.action == 'amend_add' %}text-insert border-insert{% else %}text-ink-2 border-rule{% endif %}">{{ clause.get_action_display }}</span>
+                        {% if reg_clause.action == 'revoke' or reg_clause.action == 'revoke_and_substitute' %}text-strike border-strike{% elif reg_clause.action == 'amend_add' %}text-insert border-insert{% else %}text-ink-2 border-rule{% endif %}">{{ reg_clause.get_action_display }}</span>
                     {% endif %}
                 </div>
 
@@ -228,24 +228,24 @@
                    source, any statute dependency).  ``is_staggered`` is computed
                    in the view; ``clause.commencement`` is the resolved
                    CommencementProvenance entry (load_edition). {% endcomment %}
-                {% if clause.effective_date %}
-                <div class="mb-[10px]"{% if clause.commencement %} x-data="{ cmOpen: false }"{% endif %}>
+                {% if reg_clause.effective_date %}
+                <div class="mb-[10px]"{% if reg_clause.commencement %} x-data="{ cmOpen: false }"{% endif %}>
                     <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                         <span class="font-mono text-[9.5px] uppercase tracking-[0.1em] text-ink-3">In force</span>
-                        <span class="font-mono text-[11.5px] {% if clause.is_staggered %}font-semibold text-highlight{% else %}text-ink-2{% endif %}">{{ clause.effective_date|date:"Y-m-d" }}</span>
-                        {% if clause.commencement %}
+                        <span class="font-mono text-[11.5px] {% if reg_clause.is_staggered %}font-semibold text-highlight{% else %}text-ink-2{% endif %}">{{ reg_clause.effective_date|date:"Y-m-d" }}</span>
+                        {% if reg_clause.commencement %}
                         <button type="button" @click.stop="cmOpen = true"
                             title="Why this date? — commencement provenance"
-                            class="inline-flex items-center gap-1 font-mono text-[9px] font-semibold uppercase tracking-[0.06em] border px-1 py-0.5 cursor-pointer transition-colors {% if clause.is_staggered %}text-highlight border-highlight hover:bg-highlight hover:text-secondary-contrast{% else %}text-ink-3 border-rule hover:border-ink-3 hover:text-ink{% endif %}">
-                            {% if clause.is_staggered %}Deferred{% else %}Default{% endif %}
+                            class="inline-flex items-center gap-1 font-mono text-[9px] font-semibold uppercase tracking-[0.06em] border px-1 py-0.5 cursor-pointer transition-colors {% if reg_clause.is_staggered %}text-highlight border-highlight hover:bg-highlight hover:text-secondary-contrast{% else %}text-ink-3 border-rule hover:border-ink-3 hover:text-ink{% endif %}">
+                            {% if reg_clause.is_staggered %}Deferred{% else %}Default{% endif %}
                             <svg class="h-2.5 w-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 11v5m0-8h.01"/></svg>
                         </button>
-                        {% elif clause.is_staggered %}
+                        {% elif reg_clause.is_staggered %}
                         <span class="font-mono text-[9px] font-semibold uppercase tracking-[0.06em] text-highlight border border-highlight px-1 py-0.5">Deferred</span>
                         {% endif %}
                     </div>
-                    {% if clause.commencement %}
-                    {% include "partials/_commencement_modal.html" with commencement=clause.commencement effective_date=clause.effective_date %}
+                    {% if reg_clause.commencement %}
+                    {% include "partials/_commencement_modal.html" with commencement=reg_clause.commencement effective_date=reg_clause.effective_date %}
                     {% endif %}
                 </div>
                 {% endif %}
@@ -263,18 +263,18 @@
                    light.  The verbatim instruction in the main column already
                    tells the whole story, so for those we just say "Multiple".
                 {% endcomment %}
-                {% if clause.directives|length > 1 %}
+                {% if reg_clause.directives|length > 1 %}
                 <div class="mb-[10px]">
                     <div class="font-mono text-[9.5px] uppercase tracking-[0.1em] text-ink-3 mb-1">Change</div>
                     <div class="font-serif text-[13px] italic text-ink-3">Multiple</div>
                 </div>
-                {% elif clause.strike_text %}
+                {% elif reg_clause.strike_text %}
                 <div class="mb-[10px]">
                     <div class="font-mono text-[9.5px] uppercase tracking-[0.1em] text-ink-3 mb-1">Change</div>
                     <div class="font-serif text-[13px] leading-[1.5]">
-                        <del class="text-strike line-through decoration-strike">{{ clause.strike_text|safe }}</del>
+                        <del class="text-strike line-through decoration-strike">{{ reg_clause.strike_text|safe }}</del>
                         <span class="text-ink-3 mx-1.5">→</span>
-                        <span class="text-insert">{{ clause.sub_text|safe }}</span>
+                        <span class="text-insert">{{ reg_clause.sub_text|safe }}</span>
                     </div>
                 </div>
                 {% endif %}
@@ -282,37 +282,37 @@
                 {% comment %} Targets: every provision this clause produced a
                    version of, linked to that version's permalink.  First 3
                    show; the rest collapse behind a toggle.  ``indent`` (set in
-                   _clause_targets) nests descendants under their ancestors. {% endcomment %}
-                {% if clause.targets or clause.target_reg %}
+                   _reg_clause_targets) nests descendants under their ancestors. {% endcomment %}
+                {% if reg_clause.targets or reg_clause.target_reg %}
                 <div class="mb-[10px]" x-data="{ showTargets: false }">
-                    <div class="font-mono text-[9.5px] uppercase tracking-[0.1em] text-ink-3 mb-1">{% if clause.targets|length > 1 %}Targets{% else %}Target{% endif %}</div>
-                    {% if clause.targets %}
+                    <div class="font-mono text-[9.5px] uppercase tracking-[0.1em] text-ink-3 mb-1">{% if reg_clause.targets|length > 1 %}Targets{% else %}Target{% endif %}</div>
+                    {% if reg_clause.targets %}
                     <ul class="space-y-[3px]">
-                        {% for t in clause.targets %}
+                        {% for t in reg_clause.targets %}
                         <li{% if forloop.counter > 3 %} x-show="showTargets" x-cloak{% endif %} style="padding-left: {{ t.indent }}px">
                             {% if t.url %}<a href="{{ t.url }}" class="text-[11.5px] text-secondary border-b border-secondary hover:text-secondary-2"><span class="font-mono">{{ t.label }}</span>{% if t.title %} <span class="italic">{{ t.title }}</span>{% endif %}</a>{% else %}<span class="font-mono text-[11.5px]">{{ t.label }}</span>{% endif %}{% if t.version is not None %} <span class="font-mono text-[10px] text-ink-3 ml-1.5">v{{ t.version }}</span>{% endif %}
                         </li>
                         {% endfor %}
                     </ul>
-                    {% if clause.targets|length > 3 %}
+                    {% if reg_clause.targets|length > 3 %}
                     <button type="button" @click.stop="showTargets = !showTargets" class="mt-1 flex items-center gap-1 font-mono text-[10.5px] text-ink-3 hover:text-ink cursor-pointer">
                         <span x-text="showTargets ? '&#9662;' : '&#9656;'" class="text-[9px]"></span>
-                        <span x-show="!showTargets">+{{ clause.targets|length|add:"-3" }} more</span>
+                        <span x-show="!showTargets">+{{ reg_clause.targets|length|add:"-3" }} more</span>
                         <span x-show="showTargets" x-cloak>Show fewer</span>
                     </button>
                     {% endif %}
                     {% endif %}
-                    {% if clause.target_reg %}<p class="mt-1 text-ink-3">in O. Reg. {{ clause.target_reg }}</p>{% endif %}
+                    {% if reg_clause.target_reg %}<p class="mt-1 text-ink-3">in O. Reg. {{ reg_clause.target_reg }}</p>{% endif %}
                 </div>
                 {% endif %}
 
-                {% if clause.amended_by %}
+                {% if reg_clause.amended_by %}
                 <div class="mb-[10px]">
                     <div class="font-mono text-[9.5px] uppercase tracking-[0.1em] text-ink-3 mb-1">Subsequently amended by</div>
                     <ul class="space-y-1">
-                        {% for entry in clause.amended_by %}
+                        {% for entry in reg_clause.amended_by %}
                         <li class="font-mono text-[11px]">
-                            <span class="text-ink-2">O. Reg. {{ entry.reg_id }}</span>, cl. {{ entry.clause_id }}
+                            <span class="text-ink-2">O. Reg. {{ entry.reg_id }}</span>, cl. {{ entry.reg_clause_id }}
                             {% if entry.effective_date %}<div class="text-[10px] text-ink-3">eff. {{ entry.effective_date }}</div>{% endif %}
                         </li>
                         {% endfor %}
@@ -320,11 +320,11 @@
                 </div>
                 {% endif %}
 
-                {% if clause.page and regulation.source_doc %}
+                {% if reg_clause.page and regulation.source_doc %}
                 <button type="button" @click.stop="showSource = !showSource"
                     class="inline-flex items-center gap-1.5 font-mono text-[10.5px] uppercase tracking-[0.04em] text-ink-3 hover:text-ink cursor-pointer">
                     <span x-text="showSource ? '&#9662;' : '&#9656;'" class="text-[9px]"></span>
-                    Source &middot; p.{{ clause.page }}
+                    Source &middot; p.{{ reg_clause.page }}
                 </button>
                 {% endif %}
             </aside>
@@ -333,24 +333,24 @@
         {% comment %} Gazette page image — full width below both columns.  The
            amber bbox overlay is functional (it marks where the clause sits on
            the scanned page), so it stays per the README. {% endcomment %}
-        {% if clause.page and regulation.source_doc %}
+        {% if reg_clause.page and regulation.source_doc %}
         <div x-show="showSource" x-cloak class="mt-3 accordion-content">
             <div class="overflow-hidden paper-container" style="border-style: dashed;">
-                {% with img_entry_image="/documents/"|add:regulation.source_doc|add:"/"|add:clause.page|add:".webp" %}
+                {% with img_entry_image="/documents/"|add:regulation.source_doc|add:"/"|add:reg_clause.page|add:".webp" %}
                 <div class="relative">
-                    <img src="{{ img_entry_image }}" alt="Gazette page {{ clause.page }}"
+                    <img src="{{ img_entry_image }}" alt="Gazette page {{ reg_clause.page }}"
                         class="w-full fade-in-image" loading="lazy">
-                    {% if clause.bbox %}
+                    {% if reg_clause.bbox %}
                     {# bbox is {x,y,w,h} image fractions (bbox_format), top-left origin — position is value × 100%, same as the page/table image overlays. #}
                     <div class="absolute border border-amber-600/30 bg-amber-600/[0.06] pointer-events-none"
-                        :style="`left:${ {{ clause.bbox.x }} * 100 }%; top:${ {{ clause.bbox.y }} * 100 }%; width:${ {{ clause.bbox.w }} * 100 }%; height:${ {{ clause.bbox.h }} * 100 }%;`">
+                        :style="`left:${ {{ reg_clause.bbox.x }} * 100 }%; top:${ {{ reg_clause.bbox.y }} * 100 }%; width:${ {{ reg_clause.bbox.w }} * 100 }%; height:${ {{ reg_clause.bbox.h }} * 100 }%;`">
                     </div>
                     {% endif %}
                 </div>
                 {% endwith %}
             </div>
             <p class="mt-1 font-mono text-[11px] text-ink-3">
-                {{ regulation.source_doc }} &middot; p.{{ clause.page }}
+                {{ regulation.source_doc }} &middot; p.{{ reg_clause.page }}
             </p>
         </div>
         {% endif %}

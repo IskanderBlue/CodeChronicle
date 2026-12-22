@@ -119,9 +119,9 @@ class SearchMetaOut(Schema):
     result_count: int
 
 
-def clause_citation(clause: Any) -> str | None:
+def reg_clause_citation(reg_clause: Any) -> str | None:
     """How the amending regulation is cited, from the clause that applied it."""
-    regulation = getattr(clause, "regulation", None)
+    regulation = getattr(reg_clause, "regulation", None)
     if regulation is None:
         return None
     return getattr(regulation, "citation", None) or getattr(regulation, "reg_id", None)
@@ -135,7 +135,7 @@ def _version_out(card: dict[str, Any]) -> VersionOut:
         ineffective_date=version.ineffective_date,
         last_governed_day=last_governed_day(version.ineffective_date),
         is_base=version.version == 0,
-        amended_by=clause_citation(card.get("most_recent_clause") or card.get("clause")),
+        amended_by=reg_clause_citation(card.get("most_recent_reg_clause") or card.get("reg_clause")),
     )
 
 

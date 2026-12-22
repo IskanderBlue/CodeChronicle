@@ -61,9 +61,9 @@
     </div>
 
     {% comment %} Verbatim commencement subsection — render as legal text. {% endcomment %}
-    {% if commencement.commencement_clause %}
+    {% if commencement.commencement_reg_clause %}
     <blockquote class="border-l-2 border-rule pl-3 font-serif text-[13.5px] leading-[1.55] text-ink-2">
-        {{ commencement.commencement_clause }}
+        {{ commencement.commencement_reg_clause }}
     </blockquote>
     {% endif %}
 
@@ -121,7 +121,7 @@
 
     {% if commencement.regulation %}
     <p class="font-mono text-[10px] text-ink-3 pt-1 border-t border-rule-2">
-        O. Reg. {{ commencement.regulation }}{% if commencement.clause %} &middot; commencement {{ commencement.clause }}{% endif %}
+        O. Reg. {{ commencement.regulation }}{% if commencement.reg_clause %} &middot; commencement {{ commencement.reg_clause }}{% endif %}
     </p>
     {% endif %}
 </div>

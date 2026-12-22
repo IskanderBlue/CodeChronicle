@@ -225,7 +225,7 @@ def compute_corpus_stats(
 
 
 # Trailing clause suffix on a reference, e.g. "3.2.1(1)" / "(1-3)" / "(1,2)".
-_REF_CLAUSE_RE = re.compile(r"\((?:\d+(?:[-,]\d+)*)\)$")
+_REF_SENTENCE_RE = re.compile(r"\((?:\d+(?:[-,]\d+)*)\)$")
 
 
 def ref_parts(token: str) -> tuple[bool, tuple[str, ...]]:
@@ -245,7 +245,7 @@ def ref_parts(token: str) -> tuple[bool, tuple[str, ...]]:
     else:
         # Drop a leading division-letter prefix like "a-3.1.2".
         t = re.sub(r"^[a-z][\s\-]", "", t)
-    t = _REF_CLAUSE_RE.sub("", t)
+    t = _REF_SENTENCE_RE.sub("", t)
     return is_table, tuple(seg for seg in t.split(".") if seg)
 
 
@@ -516,7 +516,7 @@ def score_versions(
                 # single clause.  After the M2M migration the most
                 # recent amending clause is the last contributing clause
                 # in apply order; that's the one users want to see.
-                "clause": version.last_contributing_clause,
+                "reg_clause": version.last_contributing_reg_clause,
                 "is_base": version.version == 0,
             })
 

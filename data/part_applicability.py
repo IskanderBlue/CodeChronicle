@@ -400,7 +400,7 @@ def part_of(provision_id: str) -> int | None:
 
     * ``CodeEditionProvision.provision_id``, where a part-level row's own id is
       ``Part 9``.  A container page is a search result like any other.
-    * ``RegulationClause.target_id``, where a part-level target is the bare
+    * ``RegClause.target_id``, where a part-level target is the bare
       number ``9``, because the level lives in ``target_level`` beside it.
 
     A ``/`` **in the first segment** means the id is a regulation citation such

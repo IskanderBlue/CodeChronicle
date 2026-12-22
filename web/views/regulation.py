@@ -24,8 +24,8 @@ from core.models import (
     CodeEditionProvisionVersion,
     EngagementEvent,
     ProvisionVersionTable,
+    RegClause,
     Regulation,
-    RegulationClause,
     natural_provision_key,
 )
 from corpus.citations import in_force_phrase
@@ -96,31 +96,31 @@ _PAREN_RE = re.compile(r"\([^)]*\)")
 _TABLE_LETTER_RE = re.compile(r"[A-Z]\.$")
 
 
-def _reduce_target_id(clause: RegulationClause) -> str:
+def _reduce_target_id(reg_clause: RegClause) -> str:
     """Reduce a target_id to the provision_id it lives in (drop sentence/
     clause parts, item numbers, and trailing table letters)."""
-    tid = _ITEM_RE.sub("", clause.target_id or "")
+    tid = _ITEM_RE.sub("", reg_clause.target_id or "")
     tid = _PAREN_RE.sub("", tid).strip()
-    if clause.target_level in ("table", "table_item"):
+    if reg_clause.target_level in ("table", "table_item"):
         tid = _TABLE_LETTER_RE.sub("", tid).strip()
     return tid
 
 
-def _stated_label(clause: RegulationClause) -> str:
+def _stated_label(reg_clause: RegClause) -> str:
     """Human label from the clause's own ``target_level``/``target_id``.
 
     Used when no provision row backs the target — tables collapse to
     "Table <id>", everything else keeps "<Level> <id>".
     """
-    tid = clause.target_id or ""
-    if clause.target_level in ("table", "table_item"):
+    tid = reg_clause.target_id or ""
+    if reg_clause.target_level in ("table", "table_item"):
         return f"Table {_ITEM_RE.sub('', tid).strip()}".strip()
-    if not clause.target_level:
+    if not reg_clause.target_level:
         return tid
-    return f"{clause.get_target_level_display()} {tid}".strip()
+    return f"{reg_clause.get_target_level_display()} {tid}".strip()
 
 
-def _fallback_targets(clause: RegulationClause) -> list[dict[str, Any]]:
+def _fallback_targets(reg_clause: RegClause) -> list[dict[str, Any]]:
     """A single target from the stated ``target_id`` when none materialised.
 
     Resolves the reduced target_id to a provision in the clause's edition and
@@ -128,25 +128,25 @@ def _fallback_targets(clause: RegulationClause) -> list[dict[str, Any]]:
     if none is in force then).  Degrades to a label-only entry when the
     provision can't be found — never silently empty.
     """
-    tid = _reduce_target_id(clause)
+    tid = _reduce_target_id(reg_clause)
     if not tid:
         return []
     qs = CodeEditionProvision.objects.filter(
-        edition=clause.regulation.edition, provision_id=tid,
+        edition=reg_clause.regulation.edition, provision_id=tid,
     )
-    prov = qs.filter(division=clause.target_division or "").first() or qs.first()
+    prov = qs.filter(division=reg_clause.target_division or "").first() or qs.first()
     versions = sorted(prov.versions.all(), key=lambda v: v.version) if prov else []
     if prov is None or not versions:
         return [{
-            "label": _stated_label(clause),
+            "label": _stated_label(reg_clause),
             "url": None,
-            "level": clause.target_level,
+            "level": reg_clause.target_level,
             "version": None,
             "title": "",
             "indent": 0,
         }]
     chosen = next(
-        (v for v in versions if v.in_force_on(clause.regulation.effective_date)),
+        (v for v in versions if v.in_force_on(reg_clause.regulation.effective_date)),
         versions[0],
     )
     return [{
@@ -161,22 +161,22 @@ def _fallback_targets(clause: RegulationClause) -> list[dict[str, Any]]:
     }]
 
 
-def _clause_self_address(clause: RegulationClause) -> str:
-    """The provision address a base regulation's clause_id encodes — its home.
+def _reg_clause_self_address(reg_clause: RegClause) -> str:
+    """The provision address a base regulation's reg_clause_id encodes — its home.
 
-    A base reg's clause_id *is* a provision reference: ``4.2.1.1(2)`` means
+    A base reg's reg_clause_id *is* a provision reference: ``4.2.1.1(2)`` means
     Article 4.2.1.1., sentence (2).  Drop the sentence parenthetical and
-    normalise the trailing dot.  Empty for ordinal amendment clause_ids
+    normalise the trailing dot.  Empty for ordinal amendment reg_clause_ids
     (``164``, ``138``), detected by the absence of an interior dot — those
     aren't provision addresses and must not be mistaken for a home article.
     """
-    base = _PAREN_RE.sub("", clause.clause_id or "").strip()
+    base = _PAREN_RE.sub("", reg_clause.reg_clause_id or "").strip()
     if "." not in base:
         return ""
     return base if base.endswith(".") else base + "."
 
 
-def _clause_targets(clause: RegulationClause) -> list[dict[str, Any]]:
+def _reg_clause_targets(reg_clause: RegClause) -> list[dict[str, Any]]:
     """Every provision a clause affects, as hierarchy-ordered permalinks.
 
     One entry per distinct provision (the earliest version this clause
@@ -187,10 +187,10 @@ def _clause_targets(clause: RegulationClause) -> list[dict[str, Any]]:
     """
     # Regulation-level target (e.g. a revocation): no provision versions —
     # link to the other regulation directly.
-    if clause.target_level == "regulation":
-        reg = Regulation.objects.filter(reg_id=clause.target_id).first()
+    if reg_clause.target_level == "regulation":
+        reg = Regulation.objects.filter(reg_id=reg_clause.target_id).first()
         return [{
-            "label": f"O. Reg. {clause.target_id}",
+            "label": f"O. Reg. {reg_clause.target_id}",
             "url": reverse("web:regulation_detail", args=[reg.pk]) if reg else None,
             "level": "regulation",
             "version": None,
@@ -200,9 +200,9 @@ def _clause_targets(clause: RegulationClause) -> list[dict[str, Any]]:
             "indent": 0,
         }]
 
-    versions = list(clause.contributed_to_versions.all())
+    versions = list(reg_clause.contributed_to_versions.all())
     if not versions:
-        return _fallback_targets(clause)
+        return _fallback_targets(reg_clause)
 
     # Collapse to one version per provision — the earliest the clause produced
     # (v0 for a base enactment, v1+ for an amendment).  Keyed by provision pk.
@@ -216,17 +216,17 @@ def _clause_targets(clause: RegulationClause) -> list[dict[str, Any]]:
         earliest.values(), key=lambda v: _natural_key(v.provision.provision_id)
     )
 
-    # Drop the clause's own home article: a base reg's clause_id is a provision
+    # Drop the clause's own home article: a base reg's reg_clause_id is a provision
     # reference (e.g. 4.2.1.1(2) lives at Article 4.2.1.1.), and the
     # version→clause linkage records the clause against its own home version.
     # That home isn't a target — it's the clause's location, already shown as
     # the clause identifier.  Fall through to the declared target_id if dropping
     # it leaves nothing (a clause whose only contribution was its own home).
-    own_addr = _clause_self_address(clause)
+    own_addr = _reg_clause_self_address(reg_clause)
     if own_addr:
         chosen = [v for v in chosen if v.provision.provision_id != own_addr]
         if not chosen:
-            return _fallback_targets(clause)
+            return _fallback_targets(reg_clause)
 
     ids = [(v.provision.provision_id, v.provision.division) for v in chosen]
 
@@ -369,7 +369,7 @@ def provenance_result(
     # CodeEditionProvision.origin_regulation).
     base_regulation = matched.origin_regulation
     is_added = target_version.is_added_origin
-    clause = target_version.last_contributing_clause
+    reg_clause = target_version.last_contributing_reg_clause
     next_version = next(
         (v for v in chain if v.version > target_version.version), None
     )
@@ -377,12 +377,12 @@ def provenance_result(
     # itself with the shared pinpoint helper and prints these lines underneath.
     chain_lines = provenance_lines(
         version=target_version,
-        most_recent_clause=clause,
+        most_recent_reg_clause=reg_clause,
         base_regulation=base_regulation,
         next_version=next_version,
         is_added=is_added,
     )
-    next_clause = next_version.last_contributing_clause if next_version else None
+    next_reg_clause = next_version.last_contributing_reg_clause if next_version else None
     lineage = resolve_lineage([matched])[matched.pk]
     annotate_lineage_locks([lineage], edition_gate(user))
     annotate_lineage_titles([lineage])
@@ -390,15 +390,15 @@ def provenance_result(
     # search.formatters.formatters._format_single_result: a base version's From falls back
     # to the base regulation's own schedule, and an edition-final version's
     # Until falls back to the replacing edition's base regulation.
-    from_commencement = clause.commencement if clause else None
-    if from_commencement is None and clause is None and base_regulation is not None:
+    from_commencement = reg_clause.commencement if reg_clause else None
+    if from_commencement is None and reg_clause is None and base_regulation is not None:
         from_commencement = select_commencement_record(
             base_regulation.commencement,
             provision_id,
             division,
             target_version.effective_date,
         )
-    until_commencement = next_clause.commencement if next_clause else None
+    until_commencement = next_reg_clause.commencement if next_reg_clause else None
     until_commencement_date = next_version.effective_date if next_version else None
     if (
         until_commencement is None
@@ -426,8 +426,8 @@ def provenance_result(
     )
     return {
         "version": target_version,
-        "clause": clause,
-        "is_base": clause is None,
+        "reg_clause": reg_clause,
+        "is_base": reg_clause is None,
         "is_added": is_added,
         "base_regulation": base_regulation,
         "next_version": next_version,
@@ -574,8 +574,8 @@ def _commencement_schedule(
         rows.append({
             "date": _parse_iso_date(rec.get("effective_date")),
             "is_default": bool(rec.get("is_default")),
-            "clause": rec.get("clause", ""),
-            "text": rec.get("commencement_clause", ""),
+            "reg_clause": rec.get("reg_clause", ""),
+            "text": rec.get("commencement_reg_clause", ""),
             "provisions": provisions,
             "tables": tables,
             "affected_count": len(provisions) + len(tables),
@@ -797,26 +797,26 @@ def regulation_detail(request: HttpRequest, pk: int) -> HttpResponse:
         return locked_edition_response(
             request, regulation.edition, surface="regulation_detail"
         )
-    # ``clause_id`` is a CharField, so a DB ``order_by`` is lexicographic
+    # ``reg_clause_id`` is a CharField, so a DB ``order_by`` is lexicographic
     # (1, 10, 11, 2, 3, …).  Re-sort in Python on the natural key so clauses
     # read in numeric order (1, 2, 3, …, 10, 11, …) — the order a reader
     # expects and the order the index nav mirrors.
-    clauses = sorted(
-        regulation.clauses.select_related("regulation__edition__code")
+    reg_clauses = sorted(
+        regulation.reg_clauses.select_related("regulation__edition__code")
         .prefetch_related("contributed_to_versions__provision__edition__code"),
-        key=lambda c: _natural_key(c.clause_id),
+        key=lambda c: _natural_key(c.reg_clause_id),
     )
     # Annotate each clause with the full list of provisions it affects
     # (resolved server-side so the template stays logic-free).  See
-    # _clause_targets: all targets, natural-ordered, indented as a hierarchy.
+    # _reg_clause_targets: all targets, natural-ordered, indented as a hierarchy.
     # Also flag staggered commencement — a clause whose own effective_date
     # is later than the regulation's blanket date — so the template can mark
     # it without a date comparison of its own.
-    for clause in clauses:
-        clause.targets = _clause_targets(clause)  # type: ignore[attr-defined]
-        clause.is_staggered = bool(  # type: ignore[attr-defined]
-            clause.effective_date
-            and clause.effective_date != regulation.effective_date
+    for reg_clause in reg_clauses:
+        reg_clause.targets = _reg_clause_targets(reg_clause)  # type: ignore[attr-defined]
+        reg_clause.is_staggered = bool(  # type: ignore[attr-defined]
+            reg_clause.effective_date
+            and reg_clause.effective_date != regulation.effective_date
         )
 
     commencement = _commencement_schedule(regulation)
@@ -835,7 +835,7 @@ def regulation_detail(request: HttpRequest, pk: int) -> HttpResponse:
         # This page reproduces one regulation's own clause text, so it
         # names itself rather than looking through to versions.
         "crown_years": crown_years_for_regulations([regulation]),
-        "clauses": clauses,
+        "reg_clauses": reg_clauses,
         "commencement": commencement,
         "has_staggered_commencement": has_staggered_commencement,
         # The schema.org/Legislation block. A provision's block names this
@@ -1506,7 +1506,7 @@ def edition_chain(request: HttpRequest, pk: int) -> HttpResponse:
     regulations = (
         edition.regulations
         .select_related("amends")
-        .prefetch_related("clauses")
+        .prefetch_related("reg_clauses")
         .order_by("effective_date")
     )
     return render(request, "regulation/chain.html", {

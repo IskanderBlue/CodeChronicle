@@ -31,7 +31,7 @@
                     @click="open = (open === {{ forloop.counter0 }} ? -1 : {{ forloop.counter0 }})"
                     class="w-full flex justify-between items-center text-left">
                 <p class="text-xs font-semibold text-ink-2">
-                    {% with v.contributing_clauses.all.last as cl %}
+                    {% with v.contributing_reg_clauses.all.last as cl %}
                     {% if cl %}
                     O. Reg. <span class="font-mono">{{ cl.regulation.reg_id }}</span>
                     version

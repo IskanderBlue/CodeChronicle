@@ -30,7 +30,7 @@ from core.models import (
 from corpus.permalinks import provision_permalink_url
 from corpus.provision_levels import CONTAINER_LEVELS
 from corpus.seo import last_governed_day
-from web.api.schemas import ProvisionOut, TableOut, VersionOut, clause_citation
+from web.api.schemas import ProvisionOut, TableOut, VersionOut, reg_clause_citation
 
 
 def find_provision(edition: str, division: str, provision_id: str) -> CodeEditionProvision | None:
@@ -118,7 +118,7 @@ def provision_out(version: CodeEditionProvisionVersion) -> ProvisionOut:
     """
     provision = version.provision
     edition = provision.edition.code_name
-    clause: Any = version.last_contributing_clause
+    reg_clause: Any = version.last_contributing_reg_clause
     return ProvisionOut(
         id=provision.provision_id,
         title=version.title or "",
@@ -146,6 +146,6 @@ def provision_out(version: CodeEditionProvisionVersion) -> ProvisionOut:
             ineffective_date=version.ineffective_date,
             last_governed_day=last_governed_day(version.ineffective_date),
             is_base=version.version == 0,
-            amended_by=clause_citation(clause),
+            amended_by=reg_clause_citation(reg_clause),
         ),
     )

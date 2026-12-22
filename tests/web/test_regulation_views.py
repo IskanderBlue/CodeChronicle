@@ -11,8 +11,8 @@ from core.models import (
     EditionTransition,
     ProvisionMapping,
     ProvisionVersionTable,
+    RegClause,
     Regulation,
-    RegulationClause,
 )
 from corpus.permalinks import provision_permalink_url
 from web.views.regulation import _group_provisions, _reduce_provision_ref
@@ -34,11 +34,11 @@ def regulation_fixtures(db):
         amends=base_reg, effective_date=date(1998, 4, 6),
         filed_date=date(1998, 1, 27),
     )
-    RegulationClause.objects.create(
-        regulation=amendment, clause_id="1.(1)",
+    RegClause.objects.create(
+        regulation=amendment, reg_clause_id="1.(1)",
         action="revoke_and_substitute", target_level="article",
         target_id="1.1.3.2.",
-        clause_text="The definitions are revoked and substituted",
+        reg_clause_text="The definitions are revoked and substituted",
     )
     return {"code": code, "edition": edition, "base_reg": base_reg, "amendment": amendment}
 
@@ -77,18 +77,18 @@ def redline_reg(db):
         effective_date=date(2020, 1, 1),
     )
     # Single directive: strike "X" and substitute "Y" — a faithful redline.
-    RegulationClause.objects.create(
-        regulation=reg, clause_id="10(1)", action="amend_strike_sub",
+    RegClause.objects.create(
+        regulation=reg, reg_clause_id="10(1)", action="amend_strike_sub",
         target_level="sentence", target_id="1.1.1.1.(1)",
         strike_text="X", sub_text="Y",
         directives=[{"action": "amend_strike_sub", "strike_text": "X",
                      "sub_text": "Y", "target_id": "1.1.1.1.(1)"}],
-        clause_text="strike X substitute Y",
+        reg_clause_text="strike X substitute Y",
     )
     # Multiple directives: top-level columns collapse to the primary directive
     # (strike "and", empty substitution) — the case that read as a bug.
-    RegulationClause.objects.create(
-        regulation=reg, clause_id="92(2)", action="amend_strike_sub",
+    RegClause.objects.create(
+        regulation=reg, reg_clause_id="92(2)", action="amend_strike_sub",
         target_level="sentence", target_id="3.6.4.3.(2)",
         strike_text="and", sub_text="",
         directives=[
@@ -96,7 +96,7 @@ def redline_reg(db):
             {"action": "amend_add", "add_text": "and", "target_id": "3.6.4.3.(2)(c)"},
             {"action": "amend_add", "target_id": "3.6.4.3.(2)"},
         ],
-        clause_text="amended by striking out and adding clauses",
+        reg_clause_text="amended by striking out and adding clauses",
     )
     return reg
 
@@ -140,13 +140,13 @@ def staggered_reg(db):
         effective_date=date(2014, 1, 1),
         commencement=[
             {
-                "clause": "4.4.1.1(1)", "is_default": True,
+                "reg_clause": "4.4.1.1(1)", "is_default": True,
                 "effective_date": "2014-01-01", "resolved_provisions": [],
-                "commencement_clause": "This Regulation comes into force on "
+                "commencement_reg_clause": "This Regulation comes into force on "
                                        "January 1, 2014.",
             },
             {
-                "clause": "4.4.1.1(2)", "is_default": False,
+                "reg_clause": "4.4.1.1(2)", "is_default": False,
                 "effective_date": "2016-01-01",
                 # Two sentences + a table on the same article all collapse to
                 # 4.2.1.1. and dedupe to one entry; the appendix table has no
@@ -155,7 +155,7 @@ def staggered_reg(db):
                     "4.2.1.1.(1).|C", "4.2.1.1.(4).|C",
                     "Table-4.2.1.1.C.|C", "Table-A-10|B",
                 ],
-                "commencement_clause": "Sentences 4.2.1.1.(1) and (4) come into "
+                "commencement_reg_clause": "Sentences 4.2.1.1.(1) and (4) come into "
                                        "force on January 1, 2016.",
             },
         ],
@@ -183,25 +183,25 @@ def staggered_reg(db):
         provision=table_owner, version=0, effective_date=date(2014, 1, 1),
     )
     ProvisionVersionTable.objects.create(version=owner_v0, table_id="Table-A-10")
-    RegulationClause.objects.create(
-        regulation=reg, clause_id="0_on_time", target_id="1.1.1.1.",
-        effective_date=date(2014, 1, 1), clause_text="on-time clause",
+    RegClause.objects.create(
+        regulation=reg, reg_clause_id="0_on_time", target_id="1.1.1.1.",
+        effective_date=date(2014, 1, 1), reg_clause_text="on-time clause",
         commencement={
-            "regulation": "332/12", "clause": "4.4.1.1(1)", "is_default": True,
+            "regulation": "332/12", "reg_clause": "4.4.1.1(1)", "is_default": True,
             "effective_date": "2014-01-01", "source": "parsed",
-            "commencement_clause": "This Regulation comes into force on "
+            "commencement_reg_clause": "This Regulation comes into force on "
                                    "January 1, 2014.",
         },
     )
-    RegulationClause.objects.create(
-        regulation=reg, clause_id="1_deferred", target_id="4.2.1.1.",
-        effective_date=date(2016, 1, 1), clause_text="deferred clause",
+    RegClause.objects.create(
+        regulation=reg, reg_clause_id="1_deferred", target_id="4.2.1.1.",
+        effective_date=date(2016, 1, 1), reg_clause_text="deferred clause",
         add_text="(FT1 Rating)", add_anchor="after:CSA",
         directives=[{"action": "amend_add", "target_id": "1.10.2.3.(2)"}],
         commencement={
-            "regulation": "332/12", "clause": "4.4.1.1(2)", "is_default": False,
+            "regulation": "332/12", "reg_clause": "4.4.1.1(2)", "is_default": False,
             "effective_date": "2016-01-01", "source": "commencement-input",
-            "commencement_clause": "Sentences 4.2.1.1.(1) and (4) come into "
+            "commencement_reg_clause": "Sentences 4.2.1.1.(1) and (4) come into "
                                    "force on January 1, 2016.",
             "depends_on": {
                 "legislation": "Lake Simcoe Protection Act, 2008",
@@ -267,15 +267,15 @@ class TestCommencementDisplay:
             effective_date=date(2014, 1, 1),
             commencement=[
                 {
-                    "clause": "x(1)", "is_default": True,
+                    "reg_clause": "x(1)", "is_default": True,
                     "effective_date": "2014-01-01", "resolved_provisions": [],
-                    "commencement_clause": "Comes into force on January 1, 2014.",
+                    "commencement_reg_clause": "Comes into force on January 1, 2014.",
                 },
             ],
         )
-        RegulationClause.objects.create(
-            regulation=reg, clause_id="1", target_id="1.1.1.1.",
-            effective_date=date(2014, 1, 1), clause_text="c",
+        RegClause.objects.create(
+            regulation=reg, reg_clause_id="1", target_id="1.1.1.1.",
+            effective_date=date(2014, 1, 1), reg_clause_text="c",
         )
         response = client.get(f"/regulation/{reg.pk}/")
         content = response.content.decode()
@@ -312,11 +312,11 @@ class TestClauseIndexAndOverflow:
         content = response.content.decode()
         assert 'aria-label="Clauses"' in content
         # One jump link in the index per clause card.
-        assert content.count('href="#clause-') == 2
-        for clause in staggered_reg.clauses.all():
-            assert f'href="#clause-{clause.pk}"' in content
+        assert content.count('href="#reg-clause-') == 2
+        for reg_clause in staggered_reg.reg_clauses.all():
+            assert f'href="#reg-clause-{reg_clause.pk}"' in content
         # Cards are observable, and the scroll-spy is wired.
-        assert "data-clause-anchor" in content
+        assert "data-reg-clause-anchor" in content
         assert "IntersectionObserver" in content
 
     def test_long_content_is_collapsible_and_scrollable(
@@ -329,7 +329,7 @@ class TestClauseIndexAndOverflow:
         assert "overflow-x-auto" in content
 
     def test_clauses_ordered_numerically(self, client: Client, db):
-        """clause_id is a CharField, so a DB sort is lexicographic (1, 10, 11,
+        """reg_clause_id is a CharField, so a DB sort is lexicographic (1, 10, 11,
         2, …).  The page must order clauses numerically (1, 2, …, 10, 11)."""
         code = Code.objects.create(code="OBC", display_name="Ontario Building Code")
         edition = CodeEdition.objects.create(
@@ -340,9 +340,9 @@ class TestClauseIndexAndOverflow:
             effective_date=date(2019, 1, 1),
         )
         for cid in ["1", "2", "10", "11", "3"]:
-            RegulationClause.objects.create(
-                regulation=reg, clause_id=cid, target_id="1.1.1.1.",
-                clause_text=f"clause {cid}",
+            RegClause.objects.create(
+                regulation=reg, reg_clause_id=cid, target_id="1.1.1.1.",
+                reg_clause_text=f"clause {cid}",
             )
         content = client.get(f"/regulation/{reg.pk}/").content.decode()
         # Index labels appear in numeric order, not lexicographic.

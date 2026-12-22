@@ -161,7 +161,7 @@ def test_bm25_ranks_rare_repeated_term_higher(edition_with_provisions):
     qs = CodeEditionProvisionVersion.objects.filter(
         provision__edition=edition,
     ).select_related("provision__edition__code").prefetch_related(
-        "contributing_clauses__regulation",
+        "contributing_reg_clauses__regulation",
     )
 
     corpus_stats = compute_corpus_stats(qs)
@@ -181,7 +181,7 @@ def test_bm25_works_with_single_provision(edition_with_provisions):
     qs = CodeEditionProvisionVersion.objects.filter(
         provision__edition=edition,
     ).select_related("provision__edition__code").prefetch_related(
-        "contributing_clauses__regulation",
+        "contributing_reg_clauses__regulation",
     )
 
     corpus_stats = compute_corpus_stats(qs)

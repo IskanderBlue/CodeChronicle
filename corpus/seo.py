@@ -383,10 +383,10 @@ def amending_regulations(version: CodeEditionProvisionVersion) -> list[Regulatio
     """
     seen: set[str] = set()
     out: list[Regulation] = []
-    for row in version.codeeditionprovisionversionclause_set.select_related(
-        "clause__regulation"
+    for row in version.codeeditionprovisionversionregclause_set.select_related(
+        "reg_clause__regulation"
     ):
-        reg = row.clause.regulation
+        reg = row.reg_clause.regulation
         if reg.role == Regulation.Role.AMENDMENT and reg.reg_id not in seen:
             seen.add(reg.reg_id)
             out.append(reg)

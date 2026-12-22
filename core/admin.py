@@ -14,8 +14,8 @@ from core.models import (
     ProvisionFeedback,
     ProvisionMapping,
     ProvisionVersionTable,
+    RegClause,
     Regulation,
-    RegulationClause,
     SearchHistory,
     User,
 )
@@ -87,7 +87,7 @@ admin.site.register(Code)
 admin.site.register(CodeEdition)
 admin.site.register(ProvinceCode)
 admin.site.register(Regulation)
-admin.site.register(RegulationClause)
+admin.site.register(RegClause)
 admin.site.register(CodeEditionProvision)
 admin.site.register(CodeEditionProvisionVersion)
 admin.site.register(ProvisionVersionTable)

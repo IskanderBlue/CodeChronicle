@@ -395,9 +395,9 @@ def test_format_single_result_exposes_until_commencement(monkeypatch):
         CodeEdition,
         CodeEditionProvision,
         CodeEditionProvisionVersion,
-        CodeEditionProvisionVersionClause,
+        CodeEditionProvisionVersionRegClause,
+        RegClause,
         Regulation,
-        RegulationClause,
     )
 
     monkeypatch.setattr(formatters, "_build_code_display_name", lambda c: c)
@@ -421,22 +421,22 @@ def test_format_single_result_exposes_until_commencement(monkeypatch):
         effective_date=date(2014, 1, 1),
     )
     entry = {
-        "regulation": "332/12", "clause": "4.4.1.1(2)", "is_default": False,
+        "regulation": "332/12", "reg_clause": "4.4.1.1(2)", "is_default": False,
         "effective_date": "2016-01-01", "source": "parsed",
-        "commencement_clause": "Comes into force on January 1, 2016.",
+        "commencement_reg_clause": "Comes into force on January 1, 2016.",
     }
-    clause = RegulationClause.objects.create(
-        regulation=reg, clause_id="c1",
+    reg_clause = RegClause.objects.create(
+        regulation=reg, reg_clause_id="c1",
         effective_date=date(2016, 1, 1), commencement=entry,
     )
-    CodeEditionProvisionVersionClause.objects.create(
-        version=v1, clause=clause, apply_order=0,
+    CodeEditionProvisionVersionRegClause.objects.create(
+        version=v1, reg_clause=reg_clause, apply_order=0,
     )
 
     res = formatters._format_single_result(
         {"code_edition": "OBC_2012", "provision": article, "version": v0}
     )
-    # v0 ends when v1 (produced by `clause`) commences — its provenance rides along.
+    # v0 ends when v1 (produced by `reg_clause`) commences — its provenance rides along.
     assert res["until_commencement"] == entry
     assert res["until_commencement_date"] == date(2016, 1, 1)
 
@@ -452,9 +452,9 @@ def test_added_provision_attributes_its_introducing_reg(monkeypatch):
         CodeEdition,
         CodeEditionProvision,
         CodeEditionProvisionVersion,
-        CodeEditionProvisionVersionClause,
+        CodeEditionProvisionVersionRegClause,
+        RegClause,
         Regulation,
-        RegulationClause,
     )
 
     monkeypatch.setattr(formatters, "_build_code_display_name", lambda c: c)
@@ -479,13 +479,13 @@ def test_added_provision_attributes_its_introducing_reg(monkeypatch):
         provision=article, version=0, effective_date=date(2000, 3, 5),
         ineffective_date=date(2006, 12, 31), title="Location of Plumbing Fixtures",
     )
-    clause = RegulationClause.objects.create(
-        regulation=introducing, clause_id="3",
-        action=RegulationClause.Action.AMEND_ADD,
+    reg_clause = RegClause.objects.create(
+        regulation=introducing, reg_clause_id="3",
+        action=RegClause.Action.AMEND_ADD,
         target_level="section", target_id="3.7.",
     )
-    CodeEditionProvisionVersionClause.objects.create(
-        version=v0, clause=clause, apply_order=0,
+    CodeEditionProvisionVersionRegClause.objects.create(
+        version=v0, reg_clause=reg_clause, apply_order=0,
     )
 
     res = formatters._format_single_result(
@@ -502,7 +502,7 @@ def test_added_provision_attributes_its_introducing_reg(monkeypatch):
     # string, so a label that stops starting its own line fails here.
     lines = formatters.provenance_lines(
         version=v0,
-        most_recent_clause=v0.last_contributing_clause,
+        most_recent_reg_clause=v0.last_contributing_reg_clause,
         base_regulation=res["base_regulation"],
         next_version=None,
         is_added=res["is_added"],
@@ -569,15 +569,15 @@ def _commencement_fixture():
         effective_date=date(2014, 1, 1),
         commencement=[
             {
-                "regulation": "332/12", "clause": "4.4.1.1(1)", "is_default": True,
+                "regulation": "332/12", "reg_clause": "4.4.1.1(1)", "is_default": True,
                 "effective_date": "2014-01-01", "source": "parsed",
-                "commencement_clause": "Comes into force on January 1, 2014.",
+                "commencement_reg_clause": "Comes into force on January 1, 2014.",
                 "resolved_provisions": [],
             },
             {
-                "regulation": "332/12", "clause": "4.4.1.1(2)", "is_default": False,
+                "regulation": "332/12", "reg_clause": "4.4.1.1(2)", "is_default": False,
                 "effective_date": "2016-01-01", "source": "parsed",
-                "commencement_clause": "Sentence 4.2.1.1.(5) comes into force on January 1, 2016.",
+                "commencement_reg_clause": "Sentence 4.2.1.1.(5) comes into force on January 1, 2016.",
                 # Trailing-dot inconsistency is real data — see 332/12 vs 315/10.
                 "resolved_provisions": ["4.2.1.1.(5).|C"],
             },
@@ -592,9 +592,9 @@ def _commencement_fixture():
         effective_date=date(2025, 1, 1),
         commencement=[
             {
-                "regulation": "163/24", "clause": "1(1)", "is_default": True,
+                "regulation": "163/24", "reg_clause": "1(1)", "is_default": True,
                 "effective_date": "2025-01-01", "source": "parsed",
-                "commencement_clause": "Comes into force on January 1, 2025.",
+                "commencement_reg_clause": "Comes into force on January 1, 2025.",
                 "resolved_provisions": [],
             },
         ],
@@ -941,8 +941,8 @@ def test_transition_pair_states_that_the_text_did_not_change():
     pair = _transition_pair(
         old_id="9.10.18.6.",
         new_id="9.10.18.7.",
-        old_clause=_StubClause("350/06"),
-        new_clause=_StubClause("332/12"),
+        old_reg_clause=_StubRegClause("350/06"),
+        new_reg_clause=_StubRegClause("332/12"),
     )
     for version in pair:
         version["html_content"] = body
@@ -958,8 +958,8 @@ def test_transition_pair_does_not_claim_no_change_when_a_word_moved():
     pair = _transition_pair(
         old_id="9.10.18.6.",
         new_id="9.10.18.7.",
-        old_clause=_StubClause("350/06"),
-        new_clause=_StubClause("332/12"),
+        old_reg_clause=_StubRegClause("350/06"),
+        new_reg_clause=_StubRegClause("332/12"),
     )
     pair[0]["html_content"] = "<p>Smoke alarms shall be installed in every unit.</p>"
     pair[1]["html_content"] = "<p>Smoke alarms shall be installed in each unit.</p>"
@@ -1001,8 +1001,8 @@ def test_transition_pair_links_to_the_comparison_page(db):
     pair = _transition_pair(
         old_id="9.10.18.6.",
         new_id="9.10.18.7.",
-        old_clause=_StubClause("350/06"),
-        new_clause=_StubClause("332/12"),
+        old_reg_clause=_StubRegClause("350/06"),
+        new_reg_clause=_StubRegClause("332/12"),
     )
     pair[0]["version"] = versions[2012]
     pair[1]["version"] = versions[2006]
@@ -1023,8 +1023,8 @@ def test_transition_pair_omits_the_link_without_version_objects():
         for r in formatters.merge_transition_compare_results(
             _transition_pair(
                 old_id="1.4.1.2.", new_id="1.4.1.2.",
-                old_clause=_StubClause("350/06"),
-                new_clause=_StubClause("332/12"),
+                old_reg_clause=_StubRegClause("350/06"),
+                new_reg_clause=_StubRegClause("332/12"),
             )
         )
         if r.get("result_type") == "transition_compare"
@@ -1044,19 +1044,19 @@ class _StubRegulation:
         self.reg_id = reg_id
 
 
-class _StubClause:
+class _StubRegClause:
     def __init__(self, reg_id: str) -> None:
         self.regulation = _StubRegulation(reg_id)
 
 
-def _transition_pair(*, old_id, new_id, old_clause, new_clause):
+def _transition_pair(*, old_id, new_id, old_reg_clause, new_reg_clause):
     """One pair_key'd old/new pair, in the order the formatter receives them."""
     return [
         {
             "id": new_id,
             "code": "OBC_1997",
             "score": 0.9,
-            "clause": new_clause,
+            "reg_clause": new_reg_clause,
             "code_display_name": "OBC 1997",
             "transition_context": {"pair_key": "pair", "is_primary": True},
         },
@@ -1064,7 +1064,7 @@ def _transition_pair(*, old_id, new_id, old_clause, new_clause):
             "id": old_id,
             "code": "OBC_1997",
             "score": 0.8,
-            "clause": old_clause,
+            "reg_clause": old_reg_clause,
             "code_display_name": "OBC 1997",
             "transition_context": {"pair_key": "pair", "is_primary": False},
         },
@@ -1083,8 +1083,8 @@ def test_transition_pane_labels_name_each_introducing_regulation():
             _transition_pair(
                 old_id="1.4.1.2.",
                 new_id="1.4.1.2.",
-                old_clause=_StubClause("350/06"),
-                new_clause=_StubClause("332/12"),
+                old_reg_clause=_StubRegClause("350/06"),
+                new_reg_clause=_StubRegClause("332/12"),
             )
         )
     )
@@ -1096,14 +1096,14 @@ def test_transition_pane_labels_disambiguate_when_one_clause_made_both():
     """A cascading renumber amends a run of articles in a single directive, so
     both versions resolve to the same reg_id and the regulation alone stops
     telling the panes apart.  Each pane then leads with its own provision id."""
-    shared_clause = _StubClause("22/98")
+    shared_reg_clause = _StubRegClause("22/98")
     old_version, new_version = _merged_versions(
         formatters.merge_transition_compare_results(
             _transition_pair(
                 old_id="9.23.9.6.",
                 new_id="9.23.9.7.",
-                old_clause=shared_clause,
-                new_clause=shared_clause,
+                old_reg_clause=shared_reg_clause,
+                new_reg_clause=shared_reg_clause,
             )
         )
     )
@@ -1119,8 +1119,8 @@ def test_transition_pane_labels_disambiguate_base_enactment_versions():
             _transition_pair(
                 old_id="9.23.9.6.",
                 new_id="9.23.9.7.",
-                old_clause=None,
-                new_clause=None,
+                old_reg_clause=None,
+                new_reg_clause=None,
             )
         )
     )

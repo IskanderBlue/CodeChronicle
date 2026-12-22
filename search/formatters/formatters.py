@@ -329,7 +329,7 @@ def code_order_key(value: str) -> Tuple[Any, ...]:
 def provenance_lines(
     *,
     version: Any,
-    most_recent_clause: Any,
+    most_recent_reg_clause: Any,
     base_regulation: Any,
     next_version: Any,
     is_added: bool = False,
@@ -363,26 +363,26 @@ def provenance_lines(
     )
     in_force_suffix = f" ({in_force})" if in_force else ""
 
-    if is_added and most_recent_clause and most_recent_clause.regulation:
+    if is_added and most_recent_reg_clause and most_recent_reg_clause.regulation:
         # Added (amend-add-created v0): the producing clause's reg IS this
         # provision's base, so a single dated "Added by" line — not Base +
         # Amended-by, which would print the same reg twice.
-        reg = most_recent_clause.regulation
+        reg = most_recent_reg_clause.regulation
         lines.append(
             f"Added by: O. Reg. {reg.reg_id}, "
-            f"cl. {most_recent_clause.clause_id}{in_force_suffix}"
+            f"cl. {most_recent_reg_clause.reg_clause_id}{in_force_suffix}"
         )
-    elif most_recent_clause and most_recent_clause.regulation:
+    elif most_recent_reg_clause and most_recent_reg_clause.regulation:
         # Amended: the current text was put in force by this clause, so the
         # in-force date belongs on the "Amended by" line (not the regulation's
         # own filing date, which is a different event). The base reg is still
         # shown for provenance, labelled and undated — it isn't operative now.
         if base_regulation:
             lines.append(f"Base: O. Reg. {base_regulation.reg_id}")
-        reg = most_recent_clause.regulation
+        reg = most_recent_reg_clause.regulation
         lines.append(
             f"Amended by: O. Reg. {reg.reg_id}, "
-            f"cl. {most_recent_clause.clause_id}{in_force_suffix}"
+            f"cl. {most_recent_reg_clause.reg_clause_id}{in_force_suffix}"
         )
     elif base_regulation:
         # Unamended: the base regulation is what's currently in force, so the
@@ -394,11 +394,11 @@ def provenance_lines(
         lines.append(f"In force: {in_force}")
     if next_version:
         # Earliest-filed contributing clause (apply_order==0), not the
-        # heap-order contributing_clauses.all()[0] — see
-        # CodeEditionProvisionVersion.first_contributing_clause.
-        first_clause = next_version.first_contributing_clause
-        if first_clause and first_clause.regulation:
-            reg = first_clause.regulation
+        # heap-order contributing_reg_clauses.all()[0] — see
+        # CodeEditionProvisionVersion.first_contributing_reg_clause.
+        first_reg_clause = next_version.first_contributing_reg_clause
+        if first_reg_clause and first_reg_clause.regulation:
+            reg = first_reg_clause.regulation
             date_part = (
                 f" ({next_version.effective_date.isoformat()})"
                 if next_version.effective_date else ""
@@ -652,7 +652,7 @@ def _format_single_result(
             "html": latest.html if latest else "",
         })
 
-    contributing_clauses = list(version.contributing_clauses.all())
+    contributing_reg_clauses = list(version.contributing_reg_clauses.all())
 
     # Next-version-not-in-force: orchestration prefetches into
     # provision.next_versions (to_attr).
@@ -673,10 +673,10 @@ def _format_single_result(
 
     # The representative "amended by" clause is the last one applied to this
     # version, ordered by the through model's apply_order (see
-    # CodeEditionProvisionVersion.last_contributing_clause). Using that
+    # CodeEditionProvisionVersion.last_contributing_reg_clause). Using that
     # property keeps the header, amendment chain, and next-version rows
-    # consistent — a plain contributing_clauses[-1] is non-deterministic.
-    most_recent_clause = version.last_contributing_clause or result.get("clause")
+    # consistent — a plain contributing_reg_clauses[-1] is non-deterministic.
+    most_recent_reg_clause = version.last_contributing_reg_clause or result.get("reg_clause")
 
     # A v0 created by an amend-add clause was *added* (enacted) by that reg, not
     # amended — so its base reg IS the producing clause's reg, and surfaces label
@@ -738,16 +738,16 @@ def _format_single_result(
     # base regulation replaced it — that schedule carries the record.
     provision_ref = str(result.get("id", ""))
     division_ref = result.get("division", "")
-    from_commencement = most_recent_clause.commencement if most_recent_clause else None
-    if from_commencement is None and most_recent_clause is None and base_regulation:
+    from_commencement = most_recent_reg_clause.commencement if most_recent_reg_clause else None
+    if from_commencement is None and most_recent_reg_clause is None and base_regulation:
         from_commencement = select_commencement_record(
             base_regulation.commencement,
             provision_ref,
             division_ref,
             version.effective_date,
         )
-    next_clause = next_version.last_contributing_clause if next_version else None
-    until_commencement = next_clause.commencement if next_clause else None
+    next_reg_clause = next_version.last_contributing_reg_clause if next_version else None
+    until_commencement = next_reg_clause.commencement if next_reg_clause else None
     until_commencement_date = next_version.effective_date if next_version else None
     if (
         until_commencement is None
@@ -798,11 +798,11 @@ def _format_single_result(
         "result_type": None,
         "transition_context": result.get("transition_context"),
         "division": result.get("division", ""),
-        # Single-clause back-compat for existing templates; most_recent_clause
-        # carries the same value via the contributing_clauses[-1] selection.
-        "clause": most_recent_clause,
-        "most_recent_clause": most_recent_clause,
-        "contributing_clauses": contributing_clauses,
+        # Single-clause back-compat for existing templates; most_recent_reg_clause
+        # carries the same value via the contributing_reg_clauses[-1] selection.
+        "reg_clause": most_recent_reg_clause,
+        "most_recent_reg_clause": most_recent_reg_clause,
+        "contributing_reg_clauses": contributing_reg_clauses,
         "is_base": result.get("is_base", True),
         # v0 enacted by an amend-add clause: the band chip reads "· added" (not
         # "· amended") and the copy text "Added by".
@@ -1081,8 +1081,8 @@ def _transition_pane_label(version: Dict[str, Any]) -> str:
     clause — a base-enactment version, whose enacting instrument the CCM payload
     does not carry.
     """
-    clause = version.get("clause")
-    regulation = getattr(clause, "regulation", None) if clause is not None else None
+    reg_clause = version.get("reg_clause")
+    regulation = getattr(reg_clause, "regulation", None) if reg_clause is not None else None
     reg_id = getattr(regulation, "reg_id", None)
     return str(reg_id or version.get("code_display_name") or "")
 

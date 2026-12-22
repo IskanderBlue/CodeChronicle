@@ -13,8 +13,8 @@
     </svg>
     <div>
         <p class="font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-strike">This provision has been revoked</p>
-        {% if result.clause %}
-        <p class="mt-0.5 font-mono text-[11px] text-strike">Revoked by O. Reg. {{ result.clause.regulation.reg_id }}, cl. {{ result.clause.clause_id }}</p>
+        {% if result.reg_clause %}
+        <p class="mt-0.5 font-mono text-[11px] text-strike">Revoked by O. Reg. {{ result.reg_clause.regulation.reg_id }}, cl. {{ result.reg_clause.reg_clause_id }}</p>
         {% endif %}
     </div>
 </div>

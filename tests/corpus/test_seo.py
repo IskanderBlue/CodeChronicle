@@ -20,9 +20,9 @@ from core.models import (
     CodeEdition,
     CodeEditionProvision,
     CodeEditionProvisionVersion,
-    CodeEditionProvisionVersionClause,
+    CodeEditionProvisionVersionRegClause,
+    RegClause,
     Regulation,
-    RegulationClause,
     User,
 )
 from corpus.seo import (
@@ -369,9 +369,9 @@ def enacted(provision):
         filed_date=date(2008, 9, 10),
         effective_date=date(2009, 1, 1),
     )
-    clause = RegulationClause.objects.create(regulation=amending, clause_id="1")
-    CodeEditionProvisionVersionClause.objects.create(
-        version=provision.versions.get(version=1), clause=clause, apply_order=0,
+    reg_clause = RegClause.objects.create(regulation=amending, reg_clause_id="1")
+    CodeEditionProvisionVersionRegClause.objects.create(
+        version=provision.versions.get(version=1), reg_clause=reg_clause, apply_order=0,
     )
     return provision
 

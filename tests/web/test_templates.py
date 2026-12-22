@@ -13,9 +13,9 @@ from core.models import (
     CodeEdition,
     CodeEditionProvision,
     CodeEditionProvisionVersion,
-    CodeEditionProvisionVersionClause,
+    CodeEditionProvisionVersionRegClause,
+    RegClause,
     Regulation,
-    RegulationClause,
 )
 from corpus.lineage.provision_lineage import LineageDirection, LineageLink
 
@@ -406,7 +406,7 @@ def test_transition_compare_renders_per_version_band_and_provenance():
             "base_regulation": MockBaseReg(),
             "amendment_chain": [version_obj],
             "next_version": None,
-            "clause": None,
+            "reg_clause": None,
             "transition_context": {"is_primary": is_primary},
         }
 
@@ -532,17 +532,17 @@ def test_amendment_chain_collapses_only_in_paired_ui():
         pk = None  # falsy → plain text, no url reversal
         reg_id = "100/12"
 
-    class _Clause:
+    class _RegClause:
         pk = 2
         regulation = _Reg()
-        clause_id = "1."
+        reg_clause_id = "1."
 
     class _Entry:
         def __init__(self, version, pk):
             self.version = version
             self.pk = pk
             self.effective_date = date(2013, 1, 1)
-            self.last_contributing_clause = _Clause()
+            self.last_contributing_reg_clause = _RegClause()
 
     base = _Entry(0, 10)
     amended = _Entry(1, 11)
@@ -591,7 +591,7 @@ def test_search_accordion_offers_the_compare_control_below_lg():
 
 def test_provenance_banner_shows_amendment_info():
     """An amended provision's banner shows the in-force band plus the amendment
-    chain: the amending clause (from the chain entry's last_contributing_clause)
+    chain: the amending clause (from the chain entry's last_contributing_reg_clause)
     and the base regulation."""
     from datetime import date
 
@@ -600,10 +600,10 @@ def test_provenance_banner_shows_amendment_info():
         reg_id = "22/98"
         effective_date = date(1998, 4, 6)
 
-    class MockClause:
+    class MockRegClause:
         pk = 1
         regulation = MockRegulation()
-        clause_id = "1.(1)"
+        reg_clause_id = "1.(1)"
 
     class MockBaseReg:
         pk = None
@@ -613,13 +613,13 @@ def test_provenance_banner_shows_amendment_info():
         pk = 10
         version = 0
         effective_date = date(1997, 11, 20)
-        last_contributing_clause = None  # base entry has no amending clause
+        last_contributing_reg_clause = None  # base entry has no amending clause
 
     class MockAmendedEntry:
         pk = 11
         version = 1
         effective_date = date(1998, 4, 6)
-        last_contributing_clause = MockClause()
+        last_contributing_reg_clause = MockRegClause()
 
     class MockVersion:
         pk = 11  # matches the amended chain entry → highlighted as current
@@ -630,7 +630,7 @@ def test_provenance_banner_shows_amendment_info():
         "partials/_provenance_banner.html",
         {
             "result": {
-                "clause": MockClause(),
+                "reg_clause": MockRegClause(),
                 "is_base": False,
                 "version": MockVersion(),
                 "base_regulation": MockBaseReg(),
@@ -670,7 +670,7 @@ def test_provenance_banner_shows_base_regulation():
         "partials/_provenance_banner.html",
         {
             "result": {
-                "clause": None,
+                "reg_clause": None,
                 "is_base": True,
                 "version": MockVersion(),
                 "base_regulation": MockBaseReg(),
@@ -848,13 +848,13 @@ def test_result_list_row_added_badge_for_amend_add_provision():
     # "Amended" for an ordinary amendment — both gated on a contributing clause.
     added = render_to_string("partials/_result_list_row.html", {
         "result": {"id": "3.7.6.3.", "title": "Location of Plumbing Fixtures",
-                   "division": "", "clause": {"x": 1}, "is_added": True}})
+                   "division": "", "reg_clause": {"x": 1}, "is_added": True}})
     assert "Added" in added
     assert "Amended" not in added
 
     amended = render_to_string("partials/_result_list_row.html", {
         "result": {"id": "3.1.1.1.", "title": "Application", "division": "",
-                   "clause": {"x": 1}, "is_added": False}})
+                   "reg_clause": {"x": 1}, "is_added": False}})
     assert "Amended" in amended
 
 
@@ -880,14 +880,14 @@ class TestProvenanceBand:
         # header already names the amending regulation, so the label drops
         # the "· amended" suffix there (its width made the two bands wrap,
         # and so size, differently at equal pane widths).
-        result = {"clause": {"commencement": None}}
+        result = {"reg_clause": {"commencement": None}}
         assert "amended" in _band(result)
         assert "amended" not in _band(result, compare_pane=True)
 
     def test_added_label_for_amend_add_created_provision(self):
         # A v0 enacted by an amend-add clause reads "· added", not "· amended" —
         # the introducing reg created it; there was no predecessor to amend.
-        result = {"clause": {"commencement": None}, "is_added": True}
+        result = {"reg_clause": {"commencement": None}, "is_added": True}
         html = _band(result)
         assert "added" in html
         assert "amended" not in html
@@ -896,9 +896,9 @@ class TestProvenanceBand:
         # A base version proves its From edge with the base regulation's own
         # commencement record (formatter fallback) — same popup as a clause.
         record = {
-            "regulation": "332/12", "clause": "4.4.1.1(1)", "is_default": True,
+            "regulation": "332/12", "reg_clause": "4.4.1.1(1)", "is_default": True,
             "effective_date": "2014-01-01", "source": "parsed",
-            "commencement_clause": "Comes into force on January 1, 2014.",
+            "commencement_reg_clause": "Comes into force on January 1, 2014.",
         }
         html = _band({"from_commencement": record})
         assert "Why this date?" in html
@@ -909,9 +909,9 @@ class TestProvenanceBand:
         # An edition-final version proves its Until edge with the replacing
         # edition's base regulation — no next_version needed.
         record = {
-            "regulation": "163/24", "clause": "1(1)", "is_default": True,
+            "regulation": "163/24", "reg_clause": "1(1)", "is_default": True,
             "effective_date": "2025-01-01", "source": "parsed",
-            "commencement_clause": "Comes into force on January 1, 2025.",
+            "commencement_reg_clause": "Comes into force on January 1, 2025.",
         }
         html = _band({
             "until_commencement": record,
@@ -936,7 +936,7 @@ class TestProvenanceBand:
         # links the "Next version" references to that version's permalink —
         # the same v→ permalink the provenance rail uses.
         record = {
-            "regulation": "163/24", "clause": "1(1)", "is_default": True,
+            "regulation": "163/24", "reg_clause": "1(1)", "is_default": True,
             "effective_date": "2025-01-01", "source": "parsed",
         }
         html = _band({
@@ -968,7 +968,7 @@ class TestProvenanceBand:
                 effective_date=date(2016, 1, 1),
                 ineffective_date=date(2014, 1, 1),
             ),
-            "clause": {"commencement": None},
+            "reg_clause": {"commencement": None},
         })
         # The label stacks, so the phrase spans elements: the tense word, then
         # "In force", then its period mark — a bare stop tick, no bar.
@@ -1072,9 +1072,9 @@ class TestNeverInForceRail:
             reg_id="315/10", edition=edition, role="amendment",
             effective_date=date(2011, 1, 1),
         )
-        clause = RegulationClause.objects.create(regulation=reg, clause_id="3(3)")
-        CodeEditionProvisionVersionClause.objects.create(
-            version=v1, clause=clause, apply_order=0,
+        reg_clause = RegClause.objects.create(regulation=reg, reg_clause_id="3(3)")
+        CodeEditionProvisionVersionRegClause.objects.create(
+            version=v1, reg_clause=reg_clause, apply_order=0,
         )
         return v0, v1
 
@@ -1221,9 +1221,9 @@ class TestAnchorTextNamesTheSubject:
             reg_id="315/10", edition=edition, role="amendment",
             effective_date=date(2012, 1, 1),
         )
-        clause = RegulationClause.objects.create(regulation=reg, clause_id="3(3)")
-        CodeEditionProvisionVersionClause.objects.create(
-            version=v1, clause=clause, apply_order=0,
+        reg_clause = RegClause.objects.create(regulation=reg, reg_clause_id="3(3)")
+        CodeEditionProvisionVersionRegClause.objects.create(
+            version=v1, reg_clause=reg_clause, apply_order=0,
         )
         html = _rail({
             "version": v0, "amendment_chain": [v0, v1], "next_version": v1,
@@ -1264,9 +1264,9 @@ class TestAnchorTextNamesTheSubject:
             reg_id="315/10", edition=edition, role="amendment",
             effective_date=date(2012, 1, 1),
         )
-        clause = RegulationClause.objects.create(regulation=reg, clause_id="3(3)")
-        CodeEditionProvisionVersionClause.objects.create(
-            version=v1, clause=clause, apply_order=0,
+        reg_clause = RegClause.objects.create(regulation=reg, reg_clause_id="3(3)")
+        CodeEditionProvisionVersionRegClause.objects.create(
+            version=v1, reg_clause=reg_clause, apply_order=0,
         )
         return v0, v1
 
@@ -1277,7 +1277,7 @@ def test_revoked_version_renders_tombstone_warning():
 
     revoked_html = render_to_string(
         "partials/_result_document_block.html",
-        {"result": {"version": SimpleNamespace(revoked=True), "clause": None}},
+        {"result": {"version": SimpleNamespace(revoked=True), "reg_clause": None}},
     )
     assert "has been revoked" in revoked_html
 
@@ -1287,7 +1287,7 @@ def test_non_revoked_version_omits_tombstone_warning():
 
     live_html = render_to_string(
         "partials/_result_document_block.html",
-        {"result": {"version": SimpleNamespace(revoked=False), "clause": None}},
+        {"result": {"version": SimpleNamespace(revoked=False), "reg_clause": None}},
     )
     assert "has been revoked" not in live_html
 

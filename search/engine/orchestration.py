@@ -11,10 +11,10 @@ from django.db.models import Prefetch, Q
 
 from core.models import (
     CodeEditionProvisionVersion,
-    CodeEditionProvisionVersionClause,
+    CodeEditionProvisionVersionRegClause,
     ProvinceCode,
     ProvisionMapping,
-    RegulationClause,
+    RegClause,
 )
 from data.part_applicability import (
     PART_BOOST,
@@ -37,20 +37,20 @@ from search.engine.engine import (
 )
 
 
-def _clause_through_prefetch() -> Prefetch:
+def _reg_clause_through_prefetch() -> Prefetch:
     """Prefetch the apply_order-ordered clause through set, warmed with
-    ``clause__regulation``.
+    ``reg_clause__regulation``.
 
-    Lets ``CodeEditionProvisionVersion.first_contributing_clause`` /
-    ``last_contributing_clause`` read from the prefetch cache instead of firing
+    Lets ``CodeEditionProvisionVersion.first_contributing_reg_clause`` /
+    ``last_contributing_reg_clause`` read from the prefetch cache instead of firing
     a query per version (an N+1 across the amendment chain and the per-result
     "Next amendment" copy line).  Returns a fresh object per call so it can be
     attached at several depths without sharing prefetch state.
     """
     return Prefetch(
-        "codeeditionprovisionversionclause_set",
-        queryset=CodeEditionProvisionVersionClause.objects.select_related(
-            "clause__regulation"
+        "codeeditionprovisionversionregclause_set",
+        queryset=CodeEditionProvisionVersionRegClause.objects.select_related(
+            "reg_clause__regulation"
         ),
     )
 
@@ -140,29 +140,29 @@ def execute_search(
         # link can carry its corrected-reading chip without another query.
         "cross_references__to_provision",
         "cross_references__alternates__to_provision",
-        "contributing_clauses__regulation",
+        "contributing_reg_clauses__regulation",
         # Through-set (apply_order ordered) so the result version's
-        # last_contributing_clause reads from cache rather than re-querying.
-        _clause_through_prefetch(),
+        # last_contributing_reg_clause reads from cache rather than re-querying.
+        _reg_clause_through_prefetch(),
         # Full chain for the amendment-chain rail; each entry's
-        # last_contributing_clause needs the through set too.
+        # last_contributing_reg_clause needs the through set too.
         Prefetch(
             "provision__versions",
             queryset=CodeEditionProvisionVersion.objects
                 .prefetch_related(
-                    "contributing_clauses__regulation",
-                    _clause_through_prefetch(),
+                    "contributing_reg_clauses__regulation",
+                    _reg_clause_through_prefetch(),
                 )
                 .order_by("version"),
         ),
         # Next-version-not-in-force lookup for the "Next amendment" line; its
-        # first_contributing_clause names the upcoming regulation, so warm the
+        # first_contributing_reg_clause names the upcoming regulation, so warm the
         # through set here too (else one query per result).
         Prefetch(
             "provision__versions",
             queryset=CodeEditionProvisionVersion.objects
                 .filter(effective_date__gt=search_date)
-                .prefetch_related(_clause_through_prefetch())
+                .prefetch_related(_reg_clause_through_prefetch())
                 .order_by("effective_date")[:1],
             to_attr="next_versions",
         ),
@@ -505,7 +505,7 @@ def _merge_provision_mapping_transitions(
 
     For intra-edition pairs the transition prose comes from the gazette
     clause that triggered the renumber — found among the
-    ``introduced_by_version``'s ``contributing_clauses`` as the one
+    ``introduced_by_version``'s ``contributing_reg_clauses`` as the one
     whose action is ``renumber``.  For cross-edition pairs no such
     clause exists; we fall back to the new version's
     ``transition_provision`` (a Division C / Part 12 entry on the
@@ -529,7 +529,7 @@ def _merge_provision_mapping_transitions(
         "new_provision__edition",
         "introduced_by_version",
     ).prefetch_related(
-        "introduced_by_version__contributing_clauses__regulation",
+        "introduced_by_version__contributing_reg_clauses__regulation",
     )
 
     if not mappings:
@@ -561,13 +561,13 @@ def _merge_provision_mapping_transitions(
             # The contract pins introduced_by to the new-id version whose
             # contributing clauses include the renumber gazette directive.
             # Find that clause among the version's contributing clauses.
-            renumber_clause = (
-                mapping.introduced_by_version.contributing_clauses
-                .filter(action=RegulationClause.Action.RENUMBER)
+            renumber_reg_clause = (
+                mapping.introduced_by_version.contributing_reg_clauses
+                .filter(action=RegClause.Action.RENUMBER)
                 .first()
             )
-            if renumber_clause is not None:
-                transition_text = renumber_clause.clause_text
+            if renumber_reg_clause is not None:
+                transition_text = renumber_reg_clause.reg_clause_text
         else:
             new_version = new_result.get("version")
             if new_version and hasattr(new_version, "transition_provision"):

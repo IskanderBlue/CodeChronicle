@@ -62,7 +62,7 @@
            in-force date in the chain below. The amendment chain already makes the
            amending clause + in-force date unambiguous. The "Original" note still
            serves un-amended base provisions, which have no chain. {% endcomment %}
-        {% if result.is_base and not result.clause %}
+        {% if result.is_base and not result.reg_clause %}
         <p class="text-ink-3">Original &mdash; base regulation</p>
         {% endif %}
 
@@ -82,8 +82,8 @@
             {% endif %}
             <div class="space-y-1 border-l border-rule pl-2{% if collapsible_chain %} mt-1{% endif %}"{% if collapsible_chain %} x-show="chainOpen" x-cloak{% endif %}>
                 {% for entry in result.amendment_chain %}
-                {% with entry_clause=entry.last_contributing_clause %}
-                {% if not forloop.first and entry_clause %}
+                {% with entry_reg_clause=entry.last_contributing_reg_clause %}
+                {% if not forloop.first and entry_reg_clause %}
                 {% comment %} Citation and in-force date are ONE cell, not two
                    rows. As two rows the version link ended the first and the
                    compare link ended the second, so the two controls started
@@ -92,19 +92,19 @@
                 {% if entry.pk == result.version.pk %}
                 <div class="prov-row prov-row-current bg-secondary-soft text-[11px] font-semibold text-ink ring-1 ring-secondary/40">
                     <div class="prov-cite">
-                        <p>{% if entry_clause.regulation.pk %}<a href="{% url 'web:regulation_detail' entry_clause.regulation.pk %}#clause-{{ entry_clause.pk }}" @click.stop class="ui-cite" title="O. Reg. {{ entry_clause.regulation.reg_id }}, cl. {{ entry_clause.clause_id }}">O. Reg. {{ entry_clause.regulation.reg_id }}, cl. {{ entry_clause.clause_id }}</a>{% else %}<span title="O. Reg. {{ entry_clause.regulation.reg_id }}, cl. {{ entry_clause.clause_id }}">O. Reg. {{ entry_clause.regulation.reg_id }}, cl. {{ entry_clause.clause_id }}</span>{% endif %}</p>
+                        <p>{% if entry_reg_clause.regulation.pk %}<a href="{% url 'web:regulation_detail' entry_reg_clause.regulation.pk %}#reg-clause-{{ entry_reg_clause.pk }}" @click.stop class="ui-cite" title="O. Reg. {{ entry_reg_clause.regulation.reg_id }}, cl. {{ entry_reg_clause.reg_clause_id }}">O. Reg. {{ entry_reg_clause.regulation.reg_id }}, cl. {{ entry_reg_clause.reg_clause_id }}</a>{% else %}<span title="O. Reg. {{ entry_reg_clause.regulation.reg_id }}, cl. {{ entry_reg_clause.reg_clause_id }}">O. Reg. {{ entry_reg_clause.regulation.reg_id }}, cl. {{ entry_reg_clause.reg_clause_id }}</span>{% endif %}</p>
                         <p class="font-normal text-[10px] text-ink-3">{% if entry.never_in_force %}Never in force{% else %}In force {{ entry.effective_date|date:"Y-m-d" }}{% endif %}</p>
                     </div>
-                    {% if entry_clause.regulation.source_url %}<span class="prov-ext"><a href="{{ entry_clause.regulation.source_url }}" target="_blank" rel="noopener" @click.stop class="ui-cite text-[10px] font-normal" title="{{ entry_clause.regulation.source_link_label }}">ext</a></span>{% endif %}
+                    {% if entry_reg_clause.regulation.source_url %}<span class="prov-ext"><a href="{{ entry_reg_clause.regulation.source_url }}" target="_blank" rel="noopener" @click.stop class="ui-cite text-[10px] font-normal" title="{{ entry_reg_clause.regulation.source_link_label }}">ext</a></span>{% endif %}
                     <span class="prov-actions"><span class="font-mono text-[9px] uppercase tracking-[0.08em] text-secondary">&larr; current</span></span>
                 </div>
                 {% else %}
                 <div class="prov-row text-[11px] text-ink-3">
                     <div class="prov-cite">
-                        <p>{% if entry_clause.regulation.pk %}<a href="{% url 'web:regulation_detail' entry_clause.regulation.pk %}#clause-{{ entry_clause.pk }}" @click.stop class="ui-cite" title="O. Reg. {{ entry_clause.regulation.reg_id }}, cl. {{ entry_clause.clause_id }}">O. Reg. {{ entry_clause.regulation.reg_id }}, cl. {{ entry_clause.clause_id }}</a>{% else %}<span title="O. Reg. {{ entry_clause.regulation.reg_id }}, cl. {{ entry_clause.clause_id }}">O. Reg. {{ entry_clause.regulation.reg_id }}, cl. {{ entry_clause.clause_id }}</span>{% endif %}</p>
+                        <p>{% if entry_reg_clause.regulation.pk %}<a href="{% url 'web:regulation_detail' entry_reg_clause.regulation.pk %}#reg-clause-{{ entry_reg_clause.pk }}" @click.stop class="ui-cite" title="O. Reg. {{ entry_reg_clause.regulation.reg_id }}, cl. {{ entry_reg_clause.reg_clause_id }}">O. Reg. {{ entry_reg_clause.regulation.reg_id }}, cl. {{ entry_reg_clause.reg_clause_id }}</a>{% else %}<span title="O. Reg. {{ entry_reg_clause.regulation.reg_id }}, cl. {{ entry_reg_clause.reg_clause_id }}">O. Reg. {{ entry_reg_clause.regulation.reg_id }}, cl. {{ entry_reg_clause.reg_clause_id }}</span>{% endif %}</p>
                         <p class="text-[10px]">{% if entry.never_in_force %}Never in force{% else %}In force {{ entry.effective_date|date:"Y-m-d" }}{% endif %}</p>
                     </div>
-                    {% if entry_clause.regulation.source_url %}<span class="prov-ext"><a href="{{ entry_clause.regulation.source_url }}" target="_blank" rel="noopener" @click.stop class="ui-cite text-[10px]" title="{{ entry_clause.regulation.source_link_label }}">ext</a></span>{% endif %}
+                    {% if entry_reg_clause.regulation.source_url %}<span class="prov-ext"><a href="{{ entry_reg_clause.regulation.source_url }}" target="_blank" rel="noopener" @click.stop class="ui-cite text-[10px]" title="{{ entry_reg_clause.regulation.source_link_label }}">ext</a></span>{% endif %}
                     <span class="prov-actions"><a href="{% if result.division %}{% url 'web:provision_permalink' result.code_edition result.division result.id entry.version %}{% else %}{% url 'web:provision_permalink_no_division' result.code_edition result.id entry.version %}{% endif %}" @click.stop class="font-mono text-[10px] ui-cite" title="{{ entry.title|default:result.id }}">v{{ entry.version }} &rarr;</a>{% if compare_enabled %}{% include "partials/_compare_link.html" with target=entry %}{% endif %}</span>
                 </div>
                 {% endif %}
@@ -122,13 +122,13 @@
            on the next. The date is now the row's second line, worded and
            placed exactly as the chain's own dates above it. {% endcomment %}
         {% if result.next_version %}
-        {% with next_clause=result.next_version.last_contributing_clause %}
+        {% with next_reg_clause=result.next_version.last_contributing_reg_clause %}
         <div class="prov-row italic text-ink-3">
             <div class="prov-cite">
-                <p>Next: {% if next_clause %}{% if next_clause.regulation.pk %}<a href="{% url 'web:regulation_detail' next_clause.regulation.pk %}#clause-{{ next_clause.pk }}" @click.stop class="not-italic ui-cite" title="O. Reg. {{ next_clause.regulation.reg_id }}, cl. {{ next_clause.clause_id }}">O. Reg. {{ next_clause.regulation.reg_id }}, cl. {{ next_clause.clause_id }}</a>{% else %}<span class="not-italic" title="O. Reg. {{ next_clause.regulation.reg_id }}, cl. {{ next_clause.clause_id }}">O. Reg. {{ next_clause.regulation.reg_id }}, cl. {{ next_clause.clause_id }}</span>{% endif %}{% endif %}</p>
+                <p>Next: {% if next_reg_clause %}{% if next_reg_clause.regulation.pk %}<a href="{% url 'web:regulation_detail' next_reg_clause.regulation.pk %}#reg-clause-{{ next_reg_clause.pk }}" @click.stop class="not-italic ui-cite" title="O. Reg. {{ next_reg_clause.regulation.reg_id }}, cl. {{ next_reg_clause.reg_clause_id }}">O. Reg. {{ next_reg_clause.regulation.reg_id }}, cl. {{ next_reg_clause.reg_clause_id }}</a>{% else %}<span class="not-italic" title="O. Reg. {{ next_reg_clause.regulation.reg_id }}, cl. {{ next_reg_clause.reg_clause_id }}">O. Reg. {{ next_reg_clause.regulation.reg_id }}, cl. {{ next_reg_clause.reg_clause_id }}</span>{% endif %}{% endif %}</p>
                 <p class="text-[10px]">{% if result.next_version.never_in_force %}Never in force{% else %}Not in force until {{ result.next_version.effective_date|date:"Y-m-d" }}{% endif %}</p>
             </div>
-            {% if next_clause.regulation.source_url %}<span class="prov-ext"><a href="{{ next_clause.regulation.source_url }}" target="_blank" rel="noopener" @click.stop class="not-italic ui-cite text-[10px]" title="{{ next_clause.regulation.source_link_label }}">ext</a></span>{% endif %}
+            {% if next_reg_clause.regulation.source_url %}<span class="prov-ext"><a href="{{ next_reg_clause.regulation.source_url }}" target="_blank" rel="noopener" @click.stop class="not-italic ui-cite text-[10px]" title="{{ next_reg_clause.regulation.source_link_label }}">ext</a></span>{% endif %}
             <span class="prov-actions not-italic"><a href="{% if result.division %}{% url 'web:provision_permalink' result.code_edition result.division result.id result.next_version.version %}{% else %}{% url 'web:provision_permalink_no_division' result.code_edition result.id result.next_version.version %}{% endif %}" @click.stop class="font-mono text-[10px] ui-cite" title="{{ result.next_version.title|default:result.id }}">v{{ result.next_version.version }} &rarr;</a>{% if compare_enabled %}{% include "partials/_compare_link.html" with target=result.next_version %}{% endif %}</span>
         </div>
         {% endwith %}

@@ -161,7 +161,7 @@ class User(AbstractBaseUser, PermissionsMixin):
         whether a reader meets the re-acceptance wall.  Without the tiebreak a
         double-submit could leave the newer row invisible and the reader walled
         out of an agreement they had just accepted.  Same reasoning as
-        ``CodeEditionProvisionVersion.last_contributing_clause``.
+        ``CodeEditionProvisionVersion.last_contributing_reg_clause``.
         """
         return self.terms_acceptances.order_by("-accepted_at", "-id").first()
 
@@ -1171,7 +1171,7 @@ class Regulation(models.Model):
     """An Ontario regulation — base code enactment or amendment."""
 
     # Reverse relations (see note on CodeEdition).
-    clauses: "models.Manager[RegulationClause]"
+    reg_clauses: "models.Manager[RegClause]"
     assets: "models.Manager[RegulationAsset]"
 
     class Role(models.TextChoices):
@@ -1224,7 +1224,7 @@ class Regulation(models.Model):
         help_text=(
             "CCM-parsed commencement records: the regulation's default "
             "'comes into force on …' clause plus any staggered exceptions. "
-            "Each record carries {clause, is_default, commencement_clause, "
+            "Each record carries {reg_clause, is_default, commencement_reg_clause, "
             "effective_date, resolved_provisions, …}. The default record's "
             "date mirrors ``effective_date``; non-default records pin "
             "later in-force dates for the provisions they name."
@@ -1275,11 +1275,11 @@ class Regulation(models.Model):
         return labels.get(self.source_kind, "View source")
 
 
-class RegulationClause(models.Model):
+class RegClause(models.Model):
     """A single amendment directive within a regulation."""
 
     # Reverse relations (see note on CodeEdition).  The M2M back-accessor of
-    # CodeEditionProvisionVersion.contributing_clauses (related_name).
+    # CodeEditionProvisionVersion.contributing_reg_clauses (related_name).
     contributed_to_versions: "models.Manager[CodeEditionProvisionVersion]"
 
     if TYPE_CHECKING:
@@ -1300,7 +1300,7 @@ class RegulationClause(models.Model):
     class TargetLevel(models.TextChoices):
         ARTICLE = "article", "Article"
         SENTENCE = "sentence", "Sentence"
-        CLAUSE = "clause", "Clause"
+        CODE_CLAUSE = "code_clause", "Clause"
         SUBCLAUSE = "subclause", "Subclause"
         SUBSECTION = "subsection", "Subsection"
         SECTION = "section", "Section"
@@ -1308,10 +1308,10 @@ class RegulationClause(models.Model):
         TABLE = "table", "Table"
 
     regulation = models.ForeignKey(
-        Regulation, on_delete=models.CASCADE, related_name="clauses"
+        Regulation, on_delete=models.CASCADE, related_name="reg_clauses"
     )
-    clause_id = models.CharField(max_length=50)
-    parent_clause = models.CharField(max_length=50, blank=True, default="")
+    reg_clause_id = models.CharField(max_length=50)
+    parent_reg_clause = models.CharField(max_length=50, blank=True, default="")
     action = models.CharField(
         max_length=50, choices=Action.choices, blank=True, default=""
     )
@@ -1342,7 +1342,7 @@ class RegulationClause(models.Model):
             "resolved by CCM from the regulation's commencement records)."
         ),
     )
-    clause_text = models.TextField(blank=True, default="")
+    reg_clause_text = models.TextField(blank=True, default="")
     strike_text = models.TextField(null=True, blank=True)
     sub_text = models.TextField(null=True, blank=True)
     add_text = models.TextField(
@@ -1387,8 +1387,8 @@ class RegulationClause(models.Model):
             "commencement-input / regulations-act-default / catalog), and for "
             "derived dates the ``depends_on`` statute and ``computation``. "
             "Resolved at load from the regulation's commencement schedule via "
-            "``resolved_clauses`` (with the default entry as fallback); see "
-            "load_edition._resolve_clause_commencement. Mirrors one entry of "
+            "``resolved_reg_clauses`` (with the default entry as fallback); see "
+            "load_edition._resolve_reg_clause_commencement. Mirrors one entry of "
             "``Regulation.commencement``."
         ),
     )
@@ -1398,20 +1398,20 @@ class RegulationClause(models.Model):
     overlay = models.JSONField(null=True, blank=True)
 
     class Meta:
-        db_table = "regulation_clauses"
+        db_table = "reg_clauses"
         indexes = [
             models.Index(fields=["regulation"]),
             models.Index(fields=["target_id"]),
         ]
         constraints = [
             models.UniqueConstraint(
-                fields=["regulation", "clause_id"],
-                name="clause_regulation_clause_id_unique",
+                fields=["regulation", "reg_clause_id"],
+                name="reg_clause_id_unique",
             ),
         ]
 
     def __str__(self):
-        return f"{self.regulation.reg_id} cl. {self.clause_id}"
+        return f"{self.regulation.reg_id} cl. {self.reg_clause_id}"
 
 
 class AssetManifestEntry(models.Model):
@@ -1480,9 +1480,9 @@ class CodeEditionProvision(models.Model):
     parent_id: int | None
 
     if TYPE_CHECKING:
-        # Choice-field display method (see RegulationClause): synthesised by
+        # Choice-field display method (see RegClause): synthesised by
         # the mypy plugin, invisible to plain Pyright — declared so the call
-        # in views.regulation._clause_targets type-checks under both.
+        # in views.regulation._reg_clause_targets type-checks under both.
         def get_level_display(self) -> str: ...
 
     class Level(models.TextChoices):
@@ -1492,7 +1492,7 @@ class CodeEditionProvision(models.Model):
         SUBSECTION = "subsection", "Subsection"
         ARTICLE = "article", "Article"
         SENTENCE = "sentence", "Sentence"
-        CLAUSE = "clause", "Clause"
+        CODE_CLAUSE = "code_clause", "Clause"
 
     edition = models.ForeignKey(
         CodeEdition, on_delete=models.CASCADE, related_name="provisions"
@@ -1544,7 +1544,7 @@ class CodeEditionProvision(models.Model):
 
         For a provision present since the edition's enactment this is the
         edition's ``role="base"`` regulation.  For a provision **added by a later
-        amending regulation** — an ``amend_add``-created v0, whose ``clauses`` are
+        amending regulation** — an ``amend_add``-created v0, whose ``reg_clauses`` are
         non-empty (CCM contract) — it is that amending regulation: the base *for
         this provision*, not the edition's base reg.  The edition base reg never
         attested an added provision (it didn't exist at enactment), so showing it
@@ -1553,9 +1553,9 @@ class CodeEditionProvision(models.Model):
         """
         root = self.base_version
         if root is not None:
-            origin_clause = root.first_contributing_clause
-            if origin_clause is not None:
-                return origin_clause.regulation
+            origin_reg_clause = root.first_contributing_reg_clause
+            if origin_reg_clause is not None:
+                return origin_reg_clause.regulation
         # Genuine base original (v0 emits no clauses): the edition's base reg.
         for reg in self.edition.regulations.all():
             if reg.role == Regulation.Role.BASE:
@@ -1570,7 +1570,7 @@ class CodeEditionProvisionVersion(models.Model):
     ``tasks/provenance/drop-version-action.md``.  A version may aggregate
     multiple clauses of different actions on the same effective date; any
     consumer that needs a kind label should project from
-    ``contributing_clauses``.
+    ``contributing_reg_clauses``.
     """
 
     # Reverse relations (see note on CodeEdition).
@@ -1591,8 +1591,8 @@ class CodeEditionProvisionVersion(models.Model):
     # figures (``corpus.printing.print_options``).  False for an image-rendered version,
     # whose scan already shows them.
     show_tables: bool
-    codeeditionprovisionversionclause_set: (
-        "models.Manager[CodeEditionProvisionVersionClause]"
+    codeeditionprovisionversionregclause_set: (
+        "models.Manager[CodeEditionProvisionVersionRegClause]"
     )
     # FK id-shadow, plugin-only — declared for Pyright.
     provision_id: int
@@ -1604,10 +1604,10 @@ class CodeEditionProvisionVersion(models.Model):
     # String annotation (not evaluated at runtime — ManyToManyField is not
     # subscriptable at runtime, unlike ForeignKey) so mypy learns the target
     # and through models without breaking Django's model import.
-    contributing_clauses: "models.ManyToManyField[RegulationClause, CodeEditionProvisionVersionClause]" = (
+    contributing_reg_clauses: "models.ManyToManyField[RegClause, CodeEditionProvisionVersionRegClause]" = (
         models.ManyToManyField(
-            RegulationClause,
-            through="CodeEditionProvisionVersionClause",
+            RegClause,
+            through="CodeEditionProvisionVersionRegClause",
             related_name="contributed_to_versions",
             blank=True,
         )
@@ -1763,14 +1763,14 @@ class CodeEditionProvisionVersion(models.Model):
         return "future" if self.effective_date > today else "past"
 
     @property
-    def last_contributing_clause(self) -> "RegulationClause | None":
+    def last_contributing_reg_clause(self) -> "RegClause | None":
         """The final clause applied to produce this version, in apply order.
 
-        ``contributing_clauses.all()`` orders by ``RegulationClause``'s
+        ``contributing_reg_clauses.all()`` orders by ``RegClause``'s
         (empty) ``Meta.ordering`` and so is non-deterministic — ``[-1]`` and
         ``.last()`` can disagree across queries (Postgres heap order vs.
         ``ORDER BY pk``).  The canonical order lives on the through model
-        ``CodeEditionProvisionVersionClause.apply_order`` (its ``Meta.ordering``),
+        ``CodeEditionProvisionVersionRegClause.apply_order`` (its ``Meta.ordering``),
         so the last row of its reverse set is the last-applied clause —
         consistent across the header, amendment chain, and next-version rows.
 
@@ -1779,29 +1779,29 @@ class CodeEditionProvisionVersion(models.Model):
         prefetched cache and fires a fresh ``ORDER BY apply_order DESC LIMIT 1``
         per call — an N+1 across the amendment chain (``_provenance_rail.html``
         renders one row per version).  The search path prefetches this reverse
-        set with ``clause__regulation`` (see ``search.engine.orchestration``), so
+        set with ``reg_clause__regulation`` (see ``search.engine.orchestration``), so
         the list access below hits the cache and the ``.clause`` joins are warm.
         """
-        rows = list(self.codeeditionprovisionversionclause_set.all())
-        return rows[-1].clause if rows else None
+        rows = list(self.codeeditionprovisionversionregclause_set.all())
+        return rows[-1].reg_clause if rows else None
 
     @property
-    def first_contributing_clause(self) -> "RegulationClause | None":
+    def first_contributing_reg_clause(self) -> "RegClause | None":
         """The first clause applied to produce this version, in apply order.
 
-        Symmetric to :attr:`last_contributing_clause`.  ``apply_order`` on the
+        Symmetric to :attr:`last_contributing_reg_clause`.  ``apply_order`` on the
         through model is the 0-indexed position within the contract ordering
-        ``(regulation.filed_date, clause_id)`` (see
-        ``CodeEditionProvisionVersionClause`` and ``load_edition``'s
-        ``_load_version_clause_links``), so the first row is the
+        ``(regulation.filed_date, reg_clause_id)`` (see
+        ``CodeEditionProvisionVersionRegClause`` and ``load_edition``'s
+        ``_load_version_reg_clause_links``), so the first row is the
         earliest-*filed* contributing regulation's clause — the right "this is
         what next brings in" anchor for the copy-reference line, and stable
-        rather than the heap-order ``contributing_clauses.all()[0]`` it
+        rather than the heap-order ``contributing_reg_clauses.all()[0]`` it
         replaces.  Uses ``.all()[0]`` (not ``.first()``) so a prefetched
         through set is reused instead of firing a query per call.
         """
-        rows = list(self.codeeditionprovisionversionclause_set.all())
-        return rows[0].clause if rows else None
+        rows = list(self.codeeditionprovisionversionregclause_set.all())
+        return rows[0].reg_clause if rows else None
 
     @property
     def is_added_origin(self) -> bool:
@@ -1818,8 +1818,8 @@ class CodeEditionProvisionVersion(models.Model):
         """
         if self.version != 0:
             return False
-        clause = self.first_contributing_clause
-        return clause is not None and clause.action == RegulationClause.Action.AMEND_ADD
+        reg_clause = self.first_contributing_reg_clause
+        return reg_clause is not None and reg_clause.action == RegClause.Action.AMEND_ADD
 
     @property
     def grouped_notes(self) -> GroupedNotes:
@@ -1833,11 +1833,11 @@ class CodeEditionProvisionVersion(models.Model):
         return group_notes(self.notes)
 
 
-class CodeEditionProvisionVersionClause(models.Model):
-    """Through model for ``CodeEditionProvisionVersion.contributing_clauses``.
+class CodeEditionProvisionVersionRegClause(models.Model):
+    """Through model for ``CodeEditionProvisionVersion.contributing_reg_clauses``.
 
     The contract orders contributing clauses by
-    ``(regulation.filed_date, clause_id)`` — the order the applicator
+    ``(regulation.filed_date, reg_clause_id)`` — the order the applicator
     actually processed them.  ``apply_order`` is the 0-indexed position
     within that ordering so consumers can reconstruct it without joining
     against ``Regulation.filed_date``.
@@ -1846,26 +1846,26 @@ class CodeEditionProvisionVersionClause(models.Model):
     version = models.ForeignKey(
         CodeEditionProvisionVersion, on_delete=models.CASCADE,
     )
-    clause = models.ForeignKey(
-        RegulationClause, on_delete=models.CASCADE,
+    reg_clause = models.ForeignKey(
+        RegClause, on_delete=models.CASCADE,
     )
     apply_order = models.PositiveSmallIntegerField(default=0)
 
     class Meta:
-        db_table = "code_edition_provision_version_clauses"
+        db_table = "code_edition_provision_version_reg_clauses"
         ordering = ["apply_order"]
         constraints = [
             models.UniqueConstraint(
-                fields=["version", "clause"],
-                name="version_clause_unique",
+                fields=["version", "reg_clause"],
+                name="version_reg_clause_unique",
             ),
         ]
         indexes = [
-            models.Index(fields=["clause"]),
+            models.Index(fields=["reg_clause"]),
         ]
 
     def __str__(self):
-        return f"{self.version} ← {self.clause} (#{self.apply_order})"
+        return f"{self.version} ← {self.reg_clause} (#{self.apply_order})"
 
 
 class ProvisionVersionTable(models.Model):
