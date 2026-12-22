@@ -313,7 +313,7 @@ def question_keys(searches: "models.QuerySet[SearchHistory]") -> "models.QuerySe
     **The address key is wider, and stays wider.**
     ``web.views.search._push_search_url`` also writes ``occupancy``,
     ``storeys``, ``area`` and ``area_unit``.  That is correct and must not be
-    folded in here: the address has to reproduce the *page*, and the building
+    added here: the address has to reproduce the *page*, and the building
     changes the order of the results — but re-ranking one question is not
     asking a second one.
     """

@@ -452,7 +452,7 @@ def provenance_result(
         # Attestation rail. The permalink has no user query date, so it reads the
         # rail at this version's own commencement (the direct replacement for the
         # old "as it read [date]" line) — verification status at its From. The base
-        # regulation is folded in as the enactment origin.
+        # regulation is added as the enactment origin.
         "rail": build_rail(
             target_version,
             target_version.effective_date,

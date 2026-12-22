@@ -132,7 +132,7 @@ def test_bm25f_body_count_excludes_the_title():
     """``keyword_counts`` is the union, so the title's share is subtracted.
 
     Without this the title's terms would be counted twice — once in the body
-    field they were folded into at ingest, once in the title field.
+    field they were added to at ingest, once in the title field.
     """
     # Union of 3, of which 2 came from the title -> body contributes 1.
     split = _bm25f_tf(

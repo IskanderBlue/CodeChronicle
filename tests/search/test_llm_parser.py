@@ -175,7 +175,7 @@ def test_table_only_query_resolves_via_regex_without_llm():
 
 @pytest.mark.django_db
 @override_settings(ANTHROPIC_API_KEY="test-key")
-def test_llm_table_reference_folded_into_section_references():
+def test_llm_table_reference_added_to_section_references():
     """A table the regex can't see but the LLM names joins the ref channel, and
     a keyword-less table query is not rejected for lacking keywords."""
     with patch("anthropic.Anthropic") as mock_anthropic:

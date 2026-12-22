@@ -59,8 +59,8 @@ ConsolidationRef = TypedDict(
 )
 
 # What the assemblers pass in for the base regulation (built from the base
-# ``Regulation`` row): its enactment date, citation, and source link. It is folded
-# into the calendar as a zero-range attestation candidate — the "first
+# ``Regulation`` row): its enactment date, citation, and source link. It is added
+# to the calendar as a zero-range attestation candidate — the "first
 # consolidation" — competing for covering/prior/following like any other, and
 # rendered only when selected (a later consolidation as prior simply wins).
 BaseInput = TypedDict("BaseInput", {"date": date, "label": str, "url": str})
@@ -109,7 +109,7 @@ def consolidations_for(edition_id: int) -> list[Consolidation]:
 def base_input(reg: Regulation | None) -> "BaseInput | None":
     """The base regulation as a ``BaseInput`` — its enactment date, citation, link.
 
-    Both assemblers fold the base reg into the rail; this keeps the ``O. Reg. NNN``
+    Both assemblers add the base reg to the rail; this keeps the ``O. Reg. NNN``
     citation shape and key mapping in one place. ``None`` when there's no base reg.
     """
     if reg is None:
@@ -126,7 +126,7 @@ def derive_status(
     """The verification status of ``version`` read on ``query_date``.
 
     ``base`` (optional) describes the **provision's own base regulation** —
-    ``{"date", "label", "url"}`` — folded in as a zero-range attestation point.
+    ``{"date", "label", "url"}`` — added as a zero-range attestation point.
     For a base original this is the edition base reg; for an amend-add-created
     provision it is the introducing amendment (its v0's producing reg), so the
     point attests that v0 at its real enactment rather than being dropped. It
@@ -552,7 +552,7 @@ def build_rail(
     """Convenience for the assemblers: derive the status then its geometry.
 
     ``base`` is the edition's base regulation (``{"date", "label", "url"}``) — the
-    enactment origin folded in as the first attestation. ``consolidations`` is the
+    enactment origin added as the first attestation. ``consolidations`` is the
     edition's pre-fetched calendar (see ``derive_status``). Returns the render-ready
     rail dict, or ``None`` when there is no rail to draw (``never_in_force`` / no
     query date).

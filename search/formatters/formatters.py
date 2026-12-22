@@ -683,7 +683,7 @@ def _format_single_result(
     # it "added" rather than "amended" (band chip, copy text).
     is_added = version.is_added_origin
 
-    # Attestation rail: derive_status + geometry. The base regulation is folded in
+    # Attestation rail: derive_status + geometry. The base regulation is added
     # as the enactment origin (and, for the base version, its first attestation).
     # The edition's consolidation calendar is identical for every result of an
     # edition, so fetch it once and memoize across the result set.

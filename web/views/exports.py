@@ -47,8 +47,8 @@ from telemetry.events import record_event
 from web.views.regulation import locked_edition_response, provenance_result
 
 #: The citation formats.  ``reference`` is the structured provenance block the
-#: band's copy button has always produced; it predates this card and is folded
-#: into the same menu rather than left beside it, so one control answers "how
+#: band's copy button has always produced; it predates this card and is put
+#: in the same menu rather than left beside it, so one control answers "how
 #: do I quote this" instead of two.  It is measured like the other two and can
 #: lose.
 CITATION_FORMATS = frozenset({LEGAL, REPORT, REFERENCE})

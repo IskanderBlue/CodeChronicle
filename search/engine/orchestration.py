@@ -286,8 +286,8 @@ def _apply_part_boost(
 
     **Here rather than in the scorer, on purpose.**  ``score_versions`` answers
     "how well do these words match this text".  This answers "does this part
-    apply to this building".  Two different questions, and folding the second
-    into the BM25F loop would make ``BM25F_TITLE_WEIGHT`` untunable — a title
+    apply to this building".  Two different questions, and putting the second
+    in the BM25F loop would make ``BM25F_TITLE_WEIGHT`` untunable — a title
     weight and a part weight would only ever be observable as their product.
 
     **Before the access split**, so everything downstream is measured on the

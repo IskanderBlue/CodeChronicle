@@ -104,10 +104,10 @@ _DOT_MARKER = "-dot-"
 _MIN_LENGTH = 2
 
 
-def _fold_accents(text: str) -> str:
+def _remove_accents(text: str) -> str:
     """*text* in its compatibility decomposition (NFKD), without the combining marks.
 
-    CCM's ``fold_accents``: "Québec" is the term ``quebec`` on both sides, so a
+    CCM's ``remove_accents``: "Québec" is the term ``quebec`` on both sides, so a
     reader who types the accent and a reader who does not both match.
     """
     return "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
@@ -142,7 +142,7 @@ def tokenize(text: str) -> list[str]:
     """
     if not text or not text.strip():
         return []
-    hidden = _OBJECTIVE_CODE_RE.sub(rf"\1{_DOT_MARKER}\2", _fold_accents(text))
+    hidden = _OBJECTIVE_CODE_RE.sub(rf"\1{_DOT_MARKER}\2", _remove_accents(text))
     words: list[str] = []
     for match in _WORD_RE.findall(hidden.lower()):
         words.extend(_split_hyphenated(match))

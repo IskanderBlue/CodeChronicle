@@ -338,7 +338,7 @@ def parse_user_query(query: str) -> Dict[str, Any]:
                 [k for k in keywords if k.lower() in KEYWORD_SET],
             )
 
-            # Fold the LLM's table picks into the regex-extracted references and
+            # Add the LLM's table picks to the regex-extracted references and
             # drop the raw field — downstream only ever reads section_references.
             # The model sees the table-stripped query, so it only adds tables the
             # regex missed (descriptive phrasing, odd spacing); duplicates of a

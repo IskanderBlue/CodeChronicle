@@ -35,7 +35,7 @@ non-colour at-rest signal:
   accordion row toggle, the mobile "previous version" disclosure. These are
   layout components with their own borders, not text/button roles.
 - **BYOD PDF toolbar** — a self-consistent outline-accent cluster behind the
-  open-fate BYOD feature (`tasks/n-byod-pdf-viewer-fate.md`); fold into
+  open-fate BYOD feature (`tasks/n-byod-pdf-viewer-fate.md`); move it to
   `.ui-btn-ghost` + an outline-accent variant if that feature ships.
 
 Origin and migration history: `tasks/complete/interactive-element-taxonomy.md`.

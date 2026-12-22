@@ -607,7 +607,7 @@ Rules that hold across all four:
 Two citation formats, plus the incumbent: **Legal** (McGill Guide, for a
 factum), **Report** (practice form, and the one that carries the URL and the
 retrieval line), and **Reference** (the structured provenance block the band's
-copy icon produced before this work — folded into the same menu so one control
+copy icon produced before this work — put in the same menu so one control
 answers "how do I quote this", and measured like the other two so it can lose).
 
 **Printing is the browser's job.** There is no PDF library and no headless

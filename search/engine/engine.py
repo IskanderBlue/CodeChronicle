@@ -359,7 +359,7 @@ def score_versions(
     # Filter the queryset to candidates matching keywords or references
     criteria = Q()
     if query_lower:
-        # Keyword matching is via keyword_counts only.  CCM folds the title into
+        # Keyword matching is via keyword_counts only.  CCM adds the title to
         # keyword_counts at ingest (it tokenizes the title alongside the body),
         # so has_key over the expanded terms already covers title words; a
         # separate title__icontains gate would only pull in candidates that then
@@ -425,7 +425,7 @@ def score_versions(
         # matches "11.2.1", and a "Table-..." reference resolves against the
         # provision's own tables rather than its number.  Parser-extracted
         # references already cover bare ids typed as keywords, so the old
-        # query-text-in-id fallback is folded in here.
+        # query-text-in-id fallback is included here.
         table_segs = [ref_parts(t.table_id)[1] for t in version_tables]
         for ref in provision_references or []:
             hit = _match_reference(ref, provision_id, table_segs)

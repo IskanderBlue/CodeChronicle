@@ -32,7 +32,7 @@ this page states each string once.
     {% comment %} Three-column layout on lg+ (navigation · provision · metadata),
        matching the search master-detail. On mobile the container is a flex column:
        the provision leads and the nav (order-last) drops to the bottom; the lg-only
-       metadata rail is hidden, its content folded into the stacked banner. {% endcomment %}
+       metadata rail is hidden, its content moved into the stacked banner. {% endcomment %}
     {% comment %} `ws-cols` is the shared working grid (base.html); the tracks
        live there, not here. This page's navigation column is the narrower of
        the two, so it overrides --ws-nav. {% endcomment %}
@@ -123,7 +123,7 @@ this page states each string once.
             {% include "partials/_crown_attribution.html" %}
         </div>
 
-        {# Col 3 — provenance metadata rail (lg+ only; folded into the banner on mobile) #}
+        {# Col 3 — provenance metadata rail (lg+ only; moved into the banner on mobile) #}
         {% if provenance or cited_by %}
         <div class="hidden lg:block lg:sticky lg:top-4">
             {% if provenance %}
