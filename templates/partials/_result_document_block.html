@@ -185,7 +185,7 @@
     </p>
     <div x-show="open" x-cloak>
     {% if table.images %}
-    {% include "partials/_document_images.html" with entries=table.images alt_text=table.table_id container_class="table-container" %}
+    {% include "partials/_document_images.html" with entries=table.images alt_text=table.table_id container_class="table-container" dim_outside=1 %}
     {% elif table.html %}
     {# `linked_html` / `linked_notes`: same strings, citations linked (see _table.html). #}
     <div class="overflow-y-auto table-container prose dark:prose-invert max-w-none provision-table-html" style="max-height: 500px;">

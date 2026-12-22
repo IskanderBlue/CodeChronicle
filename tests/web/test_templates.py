@@ -1446,3 +1446,31 @@ class TestOneOfEachComponent:
         guide = self._template("verification_guide.html")
         assert "bg-surface-2" in guide
         assert "[--backdrop:var(--surface-2)]" in guide
+
+
+_TWO_COLUMN_TABLE_IMAGE = {
+    "image": "documents/ont_reg_1997_v2/410.webp",
+    "bboxes": [
+        {"x": 0.05, "y": 0.6, "w": 0.42, "h": 0.25},
+        {"x": 0.52, "y": 0.04, "w": 0.46, "h": 0.21},
+    ],
+}
+
+
+def test_table_page_image_greys_out_the_page_outside_its_boxes():
+    """A page holds neighbouring tables; the mask has one hole for each box of this one."""
+    html = render_to_string(
+        "provenance/_table.html",
+        {"table": {"table_id": "Table-11.2.1.1.E.", "images": [_TWO_COLUMN_TABLE_IMAGE]}},
+    )
+    assert html.count("data-dim-outside") == 1
+    assert html.count('fill="black" />') == 2
+    assert '<rect x="0.52" y="0.04" width="0.46" height="0.21" fill="black" />' in html
+
+
+def test_provision_page_image_is_not_greyed_out():
+    html = render_to_string(
+        "partials/_document_images.html",
+        {"entries": [_TWO_COLUMN_TABLE_IMAGE], "alt_text": "11.2.1.1."},
+    )
+    assert "data-dim-outside" not in html

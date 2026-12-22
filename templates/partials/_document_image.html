@@ -15,12 +15,31 @@
    its value × 100% directly. bboxes[0] is the start anchor; the wrapper uses it
    to open scrolled to the content's start. The page renders once at full opacity;
    the inherited `showHighlights` flag just toggles the small-opacity bbox
-   overlays on top. {% endcomment %}
+   overlays on top.
+
+   dim_outside — True to grey out the page outside the bboxes (tables only: a
+   page holds the neighbouring tables too, and only this table is current).  The
+   grey is one SVG rectangle whose mask has a hole for each bbox, so it takes
+   two or more boxes, also when they touch or overlap.  The mask id comes from
+   Alpine ($id): a page can show one image twice, and a mask in a collapsed
+   table must not serve an open one. {% endcomment %}
 {% load asset_tags %}
 {% if img_entry.bboxes %}
 <div class="relative document-image">
     <img src="{{ img_entry.image|asset_url }}" alt="{{ alt_text }}"
         class="w-full fade-in-image" loading="lazy">
+    {% if dim_outside %}
+    <svg x-id="['dim-mask']" x-cloak aria-hidden="true" data-dim-outside
+        class="absolute inset-0 pointer-events-none" style="width: 100%; height: 100%;" viewBox="0 0 1 1" preserveAspectRatio="none">
+        <mask :id="$id('dim-mask')" maskUnits="userSpaceOnUse" x="0" y="0" width="1" height="1">
+            <rect width="1" height="1" fill="white" />
+            {% for bbox in img_entry.bboxes %}
+            <rect x="{{ bbox.x }}" y="{{ bbox.y }}" width="{{ bbox.w }}" height="{{ bbox.h }}" fill="black" />
+            {% endfor %}
+        </mask>
+        <rect width="1" height="1" fill="black" fill-opacity="0.3" :mask="`url(#${$id('dim-mask')})`" />
+    </svg>
+    {% endif %}
     {% for bbox in img_entry.bboxes %}
     <div x-show="showHighlights" class="absolute border border-secondary/50 bg-secondary/10 pointer-events-none"
         :style="`left:${ {{ bbox.x }} * 100 }%; top:${ {{ bbox.y }} * 100 }%; width:${ {{ bbox.w }} * 100 }%; height:${ {{ bbox.h }} * 100 }%;`">

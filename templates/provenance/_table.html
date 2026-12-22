@@ -31,7 +31,7 @@
         {% if print_mode %}
         {% include "partials/_document_crops.html" with crops=table.crops alt_text=table.table_id %}
         {% else %}
-        {% include "partials/_document_images.html" with entries=table.images alt_text=table.table_id container_class="table-container max-w-none provision-table-html" %}
+        {% include "partials/_document_images.html" with entries=table.images alt_text=table.table_id container_class="table-container max-w-none provision-table-html" dim_outside=1 %}
         {% endif %}
         {% elif table.html %}
         {% comment %} `linked_html` / `linked_notes` are the same strings with
