@@ -222,6 +222,11 @@
                     {% endif %}
                 </div>
 
+                {# Why the clause changes no provision, so it has no action and no target. #}
+                {% if reg_clause.out_of_scope_reason %}
+                <p class="mb-[10px] text-ink-3">{{ reg_clause.get_out_of_scope_reason_display }}. This clause changes no provision.</p>
+                {% endif %}
+
                 {% comment %} Clause commencement — the date this directive comes
                    into force, plus a Deferred/Default marker that opens the
                    commencement-provenance popup (the *why*: verbatim subsection,

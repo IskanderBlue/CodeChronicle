@@ -215,6 +215,16 @@ def staggered_reg(db):
 
 
 @pytest.mark.django_db
+def test_clause_that_changes_no_provision_shows_the_reason(client: Client, staggered_reg):
+    RegClause.objects.create(
+        regulation=staggered_reg, reg_clause_id="1", reg_clause_text="The title is revoked.",
+        out_of_scope_reason=RegClause.OutOfScopeReason.REGULATION_TITLE,
+    )
+    content = client.get(f"/regulation/{staggered_reg.pk}/").content.decode()
+    assert content.count("Changes the title of the regulation. This clause changes no provision.") == 1
+
+
+@pytest.mark.django_db
 class TestCommencementDisplay:
     """The regulation's staggered commencement schedule and each clause's
     own in-force date surface on the detail page."""

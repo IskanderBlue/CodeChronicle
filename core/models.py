@@ -1289,6 +1289,7 @@ class RegClause(models.Model):
         # real generated methods are used at runtime.
         def get_action_display(self) -> str: ...
         def get_target_level_display(self) -> str: ...
+        def get_out_of_scope_reason_display(self) -> str: ...
 
     class Action(models.TextChoices):
         REVOKE_AND_SUBSTITUTE = "revoke_and_substitute", "Revoke and substitute"
@@ -1306,6 +1307,12 @@ class RegClause(models.Model):
         SECTION = "section", "Section"
         PART = "part", "Part"
         TABLE = "table", "Table"
+
+    class OutOfScopeReason(models.TextChoices):
+        COMMENCEMENT = "commencement", "Gives the date on which the regulation comes into force"
+        REGULATION_TITLE = "regulation-title", "Changes the title of the regulation"
+        TABLE_OF_CONTENTS = "table-of-contents", "Changes the Table of Contents"
+        OTHER_REGULATION = "other-regulation", "Changes another regulation"
 
     regulation = models.ForeignKey(
         Regulation, on_delete=models.CASCADE, related_name="reg_clauses"
@@ -1390,6 +1397,16 @@ class RegClause(models.Model):
             "``resolved_reg_clauses`` (with the default entry as fallback); see "
             "load_edition._resolve_reg_clause_commencement. Mirrors one entry of "
             "``Regulation.commencement``."
+        ),
+    )
+    out_of_scope_reason = models.CharField(
+        max_length=50,
+        choices=OutOfScopeReason.choices,
+        blank=True,
+        default="",
+        help_text=(
+            "Why the clause changes no provision. Empty for a clause that "
+            "changes a provision."
         ),
     )
     amended_by = models.JSONField(null=True, blank=True)

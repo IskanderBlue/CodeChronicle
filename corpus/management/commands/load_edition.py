@@ -94,6 +94,16 @@ def _check_regulation(reg_data: dict[str, Any]) -> None:
         raise CommandError(f"Regulation {reg_id!r}: commencement must be a list.")
 
 
+def _out_of_scope_reason(reg_id: str, reg_clause: dict[str, Any]) -> str:
+    """The reason of a clause that changes no provision; empty for each other clause."""
+    reason = reg_clause.get("out_of_scope_reason") or ""
+    if reason and reason not in RegClause.OutOfScopeReason.values:
+        raise CommandError(
+            f"Regulation {reg_id!r} cl. {reg_clause['reg_clause_id']}: unknown out_of_scope_reason {reason!r}."
+        )
+    return reason
+
+
 def _asset_fields(asset_data: dict[str, Any]) -> dict[str, Any] | None:
     """Read the five manifest keys both asset scopes share.
 
@@ -650,6 +660,7 @@ class Command(BaseCommand):
                 add_anchor=cl_data.get("add_anchor", ""),
                 directives=cl_data.get("directives"),
                 commencement=commencement_by_reg_clause.get((reg_id, reg_clause_id)),
+                out_of_scope_reason=_out_of_scope_reason(reg_id, cl_data),
                 amended_by=cl_data.get("amended_by"),
                 page=cl_data.get("page"),
                 bbox=cl_data.get("bbox"),

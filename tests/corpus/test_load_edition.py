@@ -125,6 +125,25 @@ class TestLoadEdition:
         assert cl2.strike_text == "institutional occupancies"
         assert cl2.sub_text == "care or detention occupancies"
 
+    @pytest.mark.parametrize("reason", ["table-of-contents", "no-such-reason"])
+    def test_out_of_scope_reason(self, edition_json: Path, tmp_path: Path, reason: str) -> None:
+        """A clause that changes no provision keeps its reason; an unknown reason stops the load."""
+        data = json.loads(edition_json.read_text(encoding="utf-8"))
+        amendment = next(r for r in data["regulations"] if r["reg_id"] == "22/98")
+        amendment["reg_clauses"].append({
+            "reg_clause_id": "2", "out_of_scope_reason": reason,
+            "reg_clause_text": "2. The Table of Contents to Part 2 of the Regulation is amended.",
+        })
+        source = tmp_path / "OBC_1997_out_of_scope.json"
+        source.write_text(json.dumps(data), encoding="utf-8")
+        if reason == "no-such-reason":
+            with pytest.raises(CommandError, match="unknown out_of_scope_reason 'no-such-reason'"):
+                call_command("load_edition", "--source", str(source))
+            return
+        call_command("load_edition", "--source", str(source))
+        assert RegClause.objects.get(reg_clause_id="2").out_of_scope_reason == reason
+        assert RegClause.objects.get(reg_clause_id="1.(1)").out_of_scope_reason == ""
+
     def test_loads_commencement_and_clause_dates(
         self, edition_json: Path, tmp_path: Path,
     ) -> None:

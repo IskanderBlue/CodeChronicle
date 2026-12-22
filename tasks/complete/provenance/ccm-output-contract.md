@@ -191,6 +191,19 @@ Meta-amendment clauses currently ship as **pointer-only** entries —
 Full text-mutation fields arrive in impl-27. Consumers must tolerate
 clauses without `action`.
 
+### `reg_clauses[].out_of_scope_reason` (optional)
+
+Why the clause changes no provision. Such a clause has no `action` and no
+target. The key is absent on each other clause. `load_edition` raises on a
+value that is not in this table.
+
+| Value | Meaning |
+|-------|---------|
+| `commencement` | The clause gives the date on which the regulation, or a part of the regulation, comes into force |
+| `regulation-title` | The clause changes the title of the regulation (283/01 cl. 1) |
+| `table-of-contents` | The clause changes the printed Table of Contents (22/98 cl. 2) |
+| `other-regulation` | The clause changes a clause of another regulation (191/14 cl. 165) |
+
 ### `reg_clauses[].amended_by` (optional)
 
 Back-pointers on a **target regulation's** clauses listing the
