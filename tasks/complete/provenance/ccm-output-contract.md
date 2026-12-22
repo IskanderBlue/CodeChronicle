@@ -37,7 +37,7 @@ edition's base regulation respectively.
 
 Coordinate system for **every** bbox in the file —
 `versions[].page_images[]`, `versions[].tables[].images[]`, and
-`regulations[].clauses[].bbox` alike. Current and only supported value:
+`regulations[].reg_clauses[].bbox` alike. Current and only supported value:
 
 - `"xywh_fraction_topleft"` — each bbox is `{x, y, w, h}` where `x, y` is
   the **top-left corner** and `w, h` the size, all as **fractions (0–1)
@@ -57,7 +57,7 @@ e-Laws `<filing>.html`. It is never empty. The field was `source_pdf` before
 2026-12-04.
 
 Each entry has these keys: `reg_id`, `role`, `amends`, `filed_date`,
-`effective_date`, `source_doc`, `source_url`, `source_kind`, `clauses`,
+`effective_date`, `source_doc`, `source_url`, `source_kind`, `reg_clauses`,
 `notes` and `commencement`. `amends` is `null` only for the base regulation.
 `source_url` is not empty, and `source_kind` is a `Regulation.SourceKind`
 value. `assets` is the one optional key: an entry has it only when the e-Laws
@@ -75,7 +75,7 @@ it.
   "source_doc": "ont_reg_1997_v2.pdf",
   "source_url": "https://archive.org/details/v2ontarioregulatio1997ontauoft",
   "source_kind": "archive_gazette",
-  "clauses": [],
+  "reg_clauses": [],
   "notes": [],
   "commencement": []
 }
@@ -93,15 +93,15 @@ it.
   "source_kind": "archive_gazette",
   "notes": [],
   "commencement": [],
-  "clauses": [
+  "reg_clauses": [
     {
-      "clause_id": "1.(1)",
-      "parent_clause": "1",
+      "reg_clause_id": "1.(1)",
+      "parent_reg_clause": "1",
       "action": "revoke_and_substitute",
       "target_level": "article",
       "target_id": "1.1.3.2.",
       "target_division": "B",
-      "clause_text": "The definitions of 'Alternative measure'...",
+      "reg_clause_text": "The definitions of 'Alternative measure'...",
       "strike_text": null,
       "sub_text": null,
       "page": 29,
@@ -111,7 +111,7 @@ it.
 }
 ```
 
-### `clauses[].action` values
+### `reg_clauses[].action` values
 
 | Value | Meaning |
 |-------|---------|
@@ -121,13 +121,13 @@ it.
 | `revoke` | Remove target |
 | `renumber` | Re-id target (pairs with a `provision_mappings[]` entry) |
 
-### `clauses[].target_level` values
+### `reg_clauses[].target_level` values
 
 | Value | Meaning |
 |-------|---------|
 | `article` | Article (e.g., 1.1.3.2.) |
 | `sentence` | Sentence within an article (e.g., 9.10.18.6.(1)) |
-| `clause` | Clause within a sentence (e.g., 3.2.2.9.(1)(a)) |
+| `code_clause` | Clause within a sentence (e.g., 3.2.2.9.(1)(a)) |
 | `subclause` | Subclause (e.g., 2.1.1.2.(1)(a)(ii)) |
 | `subsection` | Subsection (e.g., 9.33.2.) |
 | `section` | Section (e.g., 2.11.) |
@@ -138,7 +138,7 @@ it.
 target tables directly. The clause resolves to the parent provision for
 versioning — CodeChronicle handles this during ingestion.
 
-### `clauses[].target_division` (optional)
+### `reg_clauses[].target_division` (optional)
 
 The division the target provision lives in, as a **bare letter** — `"A"`,
 `"B"`, or `"C"` for OBC 2006+/NBC — matching the `provisions[].division`
@@ -154,14 +154,14 @@ JSONs without the key ingest as `""`.
 
 ```json
 {
-  "clause_id": "1.(1)",
+  "reg_clause_id": "1.(1)",
   "target_level": "article",
   "target_id": "1.1.3.2.",
   "target_division": "B"
 }
 ```
 
-### `clauses[].clause_text`
+### `reg_clauses[].reg_clause_text`
 
 The directive text from the gazette, verbatim. E.g.:
 
@@ -169,7 +169,7 @@ The directive text from the gazette, verbatim. E.g.:
 > system' and 'Sewage system' in Article 1.1.3.2. of the Regulation are
 > revoked and the following substituted"
 
-### `clauses[].target_reg` (optional)
+### `reg_clauses[].target_reg` (optional)
 
 Regulation slug (e.g. `"360/13"`) when the clause targets another
 regulation's clauses rather than a base-code provision
@@ -179,7 +179,7 @@ pre-impl-26 JSONs.
 
 ```json
 {
-  "clause_id": "165",
+  "reg_clause_id": "165",
   "target_reg": "360/13",
   "target_id": "5",
   "target_level": "section"
@@ -187,11 +187,11 @@ pre-impl-26 JSONs.
 ```
 
 Meta-amendment clauses currently ship as **pointer-only** entries —
-`action`, `clause_text`, `strike_text`, and `sub_text` are absent.
+`action`, `reg_clause_text`, `strike_text`, and `sub_text` are absent.
 Full text-mutation fields arrive in impl-27. Consumers must tolerate
 clauses without `action`.
 
-### `clauses[].amended_by` (optional)
+### `reg_clauses[].amended_by` (optional)
 
 Back-pointers on a **target regulation's** clauses listing the
 meta-amending clauses that touched them. Populated automatically from
@@ -199,11 +199,11 @@ forward-pointer clauses — callers don't emit this themselves.
 
 ```json
 {
-  "clause_id": "5",
+  "reg_clause_id": "5",
   "amended_by": [
     {
       "reg_id": "191/14",
-      "clause_id": "165",
+      "reg_clause_id": "165",
       "action": "revoke",
       "effective_date": "2015-01-01"
     }
@@ -212,11 +212,11 @@ forward-pointer clauses — callers don't emit this themselves.
 ```
 
 Until impl-27 lands, `amended_by` entries may appear on **stub
-clauses** that carry only `clause_id` + `amended_by` (no `action`,
+clauses** that carry only `reg_clause_id` + `amended_by` (no `action`,
 no `target_*` of their own). Merge with the full clause entry when
 both are present; otherwise render as a back-pointer-only row.
 
-### `clauses[].page`, `clauses[].bbox`
+### `reg_clauses[].page`, `reg_clauses[].bbox`
 
 Locate the clause on its gazette source page. The regulation detail view
 shows the full page (`documents/{source_doc}/{page}.webp`) with an
@@ -227,7 +227,7 @@ overlay marking where the clause sits.
   the same `bbox_format` fraction system as the image bboxes (top-left
   origin, all 0–1; overlay position is value × 100% directly).
 
-CodeChronicle stores the clause `bbox` verbatim in a `RegulationClause`
+CodeChronicle stores the clause `bbox` verbatim in a `RegClause`
 JSONField, so the encoding flows straight through — the regulation detail
 view renders the amber overlay from these fractions. (No `id_bbox`: an
 earlier draft proposed one but CCM does not emit it, matching the
@@ -250,7 +250,7 @@ Provision bboxes encompass the provision text plus any associated tables.
   "versions": [
     {
       "version": 0,
-      "clauses": [],
+      "reg_clauses": [],
       "effective_date": "1998-04-06",
       "ineffective_date": "1998-04-06",
       "transition_provision_ref": null,
@@ -267,8 +267,8 @@ Provision bboxes encompass the provision text plus any associated tables.
     },
     {
       "version": 1,
-      "clauses": [
-        {"regulation": "22/98", "clause_id": "1.(1)"}
+      "reg_clauses": [
+        {"regulation": "22/98", "reg_clause_id": "1.(1)"}
       ],
       "effective_date": "1998-04-06",
       "ineffective_date": null,
@@ -362,7 +362,7 @@ legacy pre-classification shape and is **rejected** at ingest.
   "versions": [
     {
       "version": 0,
-      "clauses": [],
+      "reg_clauses": [],
       "effective_date": "1998-04-06",
       "ineffective_date": null,
       "transition_provision_ref": null,
@@ -401,10 +401,10 @@ while `appendix_of_id` links across to the body tree.
 | `subsection` | Subsection |
 | `article` | Article |
 | `sentence` | Sentence (appendix provisions, e.g. `A-1.1.1.1.(2)`) |
-| `clause` | Clause (appendix provisions, e.g. `A-3.2.2.9.(1)(a)`) |
+| `code_clause` | Clause (appendix provisions, e.g. `A-3.2.2.9.(1)(a)`) |
 
 No `table` level — tables are content within provisions. `sentence` and
-`clause` levels are used by appendix provisions only — body provisions
+`code_clause` levels are used by appendix provisions only — body provisions
 collapse sub-article IDs into the parent article.
 
 ### Version-level `action` is not stored
@@ -415,40 +415,40 @@ contributing clauses:
 
 | Semantic | Derivation |
 |----------|------------|
-| "original" | `version == 0 AND clauses == []` |
+| "original" | `version == 0 AND reg_clauses == []` |
 | "added"    | `version == 0 AND any clause has `action == "amend_add"` whose `directives[]` creates this provision id` |
 | "revoked"  | Any contributing clause has `action == "revoke"` |
 | "renumbered" (new id) | A `provision_mappings[]` entry points its `introduced_by.version` at this version |
 | Other kinds (revoke_and_substitute, amend_strike_sub, amend_add content-only) | Inspect contributing clauses' actions directly |
 
-Fine-grained amendment intent lives on `RegulationClause.action`,
+Fine-grained amendment intent lives on `RegClause.action`,
 which is where it belongs — per clause, not per version (a single
 version can aggregate clauses of different kinds; see below).
 
-### `versions[].clauses[]`
+### `versions[].reg_clauses[]`
 
 The list of gazette clauses that contributed to this version, in
 application order. Each entry references a clause on a regulation
 elsewhere in `regulations[]`.
 
 ```json
-"clauses": [
-  {"regulation": "22/98", "clause_id": "18"},
-  {"regulation": "122/98", "clause_id": "2.(1)"},
-  {"regulation": "122/98", "clause_id": "2.(2)"}
+"reg_clauses": [
+  {"regulation": "22/98", "reg_clause_id": "18"},
+  {"regulation": "122/98", "reg_clause_id": "2.(1)"},
+  {"regulation": "122/98", "reg_clause_id": "2.(2)"}
 ]
 ```
 
-- `version == 0` base originals emit `clauses: []`.
+- `version == 0` base originals emit `reg_clauses: []`.
 - `version == 0` amend-add-created provisions emit the single
   creating clause.
 - Every other version emits one entry per clause that applied
   during this version's window.
-- Application order is `(regulation.filed_date, clause_id)` — the
+- Application order is `(regulation.filed_date, reg_clause_id)` — the
   order in which the applicator actually processed them.
 
-CodeChronicle resolves each `(regulation, clause_id)` tuple to a
-`RegulationClause` FK during ingestion and stores the list as an
+CodeChronicle resolves each `(regulation, reg_clause_id)` tuple to a
+`RegClause` FK during ingestion and stores the list as an
 M2M relation on `CodeEditionProvisionVersion`.
 
 ### `versions[].effective_date` / `ineffective_date`
@@ -456,7 +456,7 @@ M2M relation on `CodeEditionProvisionVersion`.
 **One `ProvisionVersion` per `(provision_id, effective_date)` pair.**
 If ten clauses — from any number of regulations — act on one
 provision on one date, they collapse into a single version carrying
-all ten clause refs in `clauses[]`. Version numbers are a strict
+all ten clause refs in `reg_clauses[]`. Version numbers are a strict
 ascending sequence per provision: v0, v1, v2, …  No version-number
 collisions, no same-date duplicates.
 
@@ -670,7 +670,7 @@ Optional — only present when mapping data exists.
 renumber (the version whose `action` is `"renumbered"`). Triple-resolved
 by CodeChronicle through the version lookup built from `provisions[]`,
 then attached as `ProvisionMapping.introduced_by_version`. This lets the
-UI render the gazette clause text (`introduced_by_version.clause.clause_text`)
+UI render the gazette clause text (`introduced_by_version.reg_clauses[].reg_clause_text`)
 as the transition narrative for intra-edition pairs.
 
 OBC 1997 has no Division A/B/C structure, so `division` is an empty
@@ -1005,7 +1005,7 @@ uncropped image. No `id_bbox`: `bboxes[0]` is the start anchor.
 ### Gazette page images
 
 Regulation browsing in CodeChronicle shows gazette pages for each clause.
-These are source document pages referenced by `RegulationClause.page` +
+These are source document pages referenced by `RegClause.page` +
 the regulation's `source_doc`:
 
 ```
