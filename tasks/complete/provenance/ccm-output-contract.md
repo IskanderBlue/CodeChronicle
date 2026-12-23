@@ -59,6 +59,8 @@ e-Laws `<filing>.html`. It is never empty. The field was `source_pdf` before
 Each entry has these keys: `reg_id`, `role`, `amends`, `filed_date`,
 `effective_date`, `source_doc`, `source_url`, `source_kind`, `reg_clauses`,
 `notes` and `commencement`. `source_kind` is a `Regulation.SourceKind` value.
+`archive_org` is a scanned volume on archive.org: The Ontario Gazette, or the
+Revised Regulations of Ontario. The value was `archive_gazette` before 2026-12-23.
 `source_url` is not empty, except when `source_kind` is `archives_ontario`: that
 print has no online copy, and `source_citation` names the archive item. `assets`
 is optional: an entry has it only when the e-Laws filing has images. `load_edition` raises on an entry that breaks these rules.
@@ -86,7 +88,7 @@ has no clause.
   "effective_date": "1998-04-06",
   "source_doc": "ont_reg_1997_v2.pdf",
   "source_url": "https://archive.org/details/v2ontarioregulatio1997ontauoft",
-  "source_kind": "archive_gazette",
+  "source_kind": "archive_org",
   "reg_clauses": [],
   "notes": [],
   "commencement": []
@@ -102,7 +104,7 @@ has no clause.
   "effective_date": "1998-04-06",
   "source_doc": "ont_reg_1998_v1.pdf",
   "source_url": "https://archive.org/details/v1ontarioregulatio1998ontauoft",
-  "source_kind": "archive_gazette",
+  "source_kind": "archive_org",
   "notes": [],
   "commencement": [],
   "reg_clauses": [

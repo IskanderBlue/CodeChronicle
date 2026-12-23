@@ -7,9 +7,9 @@ inserts into an existing list. Two granularities — a one-line summary and a
 fuller paragraph — plus a worked example, all cited to real provisions.
 
 The rule this describes is implemented in CCM at
-`src/chronicle_mapping/amendment/html/insert.py:708-723`. A per-provision
-disclosure of each decision is specified in CCM `tasks/supplied-separator-note.md`;
-until that ships, this page is the only place the convention is stated.
+`src/chronicle_mapping/amendment/html/insert.py:708-723`. A note on each
+provision is not planned (CCM `tasks/done/supplied-separator-note.md` gives the
+reason), so this page is the only place the convention is stated.
 
 ## What this page must not claim
 

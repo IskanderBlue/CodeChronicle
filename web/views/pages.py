@@ -60,8 +60,8 @@ def list_punctuation(request):
     Static reference, ungated like the verification guide and data-sources page
     — convention only, no provision content.  Copy source of truth is
     ``tasks/complete/list-insertion-punctuation.md``; the rule itself lives in CCM
-    (``amendment/html/insert.py``).  CCM ``tasks/supplied-separator-note.md``
-    adds the matching per-provision disclosure, which will link here.
+    (``amendment/html/insert.py``).  The provisions themselves carry no note: CCM
+    ``tasks/done/supplied-separator-note.md`` gives the reason.
     """
     return render(request, "list_punctuation.html")
 

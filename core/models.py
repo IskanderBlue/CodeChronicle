@@ -1189,7 +1189,9 @@ class Regulation(models.Model):
         # code, modelled separately) — this is the authoritative published
         # instrument: an e-Laws regulation page, a gazette scan, etc.
         ELAWS = "elaws", "e-Laws"
-        ARCHIVE_GAZETTE = "archive_gazette", "Gazette (archive.org)"
+        # A scanned volume on archive.org: The Ontario Gazette, or the Revised
+        # Regulations of Ontario, which are not in the Gazette.
+        ARCHIVE_ORG = "archive_org", "archive.org"
         ONTARIO_CA = "ontario_ca", "Ontario.ca"
         # A print that only the archive holds.  It has no online copy, so
         # ``source_url`` is empty and ``source_citation`` names the item.
@@ -1215,7 +1217,7 @@ class Regulation(models.Model):
         default="",
         help_text=(
             "Authoritative online location of the regulation as enacted "
-            "(e.g. its e-Laws regulation page or an archive.org gazette scan). "
+            "(e.g. its e-Laws regulation page or an archive.org scan). "
             "Supplied by CCM; absent → no source link is shown, never a guess."
         ),
     )
@@ -1274,15 +1276,14 @@ class Regulation(models.Model):
     def source_link_label(self) -> str:
         """Call-to-action for the source link, phrased per ``source_kind``.
 
-        Not a generic "View on <display>": the gazette display carries a
-        parenthetical ("Gazette (archive.org)") that reads badly in that mould,
-        so each kind names its own verb phrase here. Mixed-case; the template
-        upper-cases to match the header's mono style. Empty kind (url but no
-        kind) falls back to the neutral "View source".
+        Each kind names its own phrase here, because "Other" has no name to
+        view the source on. Mixed-case; the template upper-cases to match the
+        header's mono style. Empty kind (url but no kind) falls back to the
+        neutral "View source".
         """
         labels: dict[str, str] = {
             self.SourceKind.ELAWS.value: "View on e-Laws",
-            self.SourceKind.ARCHIVE_GAZETTE.value: "View Gazette on archive.org",
+            self.SourceKind.ARCHIVE_ORG.value: "View on archive.org",
             self.SourceKind.ONTARIO_CA.value: "View on Ontario.ca",
             self.SourceKind.OTHER.value: "View source",
         }

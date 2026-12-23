@@ -75,7 +75,7 @@ class TestLoadEdition:
         base = Regulation.objects.get(reg_id="403/97")
         assert base.source_doc == "ont_reg_1997_v2.pdf"
         assert base.source_url == "https://archive.org/details/v2ontarioregulatio1997ontauoft"
-        assert base.source_kind == Regulation.SourceKind.ARCHIVE_GAZETTE
+        assert base.source_kind == Regulation.SourceKind.ARCHIVE_ORG
 
     def test_a_print_with_no_online_copy_has_a_citation(
         self, edition_json: Path, tmp_path: Path,
@@ -113,6 +113,7 @@ class TestLoadEdition:
             ("source_doc", "", "has an empty source_doc"),
             ("source_url", "", "has an empty source_url"),
             ("source_kind", "gazette", "unknown source_kind 'gazette'"),
+            ("source_kind", "archive_gazette", "unknown source_kind 'archive_gazette'"),
             ("role", "amending", "unknown role 'amending'"),
             ("amends", None, "amends must be null for the base regulation and a revision only"),
             ("amends", "999/99", "amends '999/99', which is not a regulation"),
@@ -867,7 +868,7 @@ class TestLoadEdition:
             "effective_date": "1998-04-06",
             "source_doc": "ont_reg_1999_v1.pdf",
             "source_url": "https://archive.org/details/ontarioregulatio1999ontauoft",
-            "source_kind": "archive_gazette",
+            "source_kind": "archive_org",
             "notes": [],
             "commencement": [],
             "reg_clauses": [{

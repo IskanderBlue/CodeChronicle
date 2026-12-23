@@ -367,7 +367,7 @@ def _source_chips() -> list[Regulation]:
     hand-typed pair could keep saying that after a source stopped being used.
     """
     chips: list[Regulation] = []
-    for kind in (Regulation.SourceKind.ELAWS, Regulation.SourceKind.ARCHIVE_GAZETTE):
+    for kind in (Regulation.SourceKind.ELAWS, Regulation.SourceKind.ARCHIVE_ORG):
         regulation = (
             Regulation.objects.exclude(source_url="")
             .filter(source_kind=kind)

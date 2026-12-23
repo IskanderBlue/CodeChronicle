@@ -64,7 +64,7 @@ def loaded_edition(db) -> CodeEdition:
     # pre-2003 era, not to a 2007 regulation; the fixture pairs them here only
     # because it models a single edition.
     for reg_id, day, kind, url in (
-        ("315/07", date(2007, 7, 1), Regulation.SourceKind.ARCHIVE_GAZETTE,
+        ("315/07", date(2007, 7, 1), Regulation.SourceKind.ARCHIVE_ORG,
          "https://archive.org/details/ontarioregulations"),
         ("151/09", date(2009, 4, 1), Regulation.SourceKind.ELAWS, ""),
     ):
