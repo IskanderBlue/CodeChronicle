@@ -38,6 +38,9 @@ class TableOut(Schema):
 
     id: str
     title: str
+    #: The title with its superscripts, subscripts and italics.  The only tags
+    #: are ``<sup>``, ``<sub>`` and ``<i>``.
+    title_html: str
     #: The table as e-Laws marks it up.  Empty when the edition ships the table
     #: only as a page scan.
     html: str

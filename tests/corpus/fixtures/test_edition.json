@@ -242,7 +242,8 @@
           "tables": [
             {
               "table_id": "Table-3.1.4.7.",
-              "caption": "Minimum Fire-Resistance Rating for Fire Separations",
+              "title": "Minimum Fire-Resistance Rating for Fire Separations",
+              "title_html": "Minimum Fire-Resistance Rating for Fire Separations<sup>(1)</sup>",
               "images": [
                 {
                   "image": "/static/images/fixture/table_sample.png",

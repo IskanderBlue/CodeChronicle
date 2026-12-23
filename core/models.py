@@ -1963,7 +1963,11 @@ class ProvisionVersionTable(models.Model):
         CodeEditionProvisionVersion, on_delete=models.CASCADE, related_name="tables",
     )
     table_id = models.CharField(max_length=200)
+    #: Plain text, for an HTML attribute and for a text export.
     title = models.CharField(max_length=500, blank=True, default="")
+    #: The same title for the page: CCM escapes it and permits only ``<sup>``,
+    #: ``<sub>`` and ``<i>``, so a template shows it with ``|safe``.
+    title_html = models.TextField(blank=True, default="")
     images = models.JSONField(default=list)
     html = models.TextField(blank=True, default="")
     notes = models.TextField(blank=True, default="")

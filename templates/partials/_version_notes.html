@@ -32,7 +32,7 @@
             </svg>
             <span class="font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-strike">{{ note.caption }}</span>
         </div>
-        <p class="px-3 py-2 font-mono text-[11px] leading-[1.6] text-ink-2">{% if note.scope %}<span class="text-ink-3">{{ note.scope }} &mdash; </span>{% endif %}{{ note.text|safe }}</p>
+        <p class="px-3 py-2 font-mono text-[11px] leading-[1.6] text-ink-2">{% if note.scope %}<span class="text-ink-3">{{ note.scope }} &mdash; </span>{% endif %}{{ note.text }}</p>
     </div>
     {% endfor %}
 
@@ -46,7 +46,7 @@
         {% for note in g.annotation %}
         <div>
             <p class="mb-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-[0.1em] text-secondary">{{ note.label }}</p>
-            <p class="font-serif text-[13px] leading-[1.55] text-ink-2">{% if note.scope %}<span class="text-ink-3">{{ note.scope }} &mdash; </span>{% endif %}{{ note.text|safe }}</p>
+            <p class="font-serif text-[13px] leading-[1.55] text-ink-2">{% if note.scope %}<span class="text-ink-3">{{ note.scope }} &mdash; </span>{% endif %}{{ note.text }}</p>
         </div>
         {% endfor %}
     </div>
@@ -66,7 +66,7 @@
             {% for note in g.record %}
             <div class="font-mono text-[11px] leading-[1.55]">
                 <span class="mr-1.5 inline-block border border-rule px-1 py-px text-[8.5px] uppercase tracking-[0.06em] text-ink-3">{{ note.label }}</span>
-                <span class="text-ink-2">{% if note.scope %}<span class="text-ink-3">{{ note.scope }} &mdash; </span>{% endif %}{{ note.text|safe }}</span>
+                <span class="text-ink-2">{% if note.scope %}<span class="text-ink-3">{{ note.scope }} &mdash; </span>{% endif %}{{ note.text }}</span>
             </div>
             {% endfor %}
         </div>

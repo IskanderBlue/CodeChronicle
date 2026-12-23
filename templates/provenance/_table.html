@@ -22,8 +22,8 @@
         <span class="shrink-0 font-mono text-[10px] font-bold uppercase tracking-[0.08em]
                      text-secondary bg-secondary-soft px-1.5 py-0.5">Table {{ table.table_id|cut:"Table-" }}</span>
         {% endif %}
-        {% if table.title %}
-        <span class="font-mono text-[10px] uppercase tracking-[0.08em] font-semibold text-ink-3">{{ table.title }}</span>
+        {% if table.title_html %}
+        <span class="font-mono text-[10px] uppercase tracking-[0.08em] font-semibold text-ink-3">{{ table.title_html|safe }}</span>
         {% endif %}
     </figcaption>
     <div class="p-3" x-show="open" x-cloak>

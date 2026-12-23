@@ -335,6 +335,9 @@ by string-sniffing. CodeChronicle stores the list verbatim and maps
 `kind` → display tier. Consumers MUST route by `kind`, never by parsing
 the `text`.
 
+The `text` is plain text, not HTML. A consumer must escape it: a note can
+quote a tag or an entity (`<sup>`, `&nbsp;`), and the reader must see it.
+
 CCM emits **16 consumer-facing kinds** (its three Path-A-internal kinds —
 `elaws-future-amendment`, `italics-drift`, `presentation-drift` — never
 reach the consolidated edition). CodeChronicle (`core/provision_notes.py`)
@@ -629,7 +632,8 @@ Tables belonging to this provision at this version.
 ```json
 {
   "table_id": "Table-3.1.4.7.",
-  "caption": "Fire Resistance Ratings",
+  "title": "Fire Resistance Ratings, kN/m²",
+  "title_html": "Fire Resistance Ratings, kN/m<sup>2</sup>",
   "images": [
     {"image": "documents/obc_1997_v2.pdf/143.webp", "bboxes": [{"x": 0.065, "y": 0.13, "w": 0.92, "h": 0.83}]},
     {"image": "documents/obc_1997_v2.pdf/144.webp", "bboxes": [{"x": 0.065, "y": 0.04, "w": 0.92, "h": 0.75}]}
@@ -640,6 +644,12 @@ Tables belonging to this provision at this version.
 }
 ```
 
+- `title`: the title of the table as plain text. Use it for an HTML
+  attribute, a text export and search. `""` when the table has no title.
+- `title_html`: the same title for the page. The key is always present. The
+  only tags are `<sup>`, `<sub>` and `<i>`; CCM escapes all other text, and its
+  build stops on another tag. CCM does not write `<i>` yet. A provision title
+  (`versions[].title`) has no HTML form.
 - `images`: list of `{image, bboxes}` objects. Same format as
   `page_images` — full page image path + `{x, y, w, h}` fraction bboxes
   (`bbox_format`) for the table region, `bboxes[0]` the start anchor

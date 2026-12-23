@@ -384,7 +384,7 @@ class TestThePrintableProvision:
         ]
         version.save(update_fields=["page_images"])
         ProvisionVersionTable.objects.create(
-            version=version, table_id="Table-3.2.5.7.", title="Water supply",
+            version=version, table_id="Table-3.2.5.7.", title="Water supply", title_html="Water supply",
             html="<table><tr><td>x</td></tr></table>",
         )
         User.objects.create_user(email="r@example.com", password="testpass")
@@ -415,7 +415,7 @@ class TestThePrintableProvision:
             provision__provision_id="3.2.5.7."
         )
         ProvisionVersionTable.objects.create(
-            version=version, table_id="Table-3.2.5.7.", title="Water supply",
+            version=version, table_id="Table-3.2.5.7.", title="Water supply", title_html="Water supply",
             html="<table><tr><td>x</td></tr></table>",
         )
         User.objects.create_user(email="r@example.com", password="testpass")
@@ -432,7 +432,7 @@ class TestThePrintableProvision:
             provision__provision_id="3.2.5.7."
         )
         ProvisionVersionTable.objects.create(
-            version=version, table_id="Table-3.2.5.7.", title="Water supply",
+            version=version, table_id="Table-3.2.5.7.", title="Water supply", title_html="Water supply",
             html="<table><tr><td>x</td></tr></table>",
         )
         User.objects.create_user(email="r@example.com", password="testpass")

@@ -1067,7 +1067,8 @@ class Command(BaseCommand):
                     tables_to_create.append(ProvisionVersionTable(
                         version=version,
                         table_id=tbl_data["table_id"],
-                        title=tbl_data.get("title") or tbl_data.get("caption", ""),
+                        title=tbl_data["title"],
+                        title_html=tbl_data["title_html"],
                         images=tbl_data.get("images", []),
                         html=tbl_data.get("html", ""),
                         notes=tbl_data.get("notes", ""),

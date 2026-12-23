@@ -17,6 +17,7 @@ from core.models import (
     RegClause,
     Regulation,
 )
+from core.provision_notes import group_notes
 from corpus.lineage.provision_lineage import LineageDirection, LineageLink
 
 ELAWS_SAMPLE = (
@@ -1467,6 +1468,26 @@ def test_table_page_image_greys_out_the_page_outside_its_boxes():
     assert html.count("data-dim-outside") == 1
     assert html.count('fill="black" />') == 2
     assert '<rect x="0.52" y="0.04" width="0.46" height="0.21" fill="black" />' in html
+
+
+@pytest.mark.parametrize("template", ["provenance/_table.html", "partials/_result_document_block.html"])
+def test_table_title_shows_its_superscript(template):
+    table = {
+        "table_id": "Table-4.1.6.2.", "title": "Load, kN/m²", "title_html": "Load, kN/m<sup>2</sup>",
+        "html": "<table></table>",
+    }
+    html = render_to_string(template, {"table": table, "result": {"tables": [table]}})
+    assert "Load, kN/m<sup>2</sup></span>" in html
+
+
+def test_version_note_text_is_escaped():
+    """A note is plain text: a tag that it quotes must show as text."""
+    notes = [
+        {"kind": kind, "text": "reads 'Newtons<sup> (2)'"}
+        for kind in ("editor", "unapplied-directive", "strike-text-override")
+    ]
+    html = render_to_string("partials/_version_notes.html", {"version": {"grouped_notes": group_notes(notes)}})
+    assert html.count("Newtons&lt;sup&gt; (2)") == 3
 
 
 def test_provision_page_image_is_not_greyed_out():

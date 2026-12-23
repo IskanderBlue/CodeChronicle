@@ -387,6 +387,7 @@ class TestLoadEdition:
         assert tbl is not None
         assert tbl.table_id == "Table-3.1.4.7."
         assert tbl.title == "Minimum Fire-Resistance Rating for Fire Separations"
+        assert tbl.title_html == "Minimum Fire-Resistance Rating for Fire Separations<sup>(1)</sup>"
         assert isinstance(tbl.images, list)
         assert "Note (1)" in tbl.notes
 
@@ -1187,7 +1188,7 @@ class TestCrossReferences:
                 if v["version"] == 1:
                     v["tables"] = [{
                         "table_id": "Table-1.1.3.2.",
-                        "title": "Definitions",
+                        "title": "Definitions", "title_html": "Definitions",
                         "images": [], "notes": "",
                         "html": "<td>per Article 1.1.3.1.</td>",
                         "order": 0,
