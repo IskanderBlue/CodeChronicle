@@ -613,13 +613,14 @@ def test_provenance_banner_shows_amendment_info():
         pk = 10
         version = 0
         effective_date = date(1997, 11, 20)
-        last_contributing_reg_clause = None  # base entry has no amending clause
+        source_reg_clause = None  # base entry has no amending clause
 
     class MockAmendedEntry:
         pk = 11
         version = 1
         effective_date = date(1998, 4, 6)
-        last_contributing_reg_clause = MockRegClause()
+        source_reg_clause = MockRegClause()
+        source_regulation = source_reg_clause.regulation
 
     class MockVersion:
         pk = 11  # matches the amended chain entry → highlighted as current

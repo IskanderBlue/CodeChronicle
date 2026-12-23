@@ -56,8 +56,8 @@ def _require_date(value: str | None, field: str) -> date:
 
 
 # The keys of every ``regulations[]`` entry (CCM ``contract.edition.Regulation``).
-# ``assets`` is the one optional key: CCM writes it only when the e-Laws
-# filing has images.
+# Two keys are optional: ``assets`` (CCM writes it only when the e-Laws filing
+# has images) and ``source_citation`` (only for a print with no online copy).
 _REGULATION_KEYS = (
     "reg_id", "role", "amends", "filed_date", "effective_date", "source_doc",
     "source_url", "source_kind", "reg_clauses", "notes", "commencement",
@@ -77,18 +77,24 @@ def _check_regulation(reg_data: dict[str, Any]) -> None:
         raise CommandError(f"Regulation {reg_id!r} has no {', '.join(missing)}.")
     if reg_data["role"] not in Regulation.Role.values:
         raise CommandError(f"Regulation {reg_id!r} has the unknown role {reg_data['role']!r}.")
-    for key in ("source_doc", "source_url"):
-        if not reg_data[key]:
+    # A print that only the archive holds has a citation, and no online copy.
+    source = (
+        "source_citation"
+        if reg_data["source_kind"] == Regulation.SourceKind.ARCHIVES_ONTARIO
+        else "source_url"
+    )
+    for key in ("source_doc", source):
+        if not reg_data.get(key):
             raise CommandError(f"Regulation {reg_id!r} has an empty {key}.")
     if reg_data["source_kind"] not in Regulation.SourceKind.values:
         raise CommandError(
             f"Regulation {reg_id!r} has the unknown source_kind {reg_data['source_kind']!r}."
         )
-    is_base = reg_data["role"] == Regulation.Role.BASE
-    if is_base != (reg_data["amends"] is None):
+    is_full_text = reg_data["role"] in (Regulation.Role.BASE, Regulation.Role.REVISION)
+    if is_full_text != (reg_data["amends"] is None):
         raise CommandError(
             f"Regulation {reg_id!r}: amends must be null for the base regulation "
-            f"only (role {reg_data['role']!r}, amends {reg_data['amends']!r})."
+            f"and a revision only (role {reg_data['role']!r}, amends {reg_data['amends']!r})."
         )
     if not isinstance(reg_data["commencement"], list):
         raise CommandError(f"Regulation {reg_id!r}: commencement must be a list.")
@@ -578,6 +584,7 @@ class Command(BaseCommand):
                 source_doc=reg_data["source_doc"],
                 source_url=reg_data["source_url"],
                 source_kind=reg_data["source_kind"],
+                source_citation=reg_data.get("source_citation", ""),
                 commencement=reg_data["commencement"],
             )
             reg_lookup[reg_id] = reg

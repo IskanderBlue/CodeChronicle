@@ -1,3 +1,4 @@
+{% load regulation_tags %}
 {# Document content block: HTML text, page images, and tables #}
 {% if result.provision and result.provision.appendix_of %}
 <div class="mt-3 mb-2 border border-rule bg-surface-2 px-3 py-2 font-mono text-[11px] text-ink-3">
@@ -14,7 +15,7 @@
     <div>
         <p class="font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-strike">This provision has been revoked</p>
         {% if result.reg_clause %}
-        <p class="mt-0.5 font-mono text-[11px] text-strike">Revoked by O. Reg. {{ result.reg_clause.regulation.reg_id }}, cl. {{ result.reg_clause.reg_clause_id }}</p>
+        <p class="mt-0.5 font-mono text-[11px] text-strike">Revoked by {{ result.reg_clause.regulation.reg_id|reg_citation }}, cl. {{ result.reg_clause.reg_clause_id }}</p>
         {% endif %}
     </div>
 </div>

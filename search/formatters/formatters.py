@@ -19,6 +19,7 @@ from core.models import (
     ProvisionCrossReference,
     Regulation,
 )
+from core.regulation_citation import regulation_citation
 from corpus.cross_refs import (
     annotate_tables,
     cited_by_map,
@@ -369,7 +370,7 @@ def provenance_lines(
         # Amended-by, which would print the same reg twice.
         reg = most_recent_reg_clause.regulation
         lines.append(
-            f"Added by: O. Reg. {reg.reg_id}, "
+            f"Added by: {regulation_citation(reg.reg_id)}, "
             f"cl. {most_recent_reg_clause.reg_clause_id}{in_force_suffix}"
         )
     elif most_recent_reg_clause and most_recent_reg_clause.regulation:
@@ -378,16 +379,16 @@ def provenance_lines(
         # own filing date, which is a different event). The base reg is still
         # shown for provenance, labelled and undated — it isn't operative now.
         if base_regulation:
-            lines.append(f"Base: O. Reg. {base_regulation.reg_id}")
+            lines.append(f"Base: {regulation_citation(base_regulation.reg_id)}")
         reg = most_recent_reg_clause.regulation
         lines.append(
-            f"Amended by: O. Reg. {reg.reg_id}, "
+            f"Amended by: {regulation_citation(reg.reg_id)}, "
             f"cl. {most_recent_reg_clause.reg_clause_id}{in_force_suffix}"
         )
     elif base_regulation:
         # Unamended: the base regulation is what's currently in force, so the
         # in-force date sits with it.
-        lines.append(f"Base: O. Reg. {base_regulation.reg_id}{in_force_suffix}")
+        lines.append(f"Base: {regulation_citation(base_regulation.reg_id)}{in_force_suffix}")
     elif in_force:
         # No linked regulation (e.g. a base-enactment gap): the date has no
         # operative reg to attach to, so it stands alone.
@@ -397,14 +398,15 @@ def provenance_lines(
         # heap-order contributing_reg_clauses.all()[0] — see
         # CodeEditionProvisionVersion.first_contributing_reg_clause.
         first_reg_clause = next_version.first_contributing_reg_clause
-        if first_reg_clause and first_reg_clause.regulation:
-            reg = first_reg_clause.regulation
+        reg = next_version.revision or (first_reg_clause and first_reg_clause.regulation)
+        if reg:
             date_part = (
                 f" ({next_version.effective_date.isoformat()})"
                 if next_version.effective_date else ""
             )
+            label = "Next revision" if next_version.revision else "Next amendment"
             lines.append(
-                f"Next amendment: O. Reg. {reg.reg_id}{date_part} "
+                f"{label}: {regulation_citation(reg.reg_id)}{date_part} "
                 "-- not in force at query date"
             )
     return lines
@@ -640,6 +642,9 @@ def _format_single_result(
     # CodeEditionProvision.origin_regulation). Reads the prefetched v0 + its
     # contributing clause, falling back to prefetched edition.regulations.
     base_regulation = provision.origin_regulation
+    # The text that the amendments of this version start from: the last complete
+    # revision, or the origin.
+    enacting_regulation = version.enacting_regulation
     # Full version chain: from prefetched provision.versions
     all_versions = list(provision.versions.all())
     # Appendix notes: from prefetched provision.appendix_entries
@@ -676,7 +681,11 @@ def _format_single_result(
     # CodeEditionProvisionVersion.last_contributing_reg_clause). Using that
     # property keeps the header, amendment chain, and next-version rows
     # consistent — a plain contributing_reg_clauses[-1] is non-deterministic.
-    most_recent_reg_clause = version.last_contributing_reg_clause or result.get("reg_clause")
+    # A complete revision has no clause: its full text made this version.
+    revision = version.revision
+    most_recent_reg_clause = (
+        None if revision else version.last_contributing_reg_clause or result.get("reg_clause")
+    )
 
     # A v0 created by an amend-add clause was *added* (enacted) by that reg, not
     # amended — so its base reg IS the producing clause's reg, and surfaces label
@@ -695,7 +704,7 @@ def _format_single_result(
             consolidation_memo[provision.edition_id] = cons
     rail = build_rail(
         version, query_date, date.today(),
-        base=base_input(base_regulation), consolidations=cons,
+        base=base_input(enacting_regulation), consolidations=cons,
     )
 
     # Within-edition citations, linked to the target as it read on the query
@@ -739,14 +748,14 @@ def _format_single_result(
     provision_ref = str(result.get("id", ""))
     division_ref = result.get("division", "")
     from_commencement = most_recent_reg_clause.commencement if most_recent_reg_clause else None
-    if from_commencement is None and most_recent_reg_clause is None and base_regulation:
+    if from_commencement is None and most_recent_reg_clause is None and enacting_regulation:
         from_commencement = select_commencement_record(
-            base_regulation.commencement,
+            enacting_regulation.commencement,
             provision_ref,
             division_ref,
             version.effective_date,
         )
-    next_reg_clause = next_version.last_contributing_reg_clause if next_version else None
+    next_reg_clause = next_version.source_reg_clause if next_version else None
     until_commencement = next_reg_clause.commencement if next_reg_clause else None
     until_commencement_date = next_version.effective_date if next_version else None
     if (
@@ -803,7 +812,7 @@ def _format_single_result(
         "reg_clause": most_recent_reg_clause,
         "most_recent_reg_clause": most_recent_reg_clause,
         "contributing_reg_clauses": contributing_reg_clauses,
-        "is_base": result.get("is_base", True),
+        "is_base": result.get("is_base", True) and revision is None,
         # v0 enacted by an amend-add clause: the band chip reads "· added" (not
         # "· amended") and the copy text "Added by".
         "is_added": is_added,

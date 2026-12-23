@@ -1,3 +1,4 @@
+{% load regulation_tags %}
 {% comment %} One column of the side-by-side version comparison.
 
    Context: `version` (CodeEditionProvisionVersion), `diff` (annotated HTML or
@@ -15,7 +16,7 @@
         {% endcomment %}
         <p class="font-mono text-xs font-semibold text-ink">
             v{{ version.version }}
-            <span class="ml-1 font-normal text-ink-3">{% if regulation %}O. Reg. {{ regulation.reg_id }}{% if regulation_is_origin %} &middot; base{% endif %}{% else %}base{% endif %}</span>
+            <span class="ml-1 font-normal text-ink-3">{% if regulation %}{{ regulation.reg_id|reg_citation }}{% if regulation_is_origin %} &middot; {% if regulation.role == 'revision' %}revision{% else %}base{% endif %}{% endif %}{% else %}base{% endif %}</span>
         </p>
         <span class="font-mono text-[10px] text-ink-3">
             {{ role }}{% if version.pk == pinned_pk %} &middot; <span class="text-secondary">viewing</span>{% endif %}{% if not version.never_in_force %} &middot; {{ version.effective_date|date:"Y-m-d" }}{% endif %}

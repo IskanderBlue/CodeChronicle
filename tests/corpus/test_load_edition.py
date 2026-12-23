@@ -77,6 +77,31 @@ class TestLoadEdition:
         assert base.source_url == "https://archive.org/details/v2ontarioregulatio1997ontauoft"
         assert base.source_kind == Regulation.SourceKind.ARCHIVE_GAZETTE
 
+    def test_a_print_with_no_online_copy_has_a_citation(
+        self, edition_json: Path, tmp_path: Path,
+    ) -> None:
+        data = json.loads(edition_json.read_text(encoding="utf-8"))
+        base = next(r for r in data["regulations"] if r["reg_id"] == "403/97")
+        base.update(source_kind="archives_ontario", source_url="")
+        source = tmp_path / "OBC_1997.json"
+        source.write_text(json.dumps(data), encoding="utf-8")
+        with pytest.raises(CommandError, match="has an empty source_citation"):
+            call_command("load_edition", "--source", str(source))
+
+        base["source_citation"] = "Archives of Ontario, item 146729"
+        source.write_text(json.dumps(data), encoding="utf-8")
+        call_command("load_edition", "--source", str(source))
+        assert Regulation.objects.get(reg_id="403/97").source_citation == base["source_citation"]
+
+    def test_a_revision_amends_nothing(self, edition_json: Path, tmp_path: Path) -> None:
+        data = json.loads(edition_json.read_text(encoding="utf-8"))
+        amendment = next(r for r in data["regulations"] if r["reg_id"] == "22/98")
+        amendment.update(role="revision", amends=None)
+        source = tmp_path / "OBC_1997.json"
+        source.write_text(json.dumps(data), encoding="utf-8")
+        call_command("load_edition", "--source", str(source))
+        assert Regulation.objects.get(reg_id="22/98").role == Regulation.Role.REVISION
+
     @pytest.mark.parametrize(
         ("key", "value", "message"),
         [
@@ -89,7 +114,7 @@ class TestLoadEdition:
             ("source_url", "", "has an empty source_url"),
             ("source_kind", "gazette", "unknown source_kind 'gazette'"),
             ("role", "amending", "unknown role 'amending'"),
-            ("amends", None, "amends must be null for the base regulation only"),
+            ("amends", None, "amends must be null for the base regulation and a revision only"),
             ("amends", "999/99", "amends '999/99', which is not a regulation"),
         ],
     )

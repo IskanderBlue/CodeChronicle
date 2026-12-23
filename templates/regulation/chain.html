@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load regulation_tags %}
 {% block title %}{{ edition }} — Amendment Chain — CodeChronicle{% endblock %}
 {% block content %}
 <div class="max-w-3xl mx-auto px-4 sm:px-8 py-8">
@@ -27,29 +28,29 @@
     </div>
 
     {% comment %} Vertical amendment timeline: a real 1px ruled spine with
-       ringed nodes — base = filled accent, amendment = hollow, revocation =
+       ringed nodes — base or revision = filled accent, amendment = hollow, revocation =
        filled danger. {% endcomment %}
     <div class="relative">
         <div class="absolute left-[5px] top-1.5 bottom-1.5 w-px bg-rule"></div>
 
         {% for reg in regulations %}
         <div class="relative pl-[34px] pb-[22px]">
-            {# Node: filled accent for the base, hollow for amendments. #}
+            {# Node: filled accent for a full text (base or revision), hollow for amendments. #}
             <div class="absolute left-0 top-1 w-[11px] h-[11px] rounded-full border-2 box-border
-                {% if reg.role == 'base' %}bg-secondary border-secondary{% else %}bg-surface border-ink-3{% endif %}"></div>
+                {% if reg.role != 'amendment' %}bg-secondary border-secondary{% else %}bg-surface border-ink-3{% endif %}"></div>
 
             <div class="border border-rule bg-panel p-4">
                 <div class="flex items-baseline justify-between gap-3">
                     <div class="flex items-baseline gap-[10px] flex-wrap">
                         <a href="{% url 'web:regulation_detail' reg.pk %}"
-                            class="font-mono text-base font-semibold text-secondary border-b border-secondary hover:text-secondary-2">O. Reg. {{ reg.reg_id }}</a>
+                            class="font-mono text-base font-semibold text-secondary border-b border-secondary hover:text-secondary-2">{{ reg.reg_id|reg_citation }}</a>
                         <span class="font-mono text-[9.5px] font-semibold uppercase tracking-[0.08em] border px-1.5 py-px
-                            {% if reg.role == 'base' %}text-secondary border-secondary{% else %}text-ink-3 border-rule{% endif %}">{% if reg.role == 'base' %}Base{% else %}Amendment{% endif %}</span>
+                            {% if reg.role != 'amendment' %}text-secondary border-secondary{% else %}text-ink-3 border-rule{% endif %}">{{ reg.get_role_display }}</span>
                     </div>
                     <span class="font-mono text-xs font-semibold text-ink shrink-0">{{ reg.effective_date|date:"Y-m-d" }}</span>
                 </div>
                 <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[10.5px] uppercase tracking-[0.03em] text-ink-3">
-                    {% if reg.amends %}<span>Amends O. Reg. {{ reg.amends.reg_id }}</span>{% endif %}
+                    {% if reg.amends %}<span>Amends {{ reg.amends.reg_id|reg_citation }}</span>{% endif %}
                     {% if reg.filed_date %}<span>Filed {{ reg.filed_date|date:"Y-m-d" }}</span>{% endif %}
                     <span>{{ reg.reg_clauses.count }} clause{{ reg.reg_clauses.count|pluralize }}</span>
                 </div>

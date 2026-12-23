@@ -1,3 +1,4 @@
+{% load regulation_tags %}
 {% comment %} How a comparison names its two sides: provision, version,
    edition, in-force window, instrument.
 
@@ -31,7 +32,7 @@
            the fact a reader takes away. The qualifier stays after it: enacting
            and amending are different acts. {% endcomment %}
         <span class="font-mono text-xs text-ink-3">
-            {% if side.regulation %}O. Reg. {{ side.regulation.reg_id }}{% if side.regulation_is_origin %} &middot; base{% endif %}{% else %}base &mdash; regulation not recorded{% endif %}
+            {% if side.regulation %}{{ side.regulation.reg_id|reg_citation }}{% if side.regulation_is_origin %} &middot; {% if side.regulation.role == 'revision' %}revision{% else %}base{% endif %}{% endif %}{% else %}base &mdash; regulation not recorded{% endif %}
         </span>
     </div>
     {% endfor %}

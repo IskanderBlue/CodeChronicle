@@ -52,6 +52,7 @@ from datetime import date
 
 from core.code_names import get_code_display_name
 from core.models import CodeEdition, CodeEditionProvision, CodeEditionProvisionVersion
+from core.regulation_citation import legal_regulation_citation
 from corpus.permalinks import provision_permalink_url
 from corpus.seo import base_regulation, effective_window, last_governed_day
 
@@ -219,7 +220,7 @@ def build_citations(
         version.version,
     )
 
-    base_reg = base_regulation(edition)
+    base_reg = base_regulation(version)
 
     # ── Legal (McGill) ──────────────────────────────────────────────────
     # "as it appeared on <date>" takes ONE date, so it names the day the
@@ -227,7 +228,7 @@ def build_citations(
     # the day a reader checking the citation would look up.
     legal_parts: list[str] = []
     if base_reg:
-        legal_parts.append(f"O Reg {base_reg.reg_id}")
+        legal_parts.append(legal_regulation_citation(base_reg.reg_id))
     legal_parts.append(_pinpoint(provision))
     if version.never_in_force:
         # No day to name.  Saying "as it appeared on <effective date>" would

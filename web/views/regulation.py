@@ -28,6 +28,7 @@ from core.models import (
     Regulation,
     natural_provision_key,
 )
+from core.regulation_citation import regulation_citation
 from corpus.citations import in_force_phrase
 from corpus.cross_refs import annotate_versions, cited_by
 from corpus.lineage.compare import (
@@ -190,7 +191,7 @@ def _reg_clause_targets(reg_clause: RegClause) -> list[dict[str, Any]]:
     if reg_clause.target_level == "regulation":
         reg = Regulation.objects.filter(reg_id=reg_clause.target_id).first()
         return [{
-            "label": f"O. Reg. {reg_clause.target_id}",
+            "label": regulation_citation(reg_clause.target_id),
             "url": reverse("web:regulation_detail", args=[reg.pk]) if reg else None,
             "level": "regulation",
             "version": None,
@@ -363,13 +364,16 @@ def provenance_result(
     here), which the partial already treats as "no query-date rail /
     coverage cell".  ``user`` feeds the free-tier gate on lineage links.
     """
+    # Each version of the chain reads the regulations of the edition.
+    prefetch_related_objects([matched, target_version.provision], "edition__regulations")
     chain = list(matched.versions.order_by("version"))
     # The provision's own base reg: edition base for a base original, the
     # introducing amendment for an amend-add-created provision (see
     # CodeEditionProvision.origin_regulation).
     base_regulation = matched.origin_regulation
+    enacting_regulation = target_version.enacting_regulation
     is_added = target_version.is_added_origin
-    reg_clause = target_version.last_contributing_reg_clause
+    reg_clause = target_version.source_reg_clause
     next_version = next(
         (v for v in chain if v.version > target_version.version), None
     )
@@ -378,11 +382,11 @@ def provenance_result(
     chain_lines = provenance_lines(
         version=target_version,
         most_recent_reg_clause=reg_clause,
-        base_regulation=base_regulation,
+        base_regulation=enacting_regulation,
         next_version=next_version,
         is_added=is_added,
     )
-    next_reg_clause = next_version.last_contributing_reg_clause if next_version else None
+    next_reg_clause = next_version.source_reg_clause if next_version else None
     lineage = resolve_lineage([matched])[matched.pk]
     annotate_lineage_locks([lineage], edition_gate(user))
     annotate_lineage_titles([lineage])
@@ -391,9 +395,9 @@ def provenance_result(
     # to the base regulation's own schedule, and an edition-final version's
     # Until falls back to the replacing edition's base regulation.
     from_commencement = reg_clause.commencement if reg_clause else None
-    if from_commencement is None and reg_clause is None and base_regulation is not None:
+    if from_commencement is None and reg_clause is None and enacting_regulation is not None:
         from_commencement = select_commencement_record(
-            base_regulation.commencement,
+            enacting_regulation.commencement,
             provision_id,
             division,
             target_version.effective_date,
@@ -427,7 +431,7 @@ def provenance_result(
     return {
         "version": target_version,
         "reg_clause": reg_clause,
-        "is_base": reg_clause is None,
+        "is_base": reg_clause is None and target_version.revision is None,
         "is_added": is_added,
         "base_regulation": base_regulation,
         "next_version": next_version,
@@ -457,7 +461,7 @@ def provenance_result(
             target_version,
             target_version.effective_date,
             date.today(),
-            base=base_input(base_regulation),
+            base=base_input(enacting_regulation),
         ),
         # Provision identity, so the banner can build per-version permalinks
         # (same keys the search formatter supplies: code_edition/division/id).
@@ -904,7 +908,7 @@ def _print_response(
         "provision_title": target_version.title,
         "version_number": version,
         "window_phrase": in_force_phrase(target_version, edition),
-        "base_reg": base_regulation(edition),
+        "base_reg": base_regulation(target_version),
         "amending_regs": amending_regulations(target_version),
         "retrieved": date.today(),
         "site_origin": site_origin(request),

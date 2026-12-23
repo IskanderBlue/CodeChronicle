@@ -1,3 +1,4 @@
+{% load regulation_tags %}
 {% comment %} CommencementProvenance detail — the *why* behind an in-force date.
 
    `commencement` is one entry dict (RegulationClause.commencement /
@@ -121,7 +122,7 @@
 
     {% if commencement.regulation %}
     <p class="font-mono text-[10px] text-ink-3 pt-1 border-t border-rule-2">
-        O. Reg. {{ commencement.regulation }}{% if commencement.reg_clause %} &middot; commencement {{ commencement.reg_clause }}{% endif %}
+        {{ commencement.regulation|reg_citation }}{% if commencement.reg_clause %} &middot; commencement {{ commencement.reg_clause }}{% endif %}
     </p>
     {% endif %}
 </div>

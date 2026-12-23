@@ -1,3 +1,4 @@
+{% load regulation_tags %}
 {% comment %} Full inner content for one search result.
 
    Renders the provenance banner, the provision body (text/images/tables),
@@ -37,7 +38,7 @@
 <div class="mt-3">
     <a href="{% url 'web:regulation_detail' result.reg_clause.regulation.pk %}"
        class="font-mono text-[11px] font-medium ui-cite">
-        View {% if result.is_added %}introducing{% else %}amending{% endif %} regulation (O. Reg. {{ result.reg_clause.regulation.reg_id }})
+        View {% if result.is_added %}introducing{% else %}amending{% endif %} regulation ({{ result.reg_clause.regulation.reg_id|reg_citation }})
     </a>
 </div>
 {% endif %}

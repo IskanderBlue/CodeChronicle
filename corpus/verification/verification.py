@@ -33,6 +33,7 @@ from datetime import date, timedelta
 from typing import Any, Literal, NamedTuple, TypedDict
 
 from core.models import CodeEditionProvisionVersion, Consolidation, Regulation
+from core.regulation_citation import regulation_citation
 
 # ── The render contract (consumed by templates/partials/_attestation_rail.html) ──
 # ``from``/``to``/``until`` are reserved words in Python, so the geometry keys use
@@ -114,7 +115,7 @@ def base_input(reg: Regulation | None) -> "BaseInput | None":
     """
     if reg is None:
         return None
-    return {"date": reg.effective_date, "label": f"O. Reg. {reg.reg_id}", "url": reg.source_url}
+    return {"date": reg.effective_date, "label": regulation_citation(reg.reg_id), "url": reg.source_url}
 
 
 def derive_status(

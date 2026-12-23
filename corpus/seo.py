@@ -355,16 +355,26 @@ def temporal_coverage(start: date, end: date | None) -> str:
     return f"{start.isoformat()}/{last_day.isoformat()}"
 
 
-def base_regulation(edition: CodeEdition) -> Regulation | None:
-    """The instrument that enacted this edition, if it is loaded.
+def base_regulation(version: CodeEditionProvisionVersion) -> Regulation | None:
+    """The instrument with the full text of the edition at the date of *version*.
+
+    The regulation that enacted the edition, or the last complete revision
+    (R.R.O. 1990, Reg. 61) in force on the effective date of the version.
+    ``None`` when it is not loaded.
 
     Public because :mod:`corpus.citations` names the same instrument: a citation
     and the JSON-LD block must not disagree about which regulation enacted an
     edition.
     """
-    return Regulation.objects.filter(
-        edition=edition, role=Regulation.Role.BASE
-    ).first()
+    regulations = Regulation.objects.filter(edition=version.provision.edition)
+    revision = (
+        regulations.filter(
+            role=Regulation.Role.REVISION, effective_date__lte=version.effective_date
+        )
+        .order_by("-effective_date")
+        .first()
+    )
+    return revision or regulations.filter(role=Regulation.Role.BASE).first()
 
 
 def amending_regulations(version: CodeEditionProvisionVersion) -> list[Regulation]:
@@ -553,7 +563,7 @@ def provision_jsonld(
     """
     edition = provision.edition
     canonical_version = canonical_version_number(provision)
-    base_reg = base_regulation(edition)
+    base_reg = base_regulation(version)
     start, end = effective_window(version, edition)
     heading = (version.title or "").strip()
     canonical_path = provision_permalink_url(

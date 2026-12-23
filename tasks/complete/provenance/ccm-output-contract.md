@@ -58,12 +58,24 @@ e-Laws `<filing>.html`. It is never empty. The field was `source_pdf` before
 
 Each entry has these keys: `reg_id`, `role`, `amends`, `filed_date`,
 `effective_date`, `source_doc`, `source_url`, `source_kind`, `reg_clauses`,
-`notes` and `commencement`. `amends` is `null` only for the base regulation.
-`source_url` is not empty, and `source_kind` is a `Regulation.SourceKind`
-value. `assets` is the one optional key: an entry has it only when the e-Laws
-filing has images. `load_edition` raises on an entry that breaks these rules.
+`notes` and `commencement`. `source_kind` is a `Regulation.SourceKind` value.
+`source_url` is not empty, except when `source_kind` is `archives_ontario`: that
+print has no online copy, and `source_citation` names the archive item. `assets`
+is optional: an entry has it only when the e-Laws filing has images. `load_edition` raises on an entry that breaks these rules.
 The contract has no `source_pages` after 2026-12-04, because CCM never wrote
 it.
+
+`role` is one of three values:
+
+- `base`: the regulation that enacts the edition.
+- `revision`: a regulation that replaces the full text of the edition on its
+  `effective_date`. R.R.O. 1990, Reg. 61 (`"RRO 61/1990"`) replaced O. Reg. 413/90
+  on 1992-11-16.
+- `amendment`: a regulation that changes a part of the text. `amends` is the base,
+  or the last revision before the amendment.
+
+A base and a revision have the full text, so `amends` is `null` and `reg_clauses`
+has no clause.
 
 ```json
 {
@@ -429,6 +441,7 @@ contributing clauses:
 | Semantic | Derivation |
 |----------|------------|
 | "original" | `version == 0 AND reg_clauses == []` |
+| "revised"  | A `revision` regulation has the `effective_date` of the version |
 | "added"    | `version == 0 AND any clause has `action == "amend_add"` whose `directives[]` creates this provision id` |
 | "revoked"  | Any contributing clause has `action == "revoke"` |
 | "renumbered" (new id) | A `provision_mappings[]` entry points its `introduced_by.version` at this version |
@@ -453,6 +466,10 @@ elsewhere in `regulations[]`.
 ```
 
 - `version == 0` base originals emit `reg_clauses: []`.
+- A version with the `effective_date` of a revision has the text of the revision.
+  It emits `reg_clauses: []`. When an amendment was republished with the
+  revision and changes the provision, the version emits the clauses of that
+  amendment. The source of the version is the revision in both cases.
 - `version == 0` amend-add-created provisions emit the single
   creating clause.
 - Every other version emits one entry per clause that applied

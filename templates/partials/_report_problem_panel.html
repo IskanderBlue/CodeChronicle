@@ -1,3 +1,4 @@
+{% load regulation_tags %}
 {% comment %}
 The body of the "this looks wrong" dialog. Three states in one file — ask,
 thanks, error — because HTMX swaps this whole panel in place and two files
@@ -30,7 +31,7 @@ never sit behind a truthiness test.
   <dl class="mt-4 border border-rule-2 bg-surface-2 px-3 py-2 font-mono text-[11px] tracking-[0.04em] text-ink-3">
     <div class="flex gap-2"><dt>Edition</dt><dd class="text-ink-2">{{ code_edition }}</dd></div>
     {% if reg_id %}
-    <div class="flex gap-2"><dt>Regulation</dt><dd class="text-ink-2">O. Reg. {{ reg_id }}</dd></div>
+    <div class="flex gap-2"><dt>Regulation</dt><dd class="text-ink-2">{{ reg_id|reg_citation }}</dd></div>
     {% else %}
     {% if division %}<div class="flex gap-2"><dt>Division</dt><dd class="text-ink-2">{{ division }}</dd></div>{% endif %}
     <div class="flex gap-2"><dt>Provision</dt><dd class="text-ink-2">{{ provision_id }}</dd></div>

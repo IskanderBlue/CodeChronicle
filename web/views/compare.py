@@ -46,21 +46,20 @@ def comparison_side(version: CodeEditionProvisionVersion, label: str) -> dict[st
     """One side of the comparison, with everything the twin header states."""
     provision = version.provision
     edition = provision.edition
-    reg_clause = version.last_contributing_reg_clause
+    reg_clause = version.source_reg_clause
     # A v0 has no amending clause, and naming it "base" told the reader the
     # category and withheld the instrument — the one fact the row is for.
-    # ``origin_regulation`` is the right source rather than the edition's base
+    # ``source_regulation`` is the right source rather than the edition's base
     # reg: for a provision an amendment ADDED, the edition base never attested
-    # it, so it is the introducing regulation that enacted this text.
+    # it, so it is the introducing regulation that enacted this text.  A
+    # complete revision enacted each version that it started.
     return {
         "label": label,
         "version": version,
         "provision": provision,
         "edition": edition,
         "edition_name": f"{edition.code.code} {edition.edition_id}".strip(),
-        "regulation": (
-            reg_clause.regulation if reg_clause is not None else provision.origin_regulation
-        ),
+        "regulation": version.source_regulation,
         # Whether that regulation ENACTED this text or amended it. Both are
         # "the instrument behind this version", and a comparison that showed
         # them identically would flatten a distinction the product spends the

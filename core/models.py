@@ -16,6 +16,7 @@ from django.utils import timezone
 from djstripe.models import Customer, Subscription
 
 from core.provision_notes import GroupedNotes, group_notes
+from core.regulation_citation import regulation_citation
 from data.search_limits import CLOSE_MATCH_THRESHOLD
 
 
@@ -668,7 +669,7 @@ class ProvisionFeedback(models.Model):
     def target_ref(self) -> str:
         """The target as a reader would name it."""
         if self.reg_id:
-            return f"{self.code_edition} · O. Reg. {self.reg_id}"
+            return f"{self.code_edition} · {regulation_citation(self.reg_id)}"
         parts = [self.code_edition]
         if self.division:
             parts.append(f"Div {self.division}")
@@ -1176,6 +1177,10 @@ class Regulation(models.Model):
 
     class Role(models.TextChoices):
         BASE = "base", "Base"
+        # A complete revision (R.R.O. 1990, Reg. 61): from its effective date it
+        # replaces the full text of the edition.  Like the base, it amends
+        # nothing and has no clause.
+        REVISION = "revision", "Revision"
         AMENDMENT = "amendment", "Amendment"
 
     class SourceKind(models.TextChoices):
@@ -1186,6 +1191,9 @@ class Regulation(models.Model):
         ELAWS = "elaws", "e-Laws"
         ARCHIVE_GAZETTE = "archive_gazette", "Gazette (archive.org)"
         ONTARIO_CA = "ontario_ca", "Ontario.ca"
+        # A print that only the archive holds.  It has no online copy, so
+        # ``source_url`` is empty and ``source_citation`` names the item.
+        ARCHIVES_ONTARIO = "archives_ontario", "Archives of Ontario"
         OTHER = "other", "Other"
 
     reg_id = models.CharField(max_length=50, unique=True)
@@ -1217,6 +1225,12 @@ class Regulation(models.Model):
         blank=True,
         default="",
         help_text="Which kind of source `source_url` points at, for labelling.",
+    )
+    source_citation = models.CharField(
+        max_length=300,
+        blank=True,
+        default="",
+        help_text="The archive item of a source that has no online copy.",
     )
     commencement = models.JSONField(
         null=True,
@@ -1254,7 +1268,7 @@ class Regulation(models.Model):
         national or another province's instrument takes a different prefix; it
         is spelled once, here, so there is one place to widen it.
         """
-        return f"O. Reg. {self.reg_id}"
+        return regulation_citation(self.reg_id)
 
     @property
     def source_link_label(self) -> str:
@@ -1570,6 +1584,8 @@ class CodeEditionProvision(models.Model):
         """
         root = self.base_version
         if root is not None:
+            if root.revision is not None:
+                return root.revision
             origin_reg_clause = root.first_contributing_reg_clause
             if origin_reg_clause is not None:
                 return origin_reg_clause.regulation
@@ -1780,6 +1796,54 @@ class CodeEditionProvisionVersion(models.Model):
         return "future" if self.effective_date > today else "past"
 
     @property
+    def revision(self) -> "Regulation | None":
+        """The complete revision that starts this version, or ``None``.
+
+        A revision replaces the full text of the edition, so each version with
+        its effective date has its text.  The clauses of such a version are
+        those of the amendments that were republished with the revision.
+        """
+        for reg in self.provision.edition.regulations.all():
+            if (
+                reg.role == Regulation.Role.REVISION
+                and reg.effective_date == self.effective_date
+            ):
+                return reg
+        return None
+
+    @property
+    def source_reg_clause(self) -> "RegClause | None":
+        """The clause that made this text; ``None`` for a base text or a revision."""
+        return None if self.revision else self.last_contributing_reg_clause
+
+    @property
+    def enacting_regulation(self) -> "Regulation | None":
+        """The regulation that the amendments of this version start from.
+
+        The last revision in force on the effective date of the version, or
+        :attr:`CodeEditionProvision.origin_regulation`.  A provision that an
+        amendment added after the revision keeps its origin.
+        """
+        revisions = [
+            reg
+            for reg in self.provision.edition.regulations.all()
+            if reg.role == Regulation.Role.REVISION
+            and reg.effective_date <= self.effective_date
+        ]
+        if revisions:
+            revision = max(revisions, key=lambda reg: reg.effective_date)
+            root = self.provision.base_version
+            if root is None or root.effective_date <= revision.effective_date:
+                return revision
+        return self.provision.origin_regulation
+
+    @property
+    def source_regulation(self) -> "Regulation | None":
+        """The regulation that made this text: a revision, an amendment, or the base."""
+        reg_clause = self.source_reg_clause
+        return reg_clause.regulation if reg_clause else self.enacting_regulation
+
+    @property
     def last_contributing_reg_clause(self) -> "RegClause | None":
         """The final clause applied to produce this version, in apply order.
 
@@ -1833,7 +1897,7 @@ class CodeEditionProvisionVersion(models.Model):
         predecessor to amend.  Pairs with
         :attr:`CodeEditionProvision.origin_regulation`.
         """
-        if self.version != 0:
+        if self.version != 0 or self.revision is not None:
             return False
         reg_clause = self.first_contributing_reg_clause
         return reg_clause is not None and reg_clause.action == RegClause.Action.AMEND_ADD

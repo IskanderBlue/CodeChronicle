@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load regulation_tags %}
 {% comment %}
 The exhibit: one provision, at one version, on paper.
 
@@ -70,7 +71,7 @@ a print stylesheet might drop.
 
             {% if base_reg %}
             <dt class="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-3">Enacted by</dt>
-            <dd class="text-ink">O. Reg. {{ base_reg.reg_id }}</dd>
+            <dd class="text-ink">{{ base_reg.reg_id|reg_citation }}</dd>
             {% endif %}
 
             {% comment %} Absent for a base v0, which is correct: nothing amended
@@ -79,7 +80,7 @@ a print stylesheet might drop.
                citation nobody verified. {% endcomment %}
             {% if amending_regs %}
             <dt class="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-3">Amended by</dt>
-            <dd class="text-ink">{% for reg in amending_regs %}O. Reg. {{ reg.reg_id }}{% if not forloop.last %}, {% endif %}{% endfor %}</dd>
+            <dd class="text-ink">{% for reg in amending_regs %}{{ reg.reg_id|reg_citation }}{% if not forloop.last %}, {% endif %}{% endfor %}</dd>
             {% endif %}
 
             <dt class="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-3">Retrieved</dt>

@@ -118,7 +118,7 @@ def provision_out(version: CodeEditionProvisionVersion) -> ProvisionOut:
     """
     provision = version.provision
     edition = provision.edition.code_name
-    reg_clause: Any = version.last_contributing_reg_clause
+    reg_clause: Any = version.source_reg_clause
     return ProvisionOut(
         id=provision.provision_id,
         title=version.title or "",

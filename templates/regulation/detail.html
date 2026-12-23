@@ -1,5 +1,6 @@
 {% extends "base.html" %}
-{% block title %}O. Reg. {{ regulation.reg_id }} — CodeChronicle{% endblock %}
+{% load regulation_tags %}
+{% block title %}{{ regulation.reg_id|reg_citation }} — CodeChronicle{% endblock %}
 {% comment %} Match the working surfaces (search, provision permalink): the same
    max-w-[1700px] content cap so the regulation page doesn't render visibly
    narrower than the provision pages it links to. {% endcomment %}
@@ -12,11 +13,11 @@
        design handoff README §"Regulation DETAIL". {% endcomment %}
     <div class="border-b border-rule pb-[18px] mb-2">
         <div class="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-secondary">
-            {% if regulation.amends %}Amending O. Reg. {{ regulation.amends.reg_id }}{% else %}Base regulation for{% endif %}
+            {% if regulation.amends %}Amending {{ regulation.amends.reg_id|reg_citation }}{% elif regulation.role == 'revision' %}Complete revision of{% else %}Base regulation for{% endif %}
             <span class="text-ink-3">&middot; {{ regulation.edition.code.code }} {{ regulation.edition.edition_id }}</span>
         </div>
         <h1 class="mt-2 font-serif text-[30px] font-bold tracking-[-0.01em] text-ink">
-            O. Reg. <span class="font-mono text-[26px] font-semibold">{{ regulation.reg_id }}</span>
+            {% if regulation.role == 'revision' %}{{ regulation.reg_id|reg_citation }}{% else %}O. Reg. <span class="font-mono text-[26px] font-semibold">{{ regulation.reg_id }}</span>{% endif %}
         </h1>
         <div class="mt-2 flex flex-wrap items-center gap-x-[18px] gap-y-1 font-mono text-[11px] tracking-[0.04em] text-ink-3">
             {% if regulation.filed_date %}<span>FILED &middot; {{ regulation.filed_date|date:"Y-m-d" }}</span>
@@ -31,6 +32,9 @@
             {% if regulation.source_url %}
             <a href="{{ regulation.source_url }}" target="_blank" rel="noopener noreferrer"
                class="ui-cite inline-flex items-center gap-1">{{ regulation.source_link_label|upper }}<span aria-hidden="true">&#8599;</span></a>
+            <span class="text-rule">&middot;</span>
+            {% elif regulation.source_citation %}
+            <span class="normal-case">{{ regulation.source_citation }}</span>
             <span class="text-rule">&middot;</span>
             {% endif %}
             <span>{{ reg_clauses|length }} CLAUSE{{ reg_clauses|length|pluralize|upper }}</span>
@@ -307,7 +311,7 @@
                     </button>
                     {% endif %}
                     {% endif %}
-                    {% if reg_clause.target_reg %}<p class="mt-1 text-ink-3">in O. Reg. {{ reg_clause.target_reg }}</p>{% endif %}
+                    {% if reg_clause.target_reg %}<p class="mt-1 text-ink-3">in {{ reg_clause.target_reg|reg_citation }}</p>{% endif %}
                 </div>
                 {% endif %}
 
@@ -317,7 +321,7 @@
                     <ul class="space-y-1">
                         {% for entry in reg_clause.amended_by %}
                         <li class="font-mono text-[11px]">
-                            <span class="text-ink-2">O. Reg. {{ entry.reg_id }}</span>, cl. {{ entry.reg_clause_id }}
+                            <span class="text-ink-2">{{ entry.reg_id|reg_citation }}</span>, cl. {{ entry.reg_clause_id }}
                             {% if entry.effective_date %}<div class="text-[10px] text-ink-3">eff. {{ entry.effective_date }}</div>{% endif %}
                         </li>
                         {% endfor %}
