@@ -340,6 +340,34 @@ the `text`.
 The `text` is plain text, not HTML. A consumer must escape it: a note can
 quote a tag or an entity (`<sup>`, `&nbsp;`), and the reader must see it.
 
+An optional `"links"` list marks references in the `text` that the reader can
+follow. An item can name another edition of the same code, which
+`cross_references[]` cannot do:
+
+```json
+{
+  "kind": "editor",
+  "text": "As printed, … Table A-12 of the 1986 Building Code (O. Reg. 419/86) has the same spans in full.",
+  "scope": "Table-A-10",
+  "links": [
+    {
+      "start": 199, "end": 252,
+      "edition": "1986", "provision_id": "9.23.4.1.", "division": "",
+      "table_id": "Table-A-12",
+      "version": 0, "effective_date": "1986-10-20"
+    }
+  ]
+}
+```
+
+- `start` and `end` are character offsets into `text`. Two links do not overlap.
+- `provision_id` with `division` is the provision to link. `table_id` is the
+  table of that provision that the words name, or `""`.
+- CCM checks that the target exists in the edition that it names, and raises at
+  the build when it does not. The consumer can load the editions in any order:
+  when the target is not loaded, the words stay plain text.
+- The key is absent when a note has no link.
+
 CCM emits **16 consumer-facing kinds** (its three Path-A-internal kinds —
 `elaws-future-amendment`, `italics-drift`, `presentation-drift` — never
 reach the consolidated edition). CodeChronicle (`core/provision_notes.py`)

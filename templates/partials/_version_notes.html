@@ -13,7 +13,7 @@
 
    NB: multi-line {# #} comments leak as literal text (tokenizer isn't
    re.DOTALL) — use {% comment %} for anything spanning lines. {% endcomment %}
-{% with g=version.grouped_notes %}
+{% load note_tags %}{% with g=version.grouped_notes %}
 {% if g.has_any %}
 <div class="mt-4 space-y-2">
 
@@ -40,13 +40,14 @@
        scheduled future revocation), a curator's editor's note, or an accepted
        e-Laws correction.  Serif footnote in a secondary band, the way the
        official consolidation prints its notes.  Each item carries its own kind
-       label so the three provenances stay distinguishable. {% endcomment %}
+       label so the three provenances stay distinguishable.  The text is escaped,
+       and the references that the producer marks become links (corpus.note_links). {% endcomment %}
     {% if g.annotation %}
     <div class="space-y-2 border-l-[3px] border-secondary bg-secondary-soft px-3 py-2">
         {% for note in g.annotation %}
         <div>
             <p class="mb-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-[0.1em] text-secondary">{{ note.label }}</p>
-            <p class="font-serif text-[13px] leading-[1.55] text-ink-2">{% if note.scope %}<span class="text-ink-3">{{ note.scope }} &mdash; </span>{% endif %}{{ note.text }}</p>
+            <p class="font-serif text-[13px] leading-[1.55] text-ink-2">{% if note.scope %}<span class="text-ink-3">{{ note.scope }} &mdash; </span>{% endif %}{% note_text note version %}</p>
         </div>
         {% endfor %}
     </div>

@@ -211,7 +211,7 @@ def _slice_url(
     return _provision_url(record.to_provision, slice_, code_name)
 
 
-def _window_title(slice_: dict[str, Any]) -> str:
+def window_title(slice_: dict[str, Any]) -> str:
     start = _parse(slice_.get("effective_date"))
     end = _parse(slice_.get("ineffective_date"))
     if start is None:
@@ -267,7 +267,7 @@ def render_citation(
     parts = [
         f'<a href="{url}" class="cross-ref ui-cite" '
         f'data-cross-ref="{escape(record.to_provision.provision_id)}" '
-        f'title="{escape(_window_title(first) + note_suffix)}">{text}</a>'
+        f'title="{escape(window_title(first) + note_suffix)}">{text}</a>'
     ]
     if with_chips:
         for slice_ in slices[1:]:
@@ -278,7 +278,7 @@ def render_citation(
                 continue
             parts.append(
                 f'<a href="{chip_url}" class="cross-ref-chip ui-cite" '
-                f'title="{escape(_window_title(slice_) + note_suffix)}">'
+                f'title="{escape(window_title(slice_) + note_suffix)}">'
                 f'v{slice_["version"]}</a>'
             )
         parts.extend(_alternate_chips(record, code_name, on_date, fan_out))
@@ -317,7 +317,7 @@ def _alternate_chips(
         url = _provision_url(provision, slice_, code_name)
         if url is None:
             continue
-        title = f"Reading we believe was intended: {_window_title(slice_)}{note_tail}"
+        title = f"Reading we believe was intended: {window_title(slice_)}{note_tail}"
         chips.append(
             f'<a href="{url}" class="cross-ref-alt ui-cite" '
             f'data-cross-ref-alt="{escape(provision.provision_id)}" '
@@ -418,7 +418,7 @@ def cites(
             "division": provision.division,
             "surface_text": record.surface_text,
             "url": _slice_url(record, slice_, code_name),
-            "title": _window_title(slice_),
+            "title": window_title(slice_),
             "note": record.note,
             "provision_pk": provision.pk,
             "version": slice_["version"],
@@ -488,7 +488,7 @@ def _alternate_rows(
             "provision_id": provision.provision_id,
             "division": provision.division,
             "url": url,
-            "title": _window_title(slice_),
+            "title": window_title(slice_),
             "provision_pk": provision.pk,
             "version": slice_["version"],
         })
