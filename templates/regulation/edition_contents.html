@@ -30,7 +30,7 @@ the two must not be confused for each other.
            edition did NOT apply, and printing it raw names the wrong day.
         {% endcomment %}
         <p class="mt-1 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-3">
-            In force {{ edition.effective_date|date:"j F Y" }}{% if last_day %} to {{ last_day|date:"j F Y" }}{% else %} onward{% endif %}
+            In force {{ edition.effective_date|date:"Y-m-d" }}{% if last_day %} to {{ last_day|date:"Y-m-d" }}{% else %} onward{% endif %}
         </p>
     </div>
 

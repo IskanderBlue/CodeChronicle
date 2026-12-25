@@ -84,8 +84,8 @@ class TestTheWindowEndsOnADayThatWasGoverned:
         # The stored end is 1 January 2009 — the first day the text did NOT
         # apply.  A citation that says "to 1 January 2009" claims the text
         # stood on a day it did not.
-        assert "in force 31 December 2006 to 31 December 2008" in text
-        assert "1 January 2009" not in text
+        assert "in force 2006-12-31 to 2008-12-31" in text
+        assert "2009-01-01" not in text
 
     def test_an_open_version_closes_at_the_edition_end(self, enacted):
         version = enacted.versions.get(version=1)
@@ -93,7 +93,7 @@ class TestTheWindowEndsOnADayThatWasGoverned:
         # The version carries no end date; the edition ends 1 January 2014.
         # Without the edition's end this reads "in force from 1 January 2009",
         # which reads as current for a text superseded twelve years ago.
-        assert "in force 1 January 2009 to 31 December 2013" in text
+        assert "in force 2009-01-01 to 2013-12-31" in text
         assert "in force from" not in text
 
 

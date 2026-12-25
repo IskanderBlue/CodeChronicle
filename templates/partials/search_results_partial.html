@@ -99,7 +99,7 @@ context processor (real dates).
         <div class="ml-3">
             <h3 class="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">Outside our coverage</h3>
             <p class="mt-2 text-sm text-ink-2">
-                {{ date_out_of_range }} is outside the period we cover{% if coverage_start and coverage_end %} ({{ coverage_start|date:'M j, Y' }} &ndash; {{ coverage_end|date:'M j, Y' }}){% endif %}. We don&rsquo;t have a code edition for that date, so there are no results to show.
+                {{ date_out_of_range }} is outside the period we cover{% if coverage_start and coverage_end %} ({{ coverage_start|date:'Y-m-d' }} &ndash; {{ coverage_end|date:'Y-m-d' }}){% endif %}. We don&rsquo;t have a code edition for that date, so there are no results to show.
             </p>
         </div>
     </div>

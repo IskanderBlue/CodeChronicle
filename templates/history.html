@@ -56,7 +56,7 @@
                     {% if item.search_count > 1 %}
                     <span class="inline-flex items-center border border-rule px-2 py-0.5 text-[11px] text-ink-2">{{ item.search_count }}×</span>
                     {% endif %}
-                    {{ item.timestamp|date:"M d, Y" }}
+                    {{ item.timestamp|date:"Y-m-d" }}
                     <svg class="w-4 h-4 text-ink-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
                     </svg>

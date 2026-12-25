@@ -655,7 +655,7 @@
             <p class="lp-note lp-rise" style="--d:220ms; margin-top:22px">
                 {% if elaws_pit_start %}
                 The earliest e-Laws consolidation of the Code we can check against is
-                {{ elaws_pit_start|date:"F j, Y" }}. Everything before that date is
+                {{ elaws_pit_start|date:"Y-m-d" }}. Everything before that date is
                 reconstructed from the amending regulations as filed in The Ontario Gazette,
                 and is the part of this corpus that exists nowhere else online.
                 {% endif %}
@@ -994,11 +994,11 @@
                         {% for edition in editions %}
                         <tr>
                             <td>{{ edition.code.display_name|default:edition.code.code }} {{ edition.year }}</td>
-                            <td>{{ edition.effective_date|date:"M j, Y" }}</td>
+                            <td>{{ edition.effective_date|date:"Y-m-d" }}</td>
                             {% comment %} `last_day`, not `ineffective_date`: the stored
                                date is exclusive, so printing it raw shows the NEXT
                                edition's first day and the rows read as overlapping. {% endcomment %}
-                            <td>{% if edition.last_day %}{{ edition.last_day|date:"M j, Y" }}{% else %}in force{% endif %}</td>
+                            <td>{% if edition.last_day %}{{ edition.last_day|date:"Y-m-d" }}{% else %}in force{% endif %}</td>
                             <td class="num">{{ edition.amendment_count }}</td>
                         </tr>
                         {% endfor %}

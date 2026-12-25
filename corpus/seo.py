@@ -177,7 +177,7 @@ def _date_phrase(effective: date | None, end: date | None) -> str:
     """
     if effective is None:
         return ""
-    start = effective.strftime("%d %B %Y").lstrip("0")
+    start = effective.isoformat()
     last = last_governed_day(end)
     if last is None:
         return f"in force from {start}"
@@ -186,7 +186,7 @@ def _date_phrase(effective: date | None, end: date | None) -> str:
         # that governed no day.  A range is the wrong shape for it, and a
         # backwards one ("to" a day before "from") reads as a data fault.
         return "never in force"
-    finish = last.strftime("%d %B %Y").lstrip("0")
+    finish = last.isoformat()
     return f"in force {start} to {finish}"
 
 

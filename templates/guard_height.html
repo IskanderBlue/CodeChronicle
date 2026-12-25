@@ -29,7 +29,7 @@
     <header class="mb-10">
         <h1 class="font-serif text-4xl font-bold text-ink sm:text-5xl">How high does a guard on a house stair have to be?</h1>
         <p class="mt-4 text-lg text-ink-2">Seven texts since 1998. The code sets the flight and the landing separately, and for eight years they were 170&nbsp;mm apart.</p>
-        <p class="mt-3 text-sm text-ink-3">Retrieved {{ retrieved|date:"j F Y" }}. Every text below is rendered from our corpus by the components the product ships, except the 2024 one, which is quoted.</p>
+        <p class="mt-3 text-sm text-ink-3">Retrieved {{ retrieved|date:"Y-m-d" }}. Every text below is rendered from our corpus by the components the product ships, except the 2024 one, which is quoted.</p>
     </header>
 
     <section class="mb-10">
@@ -56,35 +56,35 @@
                 </thead>
                 <tbody class="align-top">
                     <tr class="border-b border-rule">
-                        <td class="py-2 pr-4 whitespace-nowrap">6 Apr 1998<br><span class="text-ink-3">to 30 Dec 2006</span></td>
+                        <td class="py-2 pr-4 whitespace-nowrap">1998-04-06<br><span class="text-ink-3">to 2006-12-30</span></td>
                         <td class="py-2 pr-4"><strong class="text-ink">800&nbsp;mm</strong></td>
                         <td class="py-2 pr-4">900&nbsp;mm</td>
                         <td class="py-2 pr-4">800&nbsp;mm</td>
                         <td class="py-2 text-sm">The only text that allows 800&nbsp;mm. <a class="ui-link" href="#start">1998</a></td>
                     </tr>
                     <tr class="border-b border-rule">
-                        <td class="py-2 pr-4 whitespace-nowrap">31 Dec 2006<br><span class="text-ink-3">to 31 Dec 2013</span></td>
+                        <td class="py-2 pr-4 whitespace-nowrap">2006-12-31<br><span class="text-ink-3">to 2013-12-31</span></td>
                         <td class="py-2 pr-4">900&nbsp;mm</td>
                         <td class="py-2 pr-4">900&nbsp;mm</td>
                         <td class="py-2 pr-4">900&nbsp;mm</td>
                         <td class="py-2 text-sm">The flight rises 100&nbsp;mm, and the rule falls under a different article. <a class="ui-link" href="#renumbered">2006</a></td>
                     </tr>
                     <tr class="border-b border-rule">
-                        <td class="py-2 pr-4 whitespace-nowrap">1 Jan 2014<br><span class="text-ink-3">to 31 Dec 2021</span></td>
+                        <td class="py-2 pr-4 whitespace-nowrap">2014-01-01<br><span class="text-ink-3">to 2021-12-31</span></td>
                         <td class="py-2 pr-4">900&nbsp;mm</td>
                         <td class="py-2 pr-4"><strong class="text-ink">1&nbsp;070&nbsp;mm</strong></td>
                         <td class="py-2 pr-4">900&nbsp;mm</td>
                         <td class="py-2 text-sm">A new sentence raises the landing to 1&nbsp;070&nbsp;mm. <a class="ui-link" href="#split">2014</a></td>
                     </tr>
                     <tr class="border-b border-rule">
-                        <td class="py-2 pr-4 whitespace-nowrap">1 Jan 2022<br><span class="text-ink-3">to 31 Dec 2024</span></td>
+                        <td class="py-2 pr-4 whitespace-nowrap">2022-01-01<br><span class="text-ink-3">to 2024-12-31</span></td>
                         <td class="py-2 pr-4">900&nbsp;mm</td>
                         <td class="py-2 pr-4">900&nbsp;mm</td>
                         <td class="py-2 pr-4"><strong class="text-ink">1&nbsp;070&nbsp;mm</strong></td>
                         <td class="py-2 text-sm">The landing drops back to 900&nbsp;mm, and spiral stairs go the other way. <a class="ui-link" href="#resolved">2022</a></td>
                     </tr>
                     <tr>
-                        <td class="py-2 pr-4 whitespace-nowrap">1 Jan 2025<br><span class="text-ink-3">to today</span></td>
+                        <td class="py-2 pr-4 whitespace-nowrap">2025-01-01<br><span class="text-ink-3">to today</span></td>
                         <td class="py-2 pr-4">900&nbsp;mm</td>
                         <td class="py-2 pr-4">900&nbsp;mm</td>
                         <td class="py-2 pr-4">900&nbsp;mm</td>
@@ -115,7 +115,7 @@
         <div class="mb-4 border border-rule bg-surface-2 p-4 sm:p-6 [--backdrop:var(--surface-2)]">
             <h3 class="font-serif text-xl font-bold text-ink">OBC {{ opening.edition_year }} &mdash; {{ opening.provision_id }} {{ opening.version.title }}</h3>
             <p class="mt-1 text-sm text-ink-3">
-                In force from {{ opening.version.effective_date|date:"j F Y" }}{% if opening.last_day %} to {{ opening.last_day|date:"j F Y" }}{% endif %}.
+                In force from {{ opening.version.effective_date|date:"Y-m-d" }}{% if opening.last_day %} to {{ opening.last_day|date:"Y-m-d" }}{% endif %}.
             </p>
             <div class="mt-4">{% include "partials/_provenance_band.html" with result=opening.provenance %}</div>
             {% include "provenance/_provision_content.html" with version=opening.version %}
@@ -131,7 +131,7 @@
 
     {% if transitions.renumbered %}
     <section class="mb-10" id="renumbered">
-        <h2 class="mb-2 font-serif text-2xl font-bold text-ink">31 December 2006: the flight rises, and the article shifts</h2>
+        <h2 class="mb-2 font-serif text-2xl font-bold text-ink">2006-12-31: the flight rises, and the article shifts</h2>
         <p class="mb-2 text-ink-2">
             OBC2006 rewrites the article. Article 9.8.8.2. still exists, and it is now <em>Loads on Guards</em>.
             Our rule now falls under Article <strong class="text-ink">9.8.8.3.</strong> and the 800&nbsp;mm allowance is dropped. Sentence (2) now covers every guard within a dwelling unit, landings included.
@@ -142,7 +142,7 @@
 
     {% if transitions.measured %}
     <section class="mb-10" id="measured">
-        <h2 class="mb-2 font-serif text-2xl font-bold text-ink">1 January 2010: the article changed, but not our answer</h2>
+        <h2 class="mb-2 font-serif text-2xl font-bold text-ink">2010-01-01: the article changed, but not our answer</h2>
         <p class="mb-2 text-ink-2">
             This amendment updates one sentence, clarifying that you measure from the top of the guard. Guard heights themselves are
             untouched.
@@ -153,7 +153,7 @@
 
     {% if transitions.split %}
     <section class="mb-10" id="split">
-        <h2 class="mb-2 font-serif text-2xl font-bold text-ink">1 January 2014: the landing goes to 1&nbsp;070&nbsp;mm</h2>
+        <h2 class="mb-2 font-serif text-2xl font-bold text-ink">2014-01-01: the landing goes to 1&nbsp;070&nbsp;mm</h2>
         <p class="mb-2 text-ink-2">
             OBC2012 changes several things, but relevant to our question is sentence (5) which says
             guards shall be not less than (a) 920&nbsp;mm for required exit stairs
@@ -166,7 +166,7 @@
 
     {% if transitions.exterior %}
     <section class="mb-10" id="exterior">
-        <h2 class="mb-2 font-serif text-2xl font-bold text-ink">1 July 2017: outside only</h2>
+        <h2 class="mb-2 font-serif text-2xl font-bold text-ink">2017-07-01: outside only</h2>
         <p class="mb-2 text-ink-2">
             Only one sentence changes, and it's about exterior guards; "serving not more than one dwelling unit"
             becomes "serving a house or an individual dwelling unit". Not relevant to this question.
@@ -177,7 +177,7 @@
 
     {% if transitions.resolved %}
     <section class="mb-10" id="resolved">
-        <h2 class="mb-2 font-serif text-2xl font-bold text-ink">1 January 2022: landings drop back to 900&nbsp;mm</h2>
+        <h2 class="mb-2 font-serif text-2xl font-bold text-ink">2022-01-01: landings drop back to 900&nbsp;mm</h2>
         <p class="mb-2 text-ink-2">
             Sentence (5) is revoked. No exception sets a landing height any more, so a landing inside a house falls to sentence (2)
             at 900&nbsp;mm.
@@ -191,7 +191,7 @@
     {% endif %}
 
     <section class="mb-10" id="today">
-        <h2 class="mb-2 font-serif text-2xl font-bold text-ink">1 January 2025: the code in force today</h2>
+        <h2 class="mb-2 font-serif text-2xl font-bold text-ink">2025-01-01: the code in force today</h2>
         <p class="text-ink-2">
             O.&nbsp;Reg.&nbsp;163/24 is one page. It adopts the National Building Code of Canada 2020, as
             amended by a separate document that the ministry re-issues under a new date whenever it
@@ -251,11 +251,11 @@
         <p class="mt-2 text-ink-2">
             Guard height is one provision. Put in the date the permit was issued and read what applied to it.
         </p>
-        {% comment %} The date lands inside OBC 2006 (31 Dec 2006 to 31 Dec 2013), which is the whole of
+        {% comment %} The date lands inside OBC 2006 (2006-12-31 to 2013-12-31), which is the whole of
            FREE_TIER_CODE_NAMES. A 1999 date read OBC 1997 and sent a first-time reader straight to the
            locked-edition page from the article's one call to action. If the free tier ever moves, move
            this date with it. {% endcomment %}
-        <p class="mt-4"><a class="ui-btn" href="{% url 'web:search' %}?q=guard+height+for+a+stair+in+a+house&amp;d=2008-06-01">Try it at 1 June 2008</a></p>
+        <p class="mt-4"><a class="ui-btn" href="{% url 'web:search' %}?q=guard+height+for+a+stair+in+a+house&amp;d=2008-06-01">Try it at 2008-06-01</a></p>
     </section>
 
 </article>

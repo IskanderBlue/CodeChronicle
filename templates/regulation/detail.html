@@ -118,13 +118,13 @@
         <div class="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-secondary mb-1.5">Commencement schedule</div>
         <p class="text-[12.5px] leading-[1.5] text-ink-2 mb-3">
             This regulation comes into force in stages — some provisions are deferred past its
-            effective date of {{ regulation.effective_date|date:"j F Y" }}.
+            effective date of {{ regulation.effective_date|date:"Y-m-d" }}.
         </p>
         <ul class="space-y-2.5">
             {% for row in commencement %}
             <li class="border-l-2 {% if row.is_default %}border-rule{% else %}border-highlight{% endif %} pl-3">
                 <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                    <span class="font-serif text-[15px] font-semibold text-ink">{{ row.date|date:"j F Y" }}</span>
+                    <span class="font-serif text-[15px] font-semibold text-ink">{{ row.date|date:"Y-m-d" }}</span>
                     {% if row.is_default %}
                     <span class="font-mono text-[9px] font-semibold uppercase tracking-[0.06em] text-ink-3 border border-rule px-1.5 py-0.5">Default</span>
                     {% else %}

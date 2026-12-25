@@ -233,7 +233,7 @@ class TestCommencementDisplay:
         response = client.get(f"/regulation/{staggered_reg.pk}/")
         content = response.content.decode()
         assert "Commencement schedule" in content
-        assert "1 January 2016" in content          # the deferred in-force date
+        assert "2016-01-01" in content          # the deferred in-force date
         assert "Deferred" in content
         # Refs are reduced to their containing provision and deduped: the two
         # sentence refs and the table on 4.2.1.1. collapse to a single entry,

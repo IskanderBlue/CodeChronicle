@@ -80,7 +80,7 @@ class Citation:
 
 
 def _long_date(day: date) -> str:
-    """``1 July 2007`` — no leading zero, spelled month.
+    """``1 July 2007`` — for the Legal format only, which the McGill Guide sets.
 
     ``%-d`` is not portable to Windows, so the zero is stripped rather than
     formatted away.
@@ -127,12 +127,12 @@ def _window_phrase(start: date, end: date | None, *, never_in_force: bool) -> st
         return "never in force"
     last = last_governed_day(end)
     if last is None:
-        return f"in force from {_long_date(start)}"
+        return f"in force from {start.isoformat()}"
     if last < start:
         # A zero-length window: a real link in the amendment chain that
         # governed no day.  A range is the wrong shape for it.
         return "never in force"
-    return f"in force {_long_date(start)} to {_long_date(last)}"
+    return f"in force {start.isoformat()} to {last.isoformat()}"
 
 
 def in_force_phrase(

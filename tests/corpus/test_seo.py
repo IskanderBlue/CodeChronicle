@@ -141,7 +141,7 @@ class TestProvisionPageMeta:
         assert "2006" in title
         # The stored end is 1 January 2009, the first day this text did *not*
         # apply.  The title names the last day it did.
-        assert "in force 31 December 2006 to 31 December 2008" in title
+        assert "in force 2006-12-31 to 2008-12-31" in title
 
     def test_description_fits_the_search_result_snippet(self, provision):
         version = provision.versions.get(version=0)
@@ -153,7 +153,7 @@ class TestProvisionPageMeta:
         """A historical text must not be described as in force to today."""
         version = provision.versions.get(version=2)
         meta = provision_page_meta(provision, version)
-        assert "in force from 1 January 2012" in meta["meta_title"]
+        assert "in force from 2012-01-01" in meta["meta_title"]
         assert " to " not in meta["meta_title"]
 
     def test_the_title_and_the_json_ld_name_the_same_last_day(self, provision):
@@ -165,7 +165,7 @@ class TestProvisionPageMeta:
         """
         version = provision.versions.get(version=0)
         title = provision_page_meta(provision, version)["meta_title"]
-        assert "31 December 2008" in title
+        assert "2008-12-31" in title
         assert temporal_coverage(
             version.effective_date, version.ineffective_date
         ).endswith("/2008-12-31")
@@ -183,7 +183,7 @@ class TestProvisionPageMeta:
         edition.save()
         version = provision.versions.get(version=0)  # ends 2009-01-01
         title = provision_page_meta(provision, version)["meta_title"]
-        assert "in force 31 December 2006 to 31 December 2008" in title
+        assert "in force 2006-12-31 to 2008-12-31" in title
 
     def test_a_version_that_governed_no_day_is_not_given_a_backwards_range(
         self, provision
@@ -630,7 +630,7 @@ class TestTheIntervalAgreesWithTheVisibleWindow:
         # drift from what the block actually said.
         last = date.fromisoformat(interval.split("/")[1])
         assert self._exhibit_window(client) == (
-            f"in force 31 December 2006 to {last.day} December {last.year}"
+            f"in force 2006-12-31 to {last.isoformat()}"
         )
 
     def test_neither_surface_names_the_stored_end_date(self, client, enacted):
@@ -645,7 +645,7 @@ class TestTheIntervalAgreesWithTheVisibleWindow:
         User.objects.create_user(email="r@example.com", password="testpass")
         client.login(email="r@example.com", password="testpass")
         printed = client.get(f"{self.URL}print/").content.decode()
-        assert "to 1 January 2009" not in printed
+        assert "to 2009-01-01" not in printed
 
 
 @pytest.mark.django_db

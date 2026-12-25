@@ -237,7 +237,7 @@ def send_invite_email(invite: Invite, accept_url: str) -> None:
             "Open this link to take it:",
             accept_url,
             "",
-            f"The link works until {invite.expires_at:%d %B %Y}, "
+            f"The link works until {invite.expires_at:%Y-%m-%d}, "
             f"and only for {invite.email}.",
         ]
     )

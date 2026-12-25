@@ -86,7 +86,7 @@
                     </button>
                     {% endif %}
                 </div>
-                <div class="font-serif text-[18px] font-semibold leading-tight text-ink">{{ result.version.effective_date|date:"j F Y" }}</div>
+                <div class="font-serif text-[18px] font-semibold leading-tight text-ink">{{ result.version.effective_date|date:"Y-m-d" }}</div>
             </div>
             <div class="shrink-0">
                 <div class="flex items-center gap-1">
@@ -100,7 +100,7 @@
                     {% endif %}
                 </div>
                 <div class="font-serif text-[18px] font-semibold leading-tight text-ink">
-                    {% if result.version.ineffective_date %}{{ result.version.ineffective_date|date:"j F Y" }}{% elif result.next_version %}{{ result.next_version.effective_date|date:"j F Y" }}{% else %}Current{% endif %}
+                    {% if result.version.ineffective_date %}{{ result.version.ineffective_date|date:"Y-m-d" }}{% elif result.next_version %}{{ result.next_version.effective_date|date:"Y-m-d" }}{% else %}Current{% endif %}
                 </div>
             </div>
             {% endif %}

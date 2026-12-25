@@ -106,7 +106,7 @@ move" is asked of all of them at once.
         {% for bar in metric.bars %}
         <rect x="{{ bar.x }}" y="{{ bar.y }}" width="{{ bar.width }}" height="{{ bar.height }}"
               rx="1" fill="rgb(var(--secondary))">
-          <title>{{ bar.day|date:"D j M Y" }} — {{ bar.value|intcomma }}</title>
+          <title>{{ bar.day|date:"Y-m-d" }} — {{ bar.value|intcomma }}</title>
         </rect>
         {% endfor %}
       </svg>
@@ -127,10 +127,10 @@ move" is asked of all of them at once.
 
     {% comment %}Recessive axis: the two dates and the value range, on a hairline.{% endcomment %}
     <div class="mt-1 flex items-center justify-between border-t border-rule-2 pt-1 font-mono text-[10px] tracking-[0.04em] text-ink-3">
-      <span>{{ metric.days.0|date:"j M Y" }}</span>
+      <span>{{ metric.days.0|date:"Y-m-d" }}</span>
       <span x-show="mode === 'daily'">0 &ndash; {{ metric.peak|intcomma }} per day</span>
       <span x-show="mode === 'cumulative'">{{ metric.cumulative_low|intcomma }} &ndash; {{ metric.total|intcomma }} running</span>
-      <span>{{ metric.days|last|date:"j M Y" }}</span>
+      <span>{{ metric.days|last|date:"Y-m-d" }}</span>
     </div>
 
     {% comment %}The non-visual reading of the same numbers, from the same series.{% endcomment %}

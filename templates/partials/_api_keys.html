@@ -37,8 +37,8 @@
                     <p class="truncate text-sm font-semibold text-ink">{{ key.name }}</p>
                     <p class="font-mono text-xs text-ink-3">
                         {{ key.lookup }}&hellip;
-                        &middot; made {{ key.created_at|date:"j M Y" }}
-                        &middot; {% if key.last_used_at %}last used {{ key.last_used_at|date:"j M Y" }}{% else %}never used{% endif %}
+                        &middot; made {{ key.created_at|date:"Y-m-d" }}
+                        &middot; {% if key.last_used_at %}last used {{ key.last_used_at|date:"Y-m-d" }}{% else %}never used{% endif %}
                     </p>
                 </div>
                 <form method="POST" action="{% url 'web:revoke_api_key' key.pk %}">

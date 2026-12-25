@@ -36,7 +36,7 @@
     {% if item.versions|length == 1 %}
         {% with v=item.versions.0 %}
         <a href="{{ v.url }}" class="flex min-w-0 items-baseline gap-1.5 ui-cite"
-           title="{{ item.provision_id }}{% if v.title %} &mdash; {{ v.title }}{% endif %} &middot; v{{ v.version }}, {% if v.never_in_force %}never in force{% else %}in force {{ v.effective_date|date:'j M Y' }}{% if v.last_day %} to {{ v.last_day|date:'j M Y' }}{% else %} onward{% endif %}{% endif %}">
+           title="{{ item.provision_id }}{% if v.title %} &mdash; {{ v.title }}{% endif %} &middot; v{{ v.version }}, {% if v.never_in_force %}never in force{% else %}in force {{ v.effective_date|date:'Y-m-d' }}{% if v.last_day %} to {{ v.last_day|date:'Y-m-d' }}{% else %} onward{% endif %}{% endif %}">
             <span class="shrink-0 font-mono font-semibold">{{ item.provision_id }}</span>
             {% if v.title %}<span class="min-w-0 truncate italic">{{ v.title }}</span>{% endif %}
         </a>
@@ -49,7 +49,7 @@
         <ul class="pnav-versions">
             {% for v in item.versions %}
             <li><a href="{{ v.url }}" class="font-mono text-[11px] ui-cite"
-                   title="v{{ v.version }}{% if v.title %} &mdash; {{ v.title }}{% endif %} &middot; {% if v.never_in_force %}never in force{% else %}in force {{ v.effective_date|date:'j M Y' }}{% if v.last_day %} to {{ v.last_day|date:'j M Y' }}{% else %} onward{% endif %}{% endif %}">{% if v.never_in_force %}never in force{% else %}{{ v.effective_date|date:'j M Y' }}{% endif %}</a></li>
+                   title="v{{ v.version }}{% if v.title %} &mdash; {{ v.title }}{% endif %} &middot; {% if v.never_in_force %}never in force{% else %}in force {{ v.effective_date|date:'Y-m-d' }}{% if v.last_day %} to {{ v.last_day|date:'Y-m-d' }}{% else %} onward{% endif %}{% endif %}">{% if v.never_in_force %}never in force{% else %}{{ v.effective_date|date:'Y-m-d' }}{% endif %}</a></li>
             {% endfor %}
         </ul>
     {% else %}

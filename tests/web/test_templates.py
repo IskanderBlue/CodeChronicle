@@ -435,8 +435,8 @@ def test_transition_compare_renders_per_version_band_and_provenance():
         {"result": card, "query_date": "2013-06-01"},
     )
     # In-force band renders per version — both From dates present, not blank.
-    assert "1 January 2012" in html  # old version's effective date
-    assert "1 January 2014" in html  # new version's effective date (and old's "until")
+    assert "2012-01-01" in html  # old version's effective date
+    assert "2014-01-01" in html  # new version's effective date (and old's "until")
     # Provenance rail renders per version (two boxes), base reg surfaced.
     assert html.count("Provenance") == 2
     assert "350/06" in html
@@ -475,7 +475,7 @@ def test_transition_compare_renders_per_version_band_and_provenance():
     )
     rail = render_to_string("partials/_result_rail.html", {"result": card})
     # Middle keeps the in-force band + bodies, but NOT the provenance rail/justification.
-    assert "1 January 2012" in middle and "old body" in middle and "new body" in middle
+    assert "2012-01-01" in middle and "old body" in middle and "new body" in middle
     assert "Provenance" not in middle
     assert "Why this result" not in middle
     # Desktop is a side-by-side focus-compare driven by the root `comparePrevious`:
@@ -686,8 +686,8 @@ def test_provenance_banner_shows_base_regulation():
 
     assert "In force" in html
     # IN FORCE band renders the effective date in the design's serif
-    # "j F Y" form (not ISO); see search.formatters.band / _provenance_banner.html.
-    assert "6 April 1998" in html
+    # ISO form; see search.formatters.band / _provenance_banner.html.
+    assert "1998-04-06" in html
     assert "403/97" in html
     assert "Original" in html
     assert "base regulation" in html
@@ -921,7 +921,7 @@ class TestProvenanceBand:
         })
         assert "Why does it end here?" in html
         assert "Comes into force on January 1, 2025." in html
-        assert "1 January 2025" in html
+        assert "2025-01-01" in html
         # No same-provision successor → the End modal is context B: the next
         # EDITION replaced it. The modal's wording switches to "edition" and
         # carries no permalink. (The band's compact From/Until ⓘ tooltip is a
@@ -980,8 +980,8 @@ class TestProvenanceBand:
         assert "amended" not in html
         assert "Scheduled" in html
         assert "Superseded" in html
-        assert "1 January 2016" in html
-        assert "1 January 2014" in html
+        assert "2016-01-01" in html
+        assert "2014-01-01" in html
         # No duration for a period that never ran ("0 minutes" was nonsense).
         assert "Dur." not in html
 
@@ -1128,7 +1128,7 @@ def test_permalink_nav_row_puts_each_version_on_its_own_row():
     assert "↓" in html
     assert '<ul class="pnav-versions">' in html
     assert html.count("<li>") == 2
-    assert ">1 Jan 2011</a>" in html
+    assert ">2011-01-01</a>" in html
     assert ">never in force</a>" in html
 
 
@@ -1146,12 +1146,12 @@ def test_permalink_nav_chip_title_says_never_in_force():
     )
     # The view hands the partial the last day governed, not the stored
     # (exclusive) end date, and the tooltip prints what it is given.
-    assert "in force 1 Jan 2011 to 31 Dec 2015" in html
+    assert "in force 2011-01-01 to 2015-12-31" in html
     # The chips name the same provision at different versions, so the date is
     # the link text and the hover leads with the version it points at.
     assert "v1 &middot; never in force" in html
     assert ">never in force</a>" in html
-    assert ">1 Jan 2011</a>" in html
+    assert ">2011-01-01</a>" in html
 
 
 class TestAnchorTextNamesTheSubject:

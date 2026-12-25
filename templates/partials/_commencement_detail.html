@@ -57,7 +57,7 @@
     <div>
         <div class="font-mono text-[9.5px] uppercase tracking-[0.08em] text-ink-3">{% if relation == "end" %}{% if next_version_url %}Next version in force{% else %}Next edition in force{% endif %}{% else %}In force{% endif %}</div>
         <div class="font-serif text-[20px] font-semibold leading-tight text-ink">
-            {% if effective_date %}{{ effective_date|date:"j F Y" }}{% else %}{{ commencement.effective_date }}{% endif %}
+            {% if effective_date %}{{ effective_date|date:"Y-m-d" }}{% else %}{{ commencement.effective_date }}{% endif %}
         </div>
     </div>
 

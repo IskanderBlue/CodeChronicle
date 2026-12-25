@@ -27,7 +27,7 @@
                     <p class="font-mono text-xs text-ink-3">
                         {{ member.get_role_display }}
                         &middot; {% if member.consumes_seat %}holds a seat{% else %}no seat{% endif %}
-                        &middot; joined {{ member.created_at|date:"j M Y" }}
+                        &middot; joined {{ member.created_at|date:"Y-m-d" }}
                     </p>
                 </div>
                 <form method="POST" action="{% url 'web:remove_member' member.pk %}">
@@ -52,8 +52,8 @@
                 <div class="min-w-0">
                     <p class="truncate text-sm text-ink-2">{{ invite.email }}</p>
                     <p class="font-mono text-xs text-ink-3">
-                        invited {{ invite.created_at|date:"j M Y" }}
-                        &middot; expires {{ invite.expires_at|date:"j M Y" }}
+                        invited {{ invite.created_at|date:"Y-m-d" }}
+                        &middot; expires {{ invite.expires_at|date:"Y-m-d" }}
                     </p>
                 </div>
                 <form method="POST" action="{% url 'web:revoke_invite' invite.pk %}">
