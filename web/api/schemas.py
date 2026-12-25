@@ -31,6 +31,7 @@ from ninja import Schema
 from core.code_names import edition_display_name
 from corpus.permalinks import provision_permalink_url
 from corpus.seo import last_governed_day
+from corpus.transition_rules import RuleNotice
 
 
 class TableOut(Schema):
@@ -70,6 +71,55 @@ class VersionOut(Schema):
     amended_by: str | None
 
 
+class TransitionRuleOut(Schema):
+    """A rule that may keep an earlier text in effect for an earlier permit.
+
+    The version windows give the text that applies by default.  The API does
+    not know the permit, so a rule says what *may* apply and changes no result.
+    """
+
+    #: Unique in its edition. ``transition_rule_ids`` of a result names it.
+    rule_id: str
+    edition: str
+    #: Empty when the article that contains the rule has no title.
+    title: str
+    #: The rule in one sentence.
+    summary: str
+    #: The other conditions of the rule, one sentence each.
+    conditions: list[str]
+    #: The first day of the new text. The rule is for work from before it.
+    cutoff_date: date
+    #: The earlier text applies as it read on this day.
+    as_read_on: date
+    #: With drawings completed before ``cutoff_date``, the application must be
+    #: made **before** this date. ``null`` when the rule has no such route.
+    application_deadline: date | None
+    #: "fixed" (it ends on ``period_end``) or "indefinite" (it ends with the
+    #: permit, the order or the appeal).
+    period_kind: str
+    period_end: date | None
+    #: Construction must start within this many months of the permit.
+    construction_start_months: int | None
+    #: "whole_code", "provisions", "amending_regulation" or "other_law".
+    scope: str
+    #: "same_edition", "previous_edition" or "other_law".
+    prior_kind: str
+    #: The earlier law, when it is not this edition.
+    prior_law: str
+    #: The citation of the rule, and the path to it on the website.
+    source: str
+    source_url: str
+
+
+class ProvisionTransitionRuleOut(TransitionRuleOut):
+    """A transition rule with its text, for one provision."""
+
+    #: The parts of this provision that the rule names. Empty: all of it.
+    qualifiers: list[str]
+    #: The words of the rule.
+    quote: str
+
+
 class ResultOut(Schema):
     """One match: which provision, which version, and why it ranked.
 
@@ -105,6 +155,9 @@ class ResultOut(Schema):
     #: Words the query parser added — a synonym, a plural. Scored lower.
     matched_terms_indirect: list[str]
     version: VersionOut
+    #: The rules in ``transition_rules`` of this response that apply to this
+    #: version on the search date. A rule id is unique in one ``edition``.
+    transition_rule_ids: list[str]
 
 
 class SearchMetaOut(Schema):
@@ -128,6 +181,42 @@ def reg_clause_citation(reg_clause: Any) -> str | None:
     if regulation is None:
         return None
     return getattr(regulation, "citation", None) or getattr(regulation, "reg_id", None)
+
+
+def _rule_fields(notice: RuleNotice) -> dict[str, Any]:
+    rule = notice.rule
+    return {
+        "rule_id": rule.rule_id,
+        "edition": rule.edition.code_name,
+        "title": rule.title,
+        "summary": notice.summary,
+        "conditions": notice.conditions,
+        "cutoff_date": rule.cutoff_date,
+        "as_read_on": rule.as_read_on,
+        "application_deadline": rule.application_deadline,
+        "period_kind": rule.period_kind,
+        "period_end": rule.period_end,
+        "construction_start_months": rule.construction_start_months,
+        "scope": rule.scope,
+        "prior_kind": rule.prior_kind,
+        "prior_law": rule.prior_law,
+        "source": notice.source_label,
+        "source_url": notice.source_url,
+    }
+
+
+def transition_rule_out(notice: RuleNotice) -> TransitionRuleOut:
+    """A rule for ``/api/search``: no quotation, because a search serves no text."""
+    return TransitionRuleOut(**_rule_fields(notice))
+
+
+def provision_transition_rule_out(notice: RuleNotice) -> ProvisionTransitionRuleOut:
+    """A rule for ``/api/provision``, with its words."""
+    return ProvisionTransitionRuleOut(
+        **_rule_fields(notice),
+        qualifiers=notice.qualifiers,
+        quote=notice.rule.provision_quote,
+    )
 
 
 def _version_out(card: dict[str, Any]) -> VersionOut:
@@ -171,6 +260,7 @@ def result_out(card: dict[str, Any]) -> ResultOut:
         matched_terms=list(card.get("matched_terms") or []),
         matched_terms_indirect=list(card.get("matched_terms_indirect") or []),
         version=_version_out(card),
+        transition_rule_ids=[n.rule.rule_id for n in card["transition_rules"]],
     )
 
 
@@ -235,6 +325,9 @@ class ProvisionOut(Schema):
     is_container: bool
     tables: list[TableOut]
     version: VersionOut
+    #: The rules that may keep an earlier text in effect: those that apply on
+    #: ``on``, or every rule of the version when the request names a version.
+    transition_rules: list[ProvisionTransitionRuleOut]
 
 
 class ProvisionMetaOut(Schema):

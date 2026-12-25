@@ -4,6 +4,7 @@ import json
 import logging
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 import pytest
 from django.core.management import call_command
@@ -26,6 +27,7 @@ from core.models import (
     ProvisionVersionTable,
     RegClause,
     Regulation,
+    TransitionRule,
 )
 from corpus.management.commands.load_edition import Command
 
@@ -907,6 +909,92 @@ class TestLoadEdition:
         assert links[0].apply_order == 0
         assert links[1].reg_clause.regulation.reg_id == "99/99"
         assert links[1].apply_order == 1
+
+
+@pytest.mark.django_db
+class TestTransitionRules:
+    """``transition_rules[]`` and ``versions[].transition_rule_ids[]``."""
+
+    ARTICLE = {"provision_id": "1.1.", "division": "Division A", "version": 0}
+
+    @staticmethod
+    def _rule(rule_id: str, **changes: Any) -> dict[str, Any]:
+        return {
+            "rule_id": rule_id, "article_ref": None, "subsection": "",
+            "title": "Transition Rule", "cutoff_date": "1998-04-06",
+            "as_read_on": "1998-04-05", "application_deadline": "1998-07-06",
+            "period_kind": "indefinite", "period_end": None,
+            "construction_start_months": 6, "scope": "whole_code",
+            "prior_kind": "previous_edition", "prior_law": "Regulation 61 of R.R.O. 1990",
+            "targets": [], "exclusions": [], "provision_quote": "(1) A permit ...",
+            **changes,
+        }
+
+    def _load(
+        self, edition_json: Path, rules: list[dict[str, Any]], links: list[str],
+    ) -> CodeEditionProvisionVersion:
+        """Load the fixture with *rules*, and *links* on the first version of 1.1."""
+        data = json.loads(edition_json.read_text(encoding="utf-8"))
+        data["transition_rules"] = rules
+        for prov in data["provisions"]:
+            if prov["provision_id"] == "1.1." and prov["division"] == "Division A":
+                prov["versions"][0]["transition_rule_ids"] = links
+        edition_json.write_text(json.dumps(data), encoding="utf-8")
+        call_command("load_edition", "--source", str(edition_json))
+        return CodeEditionProvisionVersion.objects.get(
+            provision__provision_id="1.1.", provision__division="Division A", version=0,
+        )
+
+    def test_a_version_keeps_all_its_rules(self, edition_json: Path) -> None:
+        # OBC 1997 Part 8: three articles govern one version.
+        ids = ["12.1.2.1.", "12.1.2.2.", "12.1.2.3."]
+        version = self._load(
+            edition_json, [self._rule(i, article_ref=self.ARTICLE) for i in ids], ids,
+        )
+        assert version.transition_rule_ids == ids
+        rule = TransitionRule.objects.get(rule_id="12.1.2.1.")
+        assert rule.article == version
+        assert rule.reg_clause is None
+        assert rule.cutoff_date == date(1998, 4, 6)
+        assert rule.application_deadline == date(1998, 7, 6)
+
+    def test_a_rule_of_an_amending_regulation(self, edition_json: Path) -> None:
+        # OBC 1986: the source is a clause, and there is no article.
+        data = json.loads(edition_json.read_text(encoding="utf-8"))
+        clause_id = data["regulations"][1]["reg_clauses"][0]["reg_clause_id"]
+        self._load(edition_json, [self._rule(
+            "22/98 s. 1", scope="amending_regulation", prior_kind="same_edition", prior_law="",
+            reg_clause_ref={"regulation": "22/98", "reg_clause_id": clause_id},
+        )], ["22/98 s. 1"])
+        rule = TransitionRule.objects.get()
+        assert rule.article is None
+        assert rule.reg_clause is not None
+        assert rule.reg_clause.reg_clause_id == clause_id
+
+    @pytest.mark.parametrize(("changes", "links", "message"), [
+        ({}, ["R"], "article_ref or a reg_clause_ref"),
+        ({"article_ref": {**ARTICLE, "version": 99}}, ["R"], "is not in the edition"),
+        ({"article_ref": ARTICLE, "scope": "other"}, ["R"], "unknown scope"),
+        ({"article_ref": ARTICLE}, ["R", "missing"], "missing"),
+    ])
+    def test_an_incomplete_rule_stops_the_load(
+        self, edition_json: Path, changes: dict[str, Any], links: list[str], message: str,
+    ) -> None:
+        with pytest.raises(CommandError, match=message):
+            self._load(edition_json, [self._rule("R", **changes)], links)
+        assert not TransitionRule.objects.exists()
+
+    def test_a_file_without_the_key_is_refused(self, edition_json: Path) -> None:
+        data = json.loads(edition_json.read_text(encoding="utf-8"))
+        del data["transition_rules"]
+        edition_json.write_text(json.dumps(data), encoding="utf-8")
+        with pytest.raises(CommandError, match="transition_rules"):
+            call_command("load_edition", "--source", str(edition_json))
+
+    def test_a_reload_replaces_the_rules(self, edition_json: Path) -> None:
+        for title in ("Old", "New"):
+            self._load(edition_json, [self._rule("R", article_ref=self.ARTICLE, title=title)], ["R"])
+        assert TransitionRule.objects.get().title == "New"
 
 
 @pytest.mark.django_db

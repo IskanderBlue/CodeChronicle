@@ -28,6 +28,7 @@ from corpus.lineage.provision_lineage import (
 )
 from corpus.seo import TITLE_SUFFIX
 from corpus.subtrees import contents_view, walk_subtree
+from corpus.transition_rules import card_rules, section_rules
 from data.part_applicability import (
     AREA_UNITS,
     DEFAULT_AREA_UNIT,
@@ -518,7 +519,7 @@ def in_force_versions(
             | Q(ineffective_date__gt=query_date)
         )
         .exclude(ineffective_date=F("effective_date"))
-        .select_related("transition_provision__provision")
+        .select_related("provision", "transition_provision__provision")
         .prefetch_related("tables", "contributing_reg_clauses__regulation")
         .order_by("provision_id", "version")
     )
@@ -761,6 +762,7 @@ def viewer_section_content(request: HttpRequest):
         "partials/_viewer_section_content.html",
         {
             "sections": sections,
+            "page_transition_rules": section_rules(sections, on_date=query_date),
             "active_node_id": provision_id,
             "active_provision_id": provision_id,
             "transition_active": transition_active,
@@ -1009,6 +1011,9 @@ def search_results(request):
         {
             "success": True,
             "results": result["results"],
+            # The transition rules that apply to every result, each one time.
+            # A rule that applies to some of them is on their cards.
+            "page_transition_rules": card_rules(flatten(result["results"])),
             # Echoed back so the CSV form can re-post the search that produced
             # this list.  The raw query, not the parsed parameters: the export
             # re-runs the pipeline rather than exporting a snapshot, so it must

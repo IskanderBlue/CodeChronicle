@@ -3,6 +3,19 @@
 from django.db import migrations, models
 
 
+def _rename(apps, old, new):
+    apps.get_model('core', 'Regulation').objects.filter(source_kind=old).update(source_kind=new)
+
+
+def forwards(apps, schema_editor):
+    """The new choices change no stored row, and a row with the old value has no label."""
+    _rename(apps, 'archive_gazette', 'archive_org')
+
+
+def backwards(apps, schema_editor):
+    _rename(apps, 'archive_org', 'archive_gazette')
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -20,4 +33,5 @@ class Migration(migrations.Migration):
             name='source_url',
             field=models.URLField(blank=True, default='', help_text='Authoritative online location of the regulation as enacted (e.g. its e-Laws regulation page or an archive.org scan). Supplied by CCM; absent → no source link is shown, never a guess.', max_length=500),
         ),
+        migrations.RunPython(forwards, backwards),
     ]

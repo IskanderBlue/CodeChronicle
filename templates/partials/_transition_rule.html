@@ -1,0 +1,14 @@
+{% comment %} The detail of one transition rule. Context: `notice`, a
+   corpus.transition_rules.RuleNotice, which owns every sentence here. The
+   summary and the limit of the rule are not repeated when `hide_summary` is
+   set: the line above already says them. {% endcomment %}
+<div class="space-y-1.5 font-serif text-[14px] leading-[1.55] text-ink-2">
+    {% if not hide_summary %}<p>{{ notice.summary }}</p>{% endif %}
+    {% if notice.qualifiers and not hide_summary %}<p>The rule names only {{ notice.qualifiers|join:", " }}.</p>{% endif %}
+    {% for sentence in notice.conditions %}<p>{{ sentence }}</p>{% endfor %}
+    {% if notice.earlier %}
+    <p>Earlier text: {% for text in notice.earlier|slice:":8" %}{% if text.locked %}<a href="{% url 'web:pricing' %}" @click.stop class="ui-link" title="Available on Pro">{{ text.label }} &mdash; Pro</a>{% else %}<a href="{{ text.url }}" @click.stop class="ui-link">{{ text.label }}</a>{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}{% if notice.earlier|length > 8 %} and {{ notice.earlier|length|add:"-8" }} more{% endif %}</p>
+    {% endif %}
+    <blockquote class="whitespace-pre-line border-l-[3px] border-rule pl-3 text-[13px] text-ink-3">{{ notice.rule.provision_quote }}</blockquote>
+    <p class="font-mono text-[11px]"><a href="{{ notice.source_url }}" @click.stop class="ui-cite">{{ notice.source_label }}</a>{% if notice.rule.title %} <span class="text-ink-3">&middot; {{ notice.rule.title }}</span>{% endif %}</p>
+</div>

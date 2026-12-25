@@ -43,6 +43,9 @@
 </div>
 {% endif %}
 
+{# -- Transition rules of this provision; the page states those of every result -- #}
+{% if result.card_transition_rules %}<div class="mt-3">{% include "partials/_transition_rules.html" with rules=result.card_transition_rules %}</div>{% endif %}
+
 {# -- Why this result matched (inline only; the rail carries it in master-detail) -- #}
 {% if not metadata_in_rail %}
 {% include "partials/_result_justification.html" with result=result %}

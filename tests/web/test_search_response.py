@@ -76,6 +76,7 @@ class TestTheSearchResponse:
             "matched_terms",
             "matched_terms_indirect",
             "version",
+            "transition_rule_ids",
         }
 
     @patch("search.service.parse_user_query")

@@ -18,6 +18,7 @@ from ninja import NinjaAPI, Schema
 
 from accounts.access import edition_allowed
 from core.models import CodeEdition, EngagementEvent, SearchHistory
+from corpus.transition_rules import merge_notices
 from search.formatters.band import parse_iso_date
 from search.service import PROVINCE_NAMES, run_search
 from shared.ip import extract_client_ip
@@ -29,8 +30,10 @@ from web.api.schemas import (
     ProvisionOut,
     ResultOut,
     SearchMetaOut,
+    TransitionRuleOut,
     flatten,
     result_out,
+    transition_rule_out,
 )
 
 api = NinjaAPI(
@@ -79,6 +82,8 @@ class SearchResponse(Schema):
 
     success: bool
     results: list[ResultOut]
+    #: Each transition rule that applies to a result, one time.
+    transition_rules: list[TransitionRuleOut] = []
     error: str | None = None
     meta: SearchMetaOut | None = None
 
@@ -296,11 +301,16 @@ def search(request):
     # The page's cards come apart into one entry per matched provision, and
     # each is projected onto ``ResultOut``.  Both steps live in ``web.api.schemas``
     # so ``/api/docs`` describes exactly what a caller receives.
-    rows = [result_out(card) for card in flatten(result["results"])]
+    cards = flatten(result["results"])
+    rows = [result_out(card) for card in cards]
     parsed = result["parsed_params"] or {}
     return {
         "success": True,
         "results": rows,
+        "transition_rules": [
+            transition_rule_out(notice)
+            for notice in merge_notices([card["transition_rules"] for card in cards])
+        ],
         "error": None,
         # What ran, not what was asked: an explicit ``date`` or ``province``
         # in the request overrides the parser, and a caller that cannot see
@@ -473,7 +483,7 @@ def get_provision(
     record_fetch(request.user, target)
     return {
         "success": True,
-        "results": [provision_out(target)],
+        "results": [provision_out(target, as_of)],
         "error": None,
         "meta": {
             "on": as_of.isoformat() if as_of is not None else None,

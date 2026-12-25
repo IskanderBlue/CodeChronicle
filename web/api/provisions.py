@@ -30,7 +30,14 @@ from core.models import (
 from corpus.permalinks import provision_permalink_url
 from corpus.provision_levels import CONTAINER_LEVELS
 from corpus.seo import last_governed_day
-from web.api.schemas import ProvisionOut, TableOut, VersionOut, reg_clause_citation
+from corpus.transition_rules import notices_for
+from web.api.schemas import (
+    ProvisionOut,
+    TableOut,
+    VersionOut,
+    provision_transition_rule_out,
+    reg_clause_citation,
+)
 
 
 def find_provision(edition: str, division: str, provision_id: str) -> CodeEditionProvision | None:
@@ -110,8 +117,12 @@ def record_fetch(user: User, version: CodeEditionProvisionVersion) -> bool:
     return created
 
 
-def provision_out(version: CodeEditionProvisionVersion) -> ProvisionOut:
+def provision_out(
+    version: CodeEditionProvisionVersion, on: date | None = None
+) -> ProvisionOut:
     """Project one version onto the API's shape.
+
+    ``on`` is the date of the request, and ``None`` when it named a version.
 
     Named fields only, exactly as ``web.api.schemas.result_out`` does: text reaches
     a caller because somebody decided it should.
@@ -149,4 +160,9 @@ def provision_out(version: CodeEditionProvisionVersion) -> ProvisionOut:
             is_base=version.version == 0,
             amended_by=reg_clause_citation(reg_clause),
         ),
+        transition_rules=[
+            provision_transition_rule_out(notice)
+            # The answer carries no link to the earlier text, so no chain.
+            for notice in notices_for([version], on_date=on, chains={}).get(version.pk, [])
+        ],
     )

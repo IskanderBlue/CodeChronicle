@@ -71,6 +71,7 @@
         {% else %}
         {% include "partials/_viewer_section_body.html" %}
         {% endif %}
+        {% if section.transition_rules %}<div class="mt-3">{% include "partials/_transition_rules.html" with rules=section.transition_rules %}</div>{% endif %}
     </div>
     {% endfor %}
     {% comment %} Over CONTENTS_THRESHOLD the panel lists what is inside
@@ -79,6 +80,12 @@
        on its own page must meet one list, not two that drift.
     {% endcomment %}
     {% if contents %}{% include "partials/_provision_contents.html" %}{% endif %}
+    {% comment %} The transition rules that apply to every provision here, one line
+       for the page, below the text: the code text is what the reader came for.
+       Any other rule sits below the text of its own provision. Both are here because the
+       permalink, the exhibit and the overlay share this partial
+       (corpus.transition_rules.section_rules). {% endcomment %}
+    {% if page_transition_rules %}<div class="p-3">{% include "partials/_transition_rules.html" with rules=page_transition_rules %}</div>{% endif %}
 </div>
 {% else %}
 <p class="p-4 font-serif text-sm text-ink-3">

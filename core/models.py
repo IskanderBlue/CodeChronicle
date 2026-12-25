@@ -1028,6 +1028,7 @@ class CodeEdition(models.Model):
     regulations: "models.Manager[Regulation]"
     provisions: "models.Manager[CodeEditionProvision]"
     consolidations: "models.Manager[Consolidation]"
+    transition_rules: "models.Manager[TransitionRule]"
     # FK id-shadow, plugin-only — declared for Pyright.
     code_id: int
 
@@ -1652,6 +1653,9 @@ class CodeEditionProvisionVersion(models.Model):
         "self", null=True, blank=True,
         on_delete=models.SET_NULL, related_name="transition_targets",
     )
+    #: The ``rule_id`` of each ``TransitionRule`` that starts with this version.
+    #: ``load_edition`` makes sure that each id has a rule in the edition.
+    transition_rule_ids = models.JSONField(default=list, blank=True)
 
     title = models.CharField(max_length=500, blank=True, default="")
     html = models.TextField(blank=True, default="")
@@ -1913,6 +1917,81 @@ class CodeEditionProvisionVersion(models.Model):
         / sourcing for rendering.
         """
         return group_notes(self.notes)
+
+
+class TransitionRule(models.Model):
+    """A rule that lets an earlier text apply to work with an earlier permit.
+
+    One row for each entry of CCM's ``transition_rules[]``.  The windows of the
+    versions do not overlap: a window says which text applies by default, and a
+    rule names the exception.  A version names its rules in
+    ``transition_rule_ids``.
+
+    A table, not a JSON field on ``CodeEdition``: the search joins the edition
+    to each version row, so the quotations would repeat in each row.
+    """
+
+    class PeriodKind(models.TextChoices):
+        FIXED = "fixed", "Ends on a calendar date"
+        INDEFINITE = "indefinite", "Ends with the permit, the order or the appeal"
+
+    class Scope(models.TextChoices):
+        WHOLE_CODE = "whole_code", "The whole code"
+        PROVISIONS = "provisions", "Named provisions"
+        AMENDING_REGULATION = "amending_regulation", "The changes of one amending regulation"
+        OTHER_LAW = "other_law", "Provisions that replace another law"
+
+    class PriorKind(models.TextChoices):
+        SAME_EDITION = "same_edition", "The earlier version in the same edition"
+        PREVIOUS_EDITION = "previous_edition", "The previous edition"
+        OTHER_LAW = "other_law", "Another law"
+
+    # FK id-shadow, plugin-only — declared for Pyright.
+    edition_id: int
+
+    edition = models.ForeignKey(
+        CodeEdition, on_delete=models.CASCADE, related_name="transition_rules",
+    )
+    rule_id = models.CharField(max_length=100)
+    # The source of the rule: exactly one of the two.
+    article = models.ForeignKey(
+        CodeEditionProvisionVersion, null=True, blank=True,
+        on_delete=models.CASCADE, related_name="+",
+    )
+    reg_clause = models.ForeignKey(
+        "RegClause", null=True, blank=True,
+        on_delete=models.CASCADE, related_name="+",
+    )
+    # Empty when the article that contains the rule has no title.
+    title = models.CharField(max_length=500, blank=True, default="")
+    cutoff_date = models.DateField()
+    as_read_on = models.DateField()
+    application_deadline = models.DateField(null=True, blank=True)
+    period_kind = models.CharField(max_length=20, choices=PeriodKind.choices)
+    period_end = models.DateField(null=True, blank=True)
+    construction_start_months = models.PositiveSmallIntegerField(null=True, blank=True)
+    scope = models.CharField(max_length=30, choices=Scope.choices)
+    prior_kind = models.CharField(max_length=20, choices=PriorKind.choices)
+    prior_law = models.CharField(max_length=300, blank=True, default="")
+    targets = models.JSONField(default=list, blank=True)
+    exclusions = models.JSONField(default=list, blank=True)
+    provision_quote = models.TextField()
+
+    class Meta:
+        db_table = "transition_rules"
+        ordering = ["edition", "cutoff_date", "rule_id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["edition", "rule_id"], name="transition_rule_edition_rule_unique",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(article__isnull=True) ^ models.Q(reg_clause__isnull=True),
+                name="transition_rule_one_source",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.edition} {self.rule_id}"
 
 
 class CodeEditionProvisionVersionRegClause(models.Model):

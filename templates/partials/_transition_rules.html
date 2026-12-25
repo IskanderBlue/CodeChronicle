@@ -1,0 +1,19 @@
+{% comment %} The transition-rule notice: one line that opens.
+
+   Context: `rules`, a list of corpus.transition_rules.RuleNotice. One rule
+   states its own summary on the line; more than one share the line. A native
+   <details> element: it needs no script, and `print_mode` opens it, because a
+   closed one prints without its content. {% endcomment %}
+{% if rules %}
+<details class="border-l-[3px] border-secondary bg-surface-2 px-3 py-2" data-transition-rules @click.stop{% if print_mode %} open{% endif %}>
+    <summary class="cursor-pointer font-serif text-[14px] leading-[1.5] text-ink">
+        <span class="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-secondary">Transition rule{{ rules|length|pluralize }}</span>
+        {% if rules|length == 1 %}{{ rules.0.summary }}{% if rules.0.qualifiers %} It names only {{ rules.0.qualifiers|join:", " }}.{% endif %}{% else %}{{ rules|length }} rules may keep an earlier text in effect, for example for construction with an earlier permit.{% endif %}
+    </summary>
+    <div class="mt-2 space-y-4">
+        {% for notice in rules %}
+        {% if rules|length == 1 %}{% include "partials/_transition_rule.html" with hide_summary=True %}{% else %}{% include "partials/_transition_rule.html" with hide_summary=False %}{% endif %}
+        {% endfor %}
+    </div>
+</details>
+{% endif %}

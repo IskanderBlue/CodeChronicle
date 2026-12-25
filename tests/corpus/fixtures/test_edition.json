@@ -9,6 +9,7 @@
   "amendment_chain_complete": true,
   "verified": true,
   "map_codes": [],
+  "transition_rules": [],
   "regulations": [
     {
       "reg_id": "403/97",

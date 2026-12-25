@@ -61,6 +61,7 @@ from corpus.seo import (
     site_origin,
 )
 from corpus.subtrees import contents_view, related_links, walk_subtree
+from corpus.transition_rules import RuleNotice, section_rules
 from corpus.verification.verification import base_input, build_rail
 from data.part_applicability import part_of
 from search.formatters.formatters import (
@@ -860,6 +861,7 @@ def _print_response(
     provision_id: str,
     version: int,
     contents_ctx: dict[str, Any],
+    page_transition_rules: list[RuleNotice],
 ) -> HttpResponse:
     """Render the subtree as an exhibit.
 
@@ -916,6 +918,7 @@ def _print_response(
             code_name, division, provision_id, version
         ),
         "sections": sections,
+        "page_transition_rules": page_transition_rules,
         # The regulations that enacted the text on this sheet, not the
         # edition's base year -- an amendment is its own instrument.
         "crown_years": crown_years_for_provisions(
@@ -1354,6 +1357,17 @@ def provision_permalink(
             },
         )
 
+    provenance = None if for_print else provenance_result(
+        matched, target_version, code_name, division, provision_id, request.user
+    )
+    # No date: a permalink names a version, so it shows each rule of it.
+    page_transition_rules = section_rules(
+        sections,
+        predecessors=(
+            {matched.pk: provenance["lineage_predecessors"]} if provenance else None
+        ),
+    )
+
     if for_print:
         return _print_response(
             request,
@@ -1365,6 +1379,7 @@ def provision_permalink(
             provision_id=provision_id,
             version=version,
             contents_ctx=contents_ctx,
+            page_transition_rules=page_transition_rules,
         )
 
     return render(request, "regulation/provision_permalink.html", {
@@ -1390,10 +1405,9 @@ def provision_permalink(
             "label": f"{matched.edition.code.code} {matched.edition.edition_id}".strip(),
             "url": edition_contents_url(code_name),
         },
-        "provenance": provenance_result(
-            matched, target_version, code_name, division, provision_id, request.user
-        ),
+        "provenance": provenance,
         "sections": sections,
+        "page_transition_rules": page_transition_rules,
         # Every regulation that enacted text shown here, base and amending
         # alike.  A consolidated provision is not the work of one instrument.
         "crown_years": crown_years_for_provisions(

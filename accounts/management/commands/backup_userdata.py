@@ -92,6 +92,7 @@ CORPUS_TABLES: tuple[str, ...] = (
     "provision_cross_reference_alternates",
     "provision_version_assets",
     "consolidations",
+    "transition_rules",
 )
 
 

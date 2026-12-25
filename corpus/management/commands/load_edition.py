@@ -35,6 +35,7 @@ from core.models import (
     RegClause,
     Regulation,
     RegulationAsset,
+    TransitionRule,
 )
 from core.provision_notes import normalize_loaded_notes
 from corpus.cross_refs import assign_occurrences
@@ -426,6 +427,8 @@ class Command(BaseCommand):
             code, edition = self._load_edition(data)
             if "regulations" not in data:
                 raise CommandError("Edition JSON has no 'regulations'.")
+            if "transition_rules" not in data:
+                raise CommandError("Edition JSON has no 'transition_rules'.")
             reg_lookup = self._load_regulations(edition, data["regulations"])
             reg_clause_lookup = self._load_reg_clauses(reg_lookup, data.get("regulations", []))
             asset_count = self._load_assets(reg_lookup, data.get("regulations", []))
@@ -440,6 +443,9 @@ class Command(BaseCommand):
             )
             self._resolve_transition_provisions(
                 version_lookup, prov_lookup, data.get("provisions", []),
+            )
+            rule_count = self._load_transition_rules(
+                edition, version_lookup, reg_clause_lookup, data["transition_rules"],
             )
             self._update_version_counts(prov_lookup)
             mapping_count = self._load_provision_mappings(
@@ -467,7 +473,7 @@ class Command(BaseCommand):
         logger.info(
             "Loaded %s %s: %d regulations, %d clauses, %d filing assets, "
             "%d provisions, %d versions, %d version-clause links, %d tables, "
-            "%d version assets, %d mappings, "
+            "%d version assets, %d transition rules, %d mappings, "
             "%d dispositions, %d covered transitions, %d cross-references "
             "(%d unanchored); corpus current to %s",
             code_str,
@@ -480,6 +486,7 @@ class Command(BaseCommand):
             reg_clause_link_count,
             table_count,
             version_asset_count,
+            rule_count,
             mapping_count,
             disposition_count,
             coverage_count,
@@ -545,6 +552,7 @@ class Command(BaseCommand):
         # ProvisionMapping.{old,new}_provision cleans up dangling mappings
         # (including cross-edition ones touching this edition) automatically.
         # CASCADE on RegulationAsset.regulation cleans up assets too.
+        edition.transition_rules.all().delete()
         edition.provisions.all().delete()
         edition.regulations.all().delete()
 
@@ -905,6 +913,7 @@ class Command(BaseCommand):
                     title_keyword_counts=ver_data.get("title_keyword_counts"),
                     notes=normalize_loaded_notes(ver_data.get("notes")),
                     revoked=bool(ver_data.get("revoked", False)),
+                    transition_rule_ids=ver_data.get("transition_rule_ids", []),
                 )
                 versions_to_create.append(version)
                 version_lookup[(provision_id, division, version_num)] = version
@@ -1139,6 +1148,78 @@ class Command(BaseCommand):
             CodeEditionProvisionVersion.objects.bulk_update(
                 versions_to_update, ["transition_provision"], batch_size=500
             )
+
+    def _load_transition_rules(
+        self,
+        edition: CodeEdition,
+        version_lookup: dict[tuple[str, str, int], CodeEditionProvisionVersion],
+        reg_clause_lookup: dict[tuple[str, str], RegClause],
+        rules: list[dict[str, Any]],
+    ) -> int:
+        """Store ``transition_rules[]``; raise when a rule or a link is not complete."""
+        rows: list[TransitionRule] = []
+        for rule in rules:
+            rule_id = rule["rule_id"]
+            article_ref = rule.get("article_ref")
+            clause_ref = rule.get("reg_clause_ref")
+            if (article_ref is None) == (clause_ref is None):
+                raise CommandError(
+                    f"Transition rule {rule_id!r} must have an article_ref or a "
+                    "reg_clause_ref, and not both."
+                )
+            article = reg_clause = None
+            if article_ref is not None:
+                article = version_lookup.get(
+                    (article_ref["provision_id"], article_ref["division"], article_ref["version"])
+                )
+            elif clause_ref is not None:
+                reg_clause = reg_clause_lookup.get(
+                    (clause_ref["regulation"], clause_ref["reg_clause_id"])
+                )
+            if article is None and reg_clause is None:
+                raise CommandError(
+                    f"Transition rule {rule_id!r}: its source "
+                    f"{article_ref or clause_ref!r} is not in the edition."
+                )
+            for field, choices in (
+                ("period_kind", TransitionRule.PeriodKind),
+                ("scope", TransitionRule.Scope),
+                ("prior_kind", TransitionRule.PriorKind),
+            ):
+                if rule[field] not in choices.values:
+                    raise CommandError(
+                        f"Transition rule {rule_id!r} has the unknown {field} {rule[field]!r}."
+                    )
+            rows.append(TransitionRule(
+                edition=edition,
+                rule_id=rule_id,
+                article=article,
+                reg_clause=reg_clause,
+                title=rule["title"],
+                cutoff_date=_require_date(rule["cutoff_date"], f"{rule_id}.cutoff_date"),
+                as_read_on=_require_date(rule["as_read_on"], f"{rule_id}.as_read_on"),
+                application_deadline=_parse_date(rule["application_deadline"]),
+                period_kind=rule["period_kind"],
+                period_end=_parse_date(rule["period_end"]),
+                construction_start_months=rule["construction_start_months"],
+                scope=rule["scope"],
+                prior_kind=rule["prior_kind"],
+                prior_law=rule["prior_law"],
+                targets=rule["targets"],
+                exclusions=rule["exclusions"],
+                provision_quote=rule["provision_quote"],
+            ))
+
+        known = {row.rule_id for row in rows}
+        for (provision_id, division, number), version in version_lookup.items():
+            unknown = set(version.transition_rule_ids) - known
+            if unknown:
+                raise CommandError(
+                    f"{provision_id} (division={division!r}) v{number} names transition "
+                    f"rules that are not in transition_rules[]: {sorted(unknown)}."
+                )
+        TransitionRule.objects.bulk_create(rows)
+        return len(rows)
 
     def _load_provision_mappings(
         self,

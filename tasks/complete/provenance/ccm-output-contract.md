@@ -530,9 +530,8 @@ collisions, no same-date duplicates.
   legal and carries the "as-filed but superseded same day" case.
   Typical for v0 of a provision whose first amendment shares the
   base regulation's effective date.
-- During a transition period, the old version's `ineffective_date`
-  is extended to the overlap end. Both versions have overlapping
-  date ranges.
+- A transition rule does not change these dates. The window gives the text
+  that applies by default. `transition_rules[]` gives the exceptions.
 
 ### `versions[].transition_provision_ref`
 
@@ -569,6 +568,14 @@ Null when no transition applies.
 > named `transition_provision_id` and carried a bare provision id
 > string.  CCM no longer emits the legacy field; CC's ingestor raises
 > on encountering it (re-emit from CCM if you have an old JSON).
+
+### `versions[].transition_rule_ids[]` (optional)
+
+The `rule_id` of each transition rule that starts with this version. CCM
+omits the key when no rule applies. A version can have more than one rule:
+OBC 1997 Part 8 has `["12.1.2.1.", "12.1.2.2.", "12.1.2.3."]`.
+
+The load stops if an id is not in `transition_rules[]`.
 
 ### `versions[].keyword_counts` / `versions[].title_keyword_counts`
 
@@ -706,6 +713,37 @@ Tables belonging to this provision at this version.
 When a table is amended but its parent provision's text is unchanged,
 the parent still gets a new version (with the same `html`) because the
 table content changed.
+
+## `transition_rules[]`
+
+One record for each rule that lets an earlier text apply to work with an
+earlier permit. The key is always present. It is `[]` when the edition has no
+rule. CodeChronicle stores one `TransitionRule` row for each record.
+
+- **The source** is exactly one of two keys:
+  - `article_ref` (`{provision_id, division, version}`): an article of the
+    code.
+  - `reg_clause_ref` (`{regulation, reg_clause_id}`): a clause of an amending
+    regulation. `article_ref` is then `null`. OBC 1986 has this form.
+- **`cutoff_date`**, **`as_read_on`**: the day of the change, and the day on
+  which the earlier text is read.
+- **`application_deadline`**: the permit application must be made **before**
+  this date, or `null`.
+- **`title`**: `""` when the article that contains the rule has no title.
+- **`period_kind`**: `fixed` (`period_end` has a date) or `indefinite`
+  (`period_end` is `null`).
+- **`construction_start_months`**: the time to start the work, or `null`.
+- **`scope`**: `whole_code`, `provisions`, `amending_regulation` or
+  `other_law`.
+- **`prior_kind`**: `same_edition`, `previous_edition` or `other_law`.
+  `prior_law` names the earlier law, and is `""` for `same_edition`.
+- **`targets[]`**, **`exclusions[]`**: the provisions that the rule names, and
+  the divisions that the rule does not include.
+- **`provision_quote`**: the text of the rule, verbatim.
+
+CCM uses `subsection`, `amending_regulation` and `revoked_only` to link the
+rules to the versions. CodeChronicle does not store these keys, because
+`transition_rule_ids[]` already has the result.
 
 ## `provision_mappings[]`
 
