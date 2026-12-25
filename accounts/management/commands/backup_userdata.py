@@ -24,6 +24,11 @@ things answer that, and they are deliberately not the same thing:
 * on finishing, the run pings ``BACKUP_HEALTHCHECK_URL`` — that is the *alarm*,
   and it lives off this host so it still fires when this host does not.
 
+``engagement_events`` goes into one upload a week, not into every upload.  The
+table was 56 MB of the daily download from Neon in December 2026, and Neon
+counts that download against the monthly transfer allowance.  An upload without
+those rows has ``noevents`` in its name.  A ``--dest`` file always has them.
+
 Schedule daily (a systemd timer on the VM — Container-Optimized OS has no
 cron).  Restore: see the
 recovery plan §7 — ``pg_restore`` the decrypted dump into a fresh database, then
@@ -41,7 +46,7 @@ import subprocess
 import tempfile
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -94,6 +99,20 @@ CORPUS_TABLES: tuple[str, ...] = (
     "consolidations",
     "transition_rules",
 )
+
+
+#: Large, and not needed to run the product: the reading statistics.  The
+#: schema is in every dump; the rows are in one upload a week.
+WEEKLY_TABLES: tuple[str, ...] = ("engagement_events",)
+
+#: In the name of an upload that has no ``WEEKLY_TABLES`` rows.
+NO_EVENTS_MARK = "noevents"
+
+#: An upload has the rows when no good upload had them for this long.  Half a
+#: day less than a week, because the timer starts up to five minutes late and
+#: an exact week would then wait for the eighth day.  The test is the age and
+#: not the day of the week, so a failed weekly upload is tried again tomorrow.
+WEEKLY_AFTER = timedelta(days=6, hours=12)
 
 
 class Command(BaseCommand):
@@ -165,14 +184,16 @@ class Command(BaseCommand):
             )
 
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        base_name = f"cc-userdata-{stamp}.dump"
+        with_weekly = bool(options["dest"]) or self._weekly_rows_are_due()
+        mark = "" if with_weekly else f"{NO_EVENTS_MARK}-"
+        base_name = f"cc-userdata-{mark}{stamp}.dump"
 
         # Work in a private temp dir so the plaintext dump never lands in a
         # world-readable location, and is removed even on failure.
         with tempfile.TemporaryDirectory(prefix="ccbackup-") as tmp:
             tmp_path = Path(tmp)
             dump_path = tmp_path / base_name
-            self._pg_dump(dump_path)
+            self._pg_dump(dump_path, skip_rows=() if with_weekly else WEEKLY_TABLES)
 
             upload_path, upload_name = dump_path, base_name
             if encrypt:
@@ -197,8 +218,28 @@ class Command(BaseCommand):
 
     # -- steps ---------------------------------------------------------------
 
-    def _pg_dump(self, out_path: Path) -> None:
-        """Dump schema for all tables + data for everything except the corpus."""
+    def _weekly_rows_are_due(self) -> bool:
+        """Whether this upload must carry the ``WEEKLY_TABLES`` rows.
+
+        An upload from before this rule has no mark and has the rows, so the
+        test reads it correctly.
+        """
+        return not (
+            BackupRun.objects.filter(
+                kind=BackupRun.Kind.UPLOAD,
+                succeeded=True,
+                started_at__gte=timezone_now() - WEEKLY_AFTER,
+            )
+            .exclude(location__contains=NO_EVENTS_MARK)
+            .exists()
+        )
+
+    def _pg_dump(self, out_path: Path, skip_rows: tuple[str, ...] = ()) -> None:
+        """Dump the schema of all tables, and the rows of the kept ones.
+
+        The corpus rows are never dumped.  ``skip_rows`` names more tables to
+        leave empty in this dump.
+        """
         db = settings.DATABASES["default"]
         if "postgresql" not in db.get("ENGINE", ""):
             raise CommandError(f"backup_userdata supports PostgreSQL only (got {db.get('ENGINE')}).")
@@ -214,7 +255,8 @@ class Command(BaseCommand):
             "--dbname", str(db.get("NAME") or ""),
             "--file", str(out_path),
         ]
-        for table in CORPUS_TABLES:
+        excluded = CORPUS_TABLES + skip_rows
+        for table in excluded:
             argv += ["--exclude-table-data", f"public.{table}"]
 
         env = os.environ.copy()
@@ -223,7 +265,7 @@ class Command(BaseCommand):
         # Neon (and any managed PG) requires TLS; never silently downgrade.
         env.setdefault("PGSSLMODE", str(db.get("OPTIONS", {}).get("sslmode") or "require"))
 
-        logger.info("pg_dump → %s (excluding data for %d corpus tables)", out_path.name, len(CORPUS_TABLES))
+        logger.info("pg_dump → %s (excluding data for %d tables)", out_path.name, len(excluded))
         self._run(argv, env=env, what="pg_dump")
         if not out_path.exists() or out_path.stat().st_size == 0:
             raise CommandError("pg_dump produced no output.")
@@ -296,7 +338,10 @@ class Command(BaseCommand):
         client, bucket = self._r2_client()
         resp = client.list_objects_v2(Bucket=bucket, Prefix="db-backups/")
         objs = sorted(resp.get("Contents", []), key=lambda o: o["LastModified"], reverse=True)
-        stale = objs[keep:]
+        # The newest upload with the weekly rows stays, whatever its age: the
+        # newer ones cannot replace it.
+        with_weekly = [o for o in objs if NO_EVENTS_MARK not in o["Key"]]
+        stale = [o for o in objs[keep:] if o not in with_weekly[:1]]
         for obj in stale:
             client.delete_object(Bucket=bucket, Key=obj["Key"])
         if stale:

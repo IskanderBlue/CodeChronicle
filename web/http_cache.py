@@ -76,9 +76,11 @@ def corpus_last_modified(
 EDGE_MAX_AGE = 3600
 
 #: How long nginx on the VM may keep an anonymous page.  Long, because the
-#: bots come back to the same URL days later: over 7 days to 24 September 2026,
-#: 76% of the read-page requests were for a URL already fetched that week, and
-#: the one-hour edge copy had gone.  A cache hit in nginx runs no Django and
+#: bots come back to the same URL weeks later.  It was 7 days until December
+#: 2026: the entries then expired one by one through the day, about 965 misses
+#: a day, and each miss kept the Neon compute awake for five more minutes.
+#: ``inactive`` in the nginx config must be longer than this value, or nginx
+#: drops a page that nobody asked for before its time.  A cache hit in nginx runs no Django and
 #: reads no Neon row, so it lets the compute sleep; a 304 from Django does not,
 #: because the check reads ``CorpusCurrency``.
 #:
@@ -87,7 +89,7 @@ EDGE_MAX_AGE = 3600
 #: copy must be cleared when the pages change: ``deploy-web.sh`` clears it on
 #: every deploy, and a corpus load needs the clear by hand (``CLAUDE.md``).
 #: This value is the limit when somebody forgets.
-ORIGIN_CACHE_SECONDS = 7 * 24 * 3600
+ORIGIN_CACHE_SECONDS = 30 * 24 * 3600
 
 
 def corpus_conditional(
@@ -135,6 +137,13 @@ def corpus_conditional(
             # A redirect to the login page is about the reader, not the
             # corpus.  Stored publicly it would be served to everybody.
             response["Cache-Control"] = "private, no-store"
+            # The locked page is the exception, for nginx only.  Every
+            # anonymous reader gets the same one, and nginx never answers a
+            # reader with a session cookie from its cache, so a subscriber
+            # does not meet it.  26 locked URLs made about 200 requests a day
+            # in December 2026, and each one woke the Neon compute.
+            if response.status_code == 403:
+                response["X-Accel-Expires"] = str(ORIGIN_CACHE_SECONDS)
         # Django's ``condition`` decorator stamps every safe-method response,
         # whatever its status.  Only a body we would serve again should carry
         # a validator: a 404 that handed one out could later be answered 304,
@@ -145,6 +154,39 @@ def corpus_conditional(
             "Last-Modified"
         ):
             del response["Last-Modified"]
+        return response
+
+    return wrapper
+
+
+def nginx_kept(view: Callable[..., HttpResponse]) -> Callable[..., HttpResponse]:
+    """Let nginx keep a public page that is not a read surface.
+
+    For the landing page and the reference pages.  They show no provision, but
+    ``base.html`` reads ``CorpusCurrency`` for the masthead, so each request
+    woke the Neon compute.  The edge does not store them: its cache rule names
+    the read surfaces only.
+
+    Two conditions decide whether a page may use this:
+
+    * **No form.**  A page with ``{% csrf_token %}`` holds one reader's token,
+      and nginx would give that token to everybody.
+      ``tests/web/test_http_cache.py`` checks each page.
+    * **Nothing that changes without a deploy or a corpus load**, because those
+      are the two events that clear the cache.  The pricing page fails this:
+      its price follows the Stripe dashboard.
+    """
+
+    @functools.wraps(view)
+    def wrapper(request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        response = view(request, *args, **kwargs)
+        if getattr(request.user, "is_authenticated", False):
+            response["Cache-Control"] = "private, no-store"
+        elif response.status_code == 200:
+            # ``public`` also makes PublicCacheVary drop ``Vary: Cookie``.
+            # Without that, nginx keeps one copy for each cookie value.
+            response["Cache-Control"] = "public, max-age=0, must-revalidate"
+            response["X-Accel-Expires"] = str(ORIGIN_CACHE_SECONDS)
         return response
 
     return wrapper

@@ -263,6 +263,29 @@ point `DATABASE_URL` at the restored instance and re-run
 to refill the corpus → repoint `database_url` and restart (§3d). §3b step 4 says
 why the `DATABASE_URL` is worth stating.
 
+**The reading events come from a second file.** `engagement_events` goes into one
+upload a week. An upload without those rows has `noevents` in its name, and you can
+lose up to one week of reading events. All the other user data is in every upload.
+
+If the newest upload has `noevents` in its name, use these steps in place of the one
+`pg_restore` command:
+
+1. Download the newest upload, and the newest upload without `noevents` in its name.
+2. Decrypt the two files.
+3. Run these commands in this order:
+
+```bash
+pg_restore --no-owner --no-privileges --section=pre-data --section=data -d "$DBURL" newest.dump
+pg_restore --no-owner --no-privileges --data-only --table=engagement_events -d "$DBURL" weekly.dump
+psql "$DBURL" -c "DELETE FROM engagement_events e WHERE user_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = e.user_id)"
+psql "$DBURL" -c "UPDATE engagement_events e SET search_id = NULL WHERE search_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM search_history s WHERE s.id = e.search_id)"
+pg_restore --no-owner --no-privileges --section=post-data -d "$DBURL" newest.dump
+```
+
+The `post-data` section makes the foreign keys, so it must be last. The `DELETE`
+command removes the events of a user who was deleted after the weekly upload, as the
+product does. The `UPDATE` command removes a reference to a deleted search.
+
 **Check the restore by counting, not by the exit code.** `pg_restore` exits 0 with
 failed constraints, so the exit code cannot tell you the restore was faithful:
 

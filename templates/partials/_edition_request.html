@@ -29,6 +29,16 @@ wrapper), so this one file renders all three states — ask, thanks, error.
   {% if error %}
   <p class="mt-2 font-mono text-[11px] tracking-[0.04em] text-secondary">{{ error }}</p>
   {% endif %}
+  {% if deferred %}
+  {% comment %} The landing page is kept by nginx, so it cannot carry a form
+     token. The band asks for itself again, with the form, when the reader
+     reaches it. See web.views.demand.edition_request_form. {% endcomment %}
+  <div class="mt-4 min-h-[4rem]"
+       hx-get="{% url 'web:edition_request_form' %}"
+       hx-trigger="revealed"
+       hx-target="#edition-request"
+       hx-swap="outerHTML"></div>
+  {% else %}
   <form hx-post="{% url 'web:edition_request' %}"
         hx-target="#edition-request"
         hx-swap="outerHTML"
@@ -50,5 +60,6 @@ wrapper), so this one file renders all three states — ask, thanks, error.
     </label>
     <button type="submit" class="ui-btn px-4 py-2 tracking-[0.1em]">Tell us</button>
   </form>
+  {% endif %}
   {% endif %}
 </div>

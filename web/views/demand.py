@@ -14,7 +14,7 @@ from typing import Any
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from core.models import EditionRequest, SearchHistory
 from shared.email import clean_optional_email
@@ -29,6 +29,22 @@ MAX_REQUESTS_PER_IP_PER_DAY = 5
 #: Longest text we store.  Matches the model field; enforced here so an
 #: oversized post is truncated rather than raising.
 MAX_CODE_TEXT = 200
+
+
+@require_GET
+def edition_request_form(request: HttpRequest) -> HttpResponse:
+    """The band with its form, fetched when the landing page shows the band.
+
+    The form carries ``{% csrf_token %}``, and a page that carries one cannot
+    be kept by nginx (see ``web.http_cache.nginx_kept``).  So the landing page
+    renders the band without the form, as ``web.views.feedback.report_form``
+    does for the report dialog.
+    """
+    return render(
+        request,
+        "partials/_edition_request.html",
+        {"surface": EditionRequest.Surface.LANDING},
+    )
 
 
 @require_POST

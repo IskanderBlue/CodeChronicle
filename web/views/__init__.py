@@ -10,7 +10,7 @@ from web.views.billing import (
     stripe_success,
 )
 from web.views.compare import compare_versions
-from web.views.demand import edition_request
+from web.views.demand import edition_request, edition_request_form
 from web.views.exports import citation_panel, record_export, results_csv
 from web.views.feedback import feedback_status, report_form, report_problem
 from web.views.guard_height import guard_height
@@ -60,6 +60,7 @@ __all__ = [
     "edition_chain",
     "edition_contents",
     "edition_request",
+    "edition_request_form",
     "feedback_status",
     "guard_height",
     "history",

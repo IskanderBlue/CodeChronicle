@@ -53,6 +53,9 @@ urlpatterns = [
     path("search-results/", views.search_results, name="search_results"),
     # Demand capture — which code/edition a visitor came looking for.
     path("edition-request/", views.edition_request, name="edition_request"),
+    # Its form, fetched by the landing page.  Kept off the page for the same
+    # reason as the report form below.
+    path("edition-request/form/", views.edition_request_form, name="edition_request_form"),
     # Reader reports — "this looks wrong" on a specific text.
     path("report/", views.report_problem, name="report_problem"),
     # The form itself, fetched when the dialog opens.  Kept off the page so a

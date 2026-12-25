@@ -5,13 +5,20 @@ need a database, because what they hold is the record of each run.
 """
 
 import urllib.request
+from datetime import timedelta
 
 import pytest
 from django.apps import apps
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.utils import timezone
 
-from accounts.management.commands.backup_userdata import CORPUS_TABLES, Command
+from accounts.management.commands.backup_userdata import (
+    CORPUS_TABLES,
+    NO_EVENTS_MARK,
+    WEEKLY_TABLES,
+    Command,
+)
 from core.models import BackupRun
 from telemetry.insights import backup_state
 
@@ -52,7 +59,7 @@ def test_no_kept_table_points_into_an_excluded_table():
     The rule is one-directional. An excluded table may point at a kept table;
     it has no rows to dangle.
     """
-    excluded = set(CORPUS_TABLES)
+    excluded = set(CORPUS_TABLES) | set(WEEKLY_TABLES)
     offenders = []
 
     for model in apps.get_models():
@@ -92,7 +99,7 @@ def stub_pipeline(monkeypatch, tmp_path):
     PostgreSQL rather than this module.
     """
 
-    def fake_dump(self, out_path):
+    def fake_dump(self, out_path, skip_rows=()):
         out_path.write_bytes(b"PGDMP-stub")
 
     def fake_encrypt(self, src, dst, recipient):
@@ -121,7 +128,7 @@ def test_a_failed_run_is_recorded_with_its_error(stub_pipeline, settings, monkey
     """A row written only on success cannot tell broken from never-started."""
     settings.BACKUP_AGE_RECIPIENT = "age1stub"
 
-    def boom(self, out_path):
+    def boom(self, out_path, skip_rows=()):
         raise CommandError("pg_dump failed (exit 1): connection refused")
 
     monkeypatch.setattr(Command, "_pg_dump", boom)
@@ -135,7 +142,9 @@ def test_a_failed_run_is_recorded_with_its_error(stub_pipeline, settings, monkey
 
 
 @pytest.mark.django_db
-def test_the_upload_is_read_back_and_a_short_object_fails(stub_pipeline, settings):
+def test_the_upload_is_read_back_and_a_short_object_fails(
+    stub_pipeline, settings, monkeypatch
+):
     """`upload_file` returning is not evidence the object is there, or whole."""
     settings.BACKUP_AGE_RECIPIENT = "age1stub"
 
@@ -146,12 +155,9 @@ def test_the_upload_is_read_back_and_a_short_object_fails(stub_pipeline, setting
         def head_object(self, Bucket, Key):  # noqa: N803 — boto3's own casing
             return {"ContentLength": 1}
 
-    Command._r2_client = lambda self: (ShortUpload(), "bucket")  # type: ignore[method-assign]
-    try:
-        with pytest.raises(CommandError, match="not the one that was made"):
-            call_command("backup_userdata")
-    finally:
-        del Command._r2_client
+    monkeypatch.setattr(Command, "_r2_client", lambda self: (ShortUpload(), "bucket"))
+    with pytest.raises(CommandError, match="not the one that was made"):
+        call_command("backup_userdata")
 
     assert not BackupRun.objects.get().succeeded
 
@@ -181,3 +187,77 @@ def test_an_empty_history_reads_as_stale(settings):
     state = backup_state()
     assert state["is_stale"]
     assert state["last_good"] is None
+
+
+# ---------------------------------------------------------------------------
+# The reading events go into one upload a week.
+# ---------------------------------------------------------------------------
+
+
+def _upload(*, days_ago: float, name: str, succeeded: bool = True) -> None:
+    run = BackupRun.objects.create(
+        kind=BackupRun.Kind.UPLOAD, succeeded=succeeded, location=f"r2://b/db-backups/{name}"
+    )
+    BackupRun.objects.filter(pk=run.pk).update(
+        started_at=timezone.now() - timedelta(days=days_ago)
+    )
+
+
+@pytest.mark.django_db
+class TestTheWeeklyRows:
+    FULL = "cc-userdata-20261224T070515Z.dump.age"
+    WITHOUT = f"cc-userdata-{NO_EVENTS_MARK}-20261224T070515Z.dump.age"
+
+    def test_an_empty_history_takes_them(self):
+        assert Command()._weekly_rows_are_due()
+
+    def test_a_recent_upload_with_them_is_enough(self):
+        _upload(days_ago=1, name=self.FULL)
+        assert not Command()._weekly_rows_are_due()
+
+    def test_uploads_without_them_do_not_count(self):
+        _upload(days_ago=7, name=self.FULL)
+        _upload(days_ago=1, name=self.WITHOUT)
+        assert Command()._weekly_rows_are_due()
+
+    def test_a_failed_upload_does_not_count(self):
+        _upload(days_ago=1, name=self.FULL, succeeded=False)
+        assert Command()._weekly_rows_are_due()
+
+    @pytest.mark.parametrize("due", [True, False])
+    def test_the_name_and_the_dump_agree(self, stub_pipeline, settings, monkeypatch, due):
+        settings.BACKUP_AGE_RECIPIENT = "age1stub"
+        skipped = []
+        names = []
+
+        def fake_dump(self, out_path, skip_rows=()):
+            skipped.append(skip_rows)
+            out_path.write_bytes(b"PGDMP-stub")
+
+        def fake_upload(self, src, name):
+            names.append(name)
+            return f"r2://b/db-backups/{name}", 1
+
+        monkeypatch.setattr(Command, "_pg_dump", fake_dump)
+        monkeypatch.setattr(Command, "_upload_r2", fake_upload)
+        if not due:
+            _upload(days_ago=1, name=self.FULL)
+        call_command("backup_userdata")
+
+        assert skipped == [() if due else WEEKLY_TABLES]
+        assert (NO_EVENTS_MARK in names[0]) is not due
+
+    def test_a_prune_keeps_the_newest_upload_with_them(self, monkeypatch):
+        deleted = []
+
+        class Bucket:
+            def list_objects_v2(self, **kwargs):
+                names = ["full-old", "full-new", "noevents-1", "noevents-2"]
+                return {"Contents": [{"Key": k, "LastModified": i} for i, k in enumerate(names)]}
+
+            def delete_object(self, Bucket, Key):  # noqa: N803 — boto3's own casing
+                deleted.append(Key)
+
+        monkeypatch.setattr(Command, "_r2_client", lambda self: (Bucket(), "b"))
+        Command()._prune_r2(keep=1)
+        assert deleted == ["noevents-1", "full-old"]

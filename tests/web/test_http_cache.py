@@ -272,3 +272,55 @@ class TestTheOtherReadSurfaces:
         assert first["Last-Modified"] == _stamp()
         second = client.get(url, HTTP_IF_MODIFIED_SINCE=first["Last-Modified"])
         assert second.status_code == 304
+
+
+@pytest.mark.django_db
+class TestTheLockedPage:
+    """Every anonymous reader gets the same locked page, so nginx may keep it."""
+
+    def test_nginx_keeps_it_and_nobody_else_does(self, client: Client, corpus, settings):
+        settings.FREE_TIER_CODE_NAMES = ["OBC_2006"]
+        response = client.get(PERMALINK)
+        assert response.status_code == 403
+        assert response["X-Accel-Expires"] == str(ORIGIN_CACHE_SECONDS)
+        assert response["Cache-Control"] == "private, no-store"
+        assert response.get("Last-Modified") is None
+        assert not response.cookies
+
+    def test_a_signed_in_one_is_never_kept(self, client: Client, corpus, settings):
+        settings.FREE_TIER_CODE_NAMES = ["OBC_2006"]
+        client.force_login(User.objects.create_user(email="f@example.com", password="pw12345!"))
+        response = client.get(PERMALINK)
+        assert response.status_code == 403
+        assert "X-Accel-Expires" not in response
+
+
+@pytest.mark.django_db
+class TestTheLightPages:
+    """The pages that read the database only for the masthead and some counts."""
+
+    PAGES = (
+        "landing", "about", "terms_of_service", "privacy_policy", "data_sources",
+        "verification_guide", "list_punctuation",
+    )
+
+    @pytest.mark.parametrize("name", PAGES)
+    def test_nginx_keeps_the_anonymous_page(self, client: Client, corpus, name):
+        response = client.get(reverse(f"web:{name}"))
+        assert response.status_code == 200
+        assert response["X-Accel-Expires"] == str(ORIGIN_CACHE_SECONDS)
+        assert "Cookie" not in response.get("Vary", "")
+        # One reader's form token must not reach another reader.
+        assert not response.cookies
+        assert b"csrfmiddlewaretoken" not in response.content
+
+    @pytest.mark.parametrize("name", PAGES)
+    def test_a_signed_in_page_is_never_kept(self, client: Client, corpus, name):
+        client.force_login(User.objects.create_user(email="s@example.com", password="pw12345!"))
+        response = client.get(reverse(f"web:{name}"))
+        assert "X-Accel-Expires" not in response
+        assert response["Cache-Control"] == "private, no-store"
+
+    def test_pricing_is_not_kept(self, client: Client, corpus):
+        """The price follows the Stripe dashboard, with no deploy to clear a copy."""
+        assert "X-Accel-Expires" not in client.get(reverse("web:pricing"))

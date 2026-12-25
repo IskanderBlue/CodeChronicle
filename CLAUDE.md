@@ -50,7 +50,7 @@ python manage.py load_edition --source ../CodeChronicleMapping/data/outputs --al
 
 # After a load to production, clear the nginx page cache.  A load does not
 # deploy, and nothing else tells nginx that the pages changed.  Without this,
-# anonymous readers see the old pages for up to 7 days.
+# anonymous readers see the old pages for up to 30 days.
 gcloud compute ssh codechroniclenet-vm --zone=us-central1-a --project=codechronicle-487104 \
     --tunnel-through-iap --command "sudo docker exec codechroniclenet-nginx \
     find /var/cache/nginx/pages -mindepth 1 -delete && sudo docker restart codechroniclenet-nginx"
@@ -774,22 +774,33 @@ up to `EDGE_MAX_AGE`. Going stale is cheap — Cloudflare revalidates with
 `If-Modified-Since` and the origin answers 304 — so this is a staleness
 window, not a cost.
 
-**nginx on the VM keeps the anonymous copy for 7 days.** A 304 from Django
+**nginx on the VM keeps the anonymous copy for 30 days.** A 304 from Django
 still reads `CorpusCurrency`, so it wakes the Neon compute. The bots come back
 to a URL days later, after the edge copy has gone: over 7 days to 24 September
 2026, 76% of the read-page requests were repeats. The nginx config is in the
-Terraform repo (`modules/compute/startup.sh`). Four rules:
+Terraform repo (`modules/compute/startup.sh`). Seven rules:
 
+- **The time is 30 days, not 7.** At 7 days the entries expired one at a time
+  through the day. That made about 965 misses a day in December 2026, and the
+  compute stayed awake 76% of the time. The nginx `inactive` value must be
+  longer than `ORIGIN_CACHE_SECONDS`.
+- **nginx keeps the locked 403 page too.** Every anonymous reader gets the same
+  page. The edge and the browser do not keep the page.
+- **nginx keeps the landing page and the reference pages** (`nginx_kept`). Do
+  not put a form on these pages, because a form token belongs to one reader.
+  The landing page fetches its request form (`web:edition_request_form`). Do
+  not use `nginx_kept` on the pricing page: its price follows Stripe.
 - **The app decides what nginx keeps.** `corpus_conditional` sends
-  `X-Accel-Expires` (`ORIGIN_CACHE_SECONDS`) only on an anonymous 200. nginx
+  `X-Accel-Expires` (`ORIGIN_CACHE_SECONDS`) on an anonymous 200 or 403. nginx
   ignores `Cache-Control` and `Expires`, so no other response is kept. nginx
   removes the header, so the edge and the browser never see it.
 - **A session cookie bypasses the cache**, in both directions: nginx does not
-  answer from the cache, and nginx does not keep the answer.
+  answer from the cache, and nginx does not keep the answer. A `messages`
+  cookie does the same, because a kept page cannot show a waiting notice.
 - **Nothing checks a cached page against the corpus.** `deploy-web.sh` clears
   the cache on every deploy. A corpus load does not deploy, so clear the cache
   by hand after a load (see "Commands"). If nobody clears it, the old pages
-  stay for up to 7 days.
+  stay for up to 30 days.
 - **A cache hit records no `EngagementEvent`**, as a 304 does not.
 
 `X-Page-Cache` on a response shows `HIT`, `MISS` or `BYPASS`.

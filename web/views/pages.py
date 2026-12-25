@@ -21,20 +21,24 @@ from accounts.teams import access_membership, administered_organizations
 from core.models import CodeEdition, Membership
 from corpus.seo import TITLE_SUFFIX
 from web.api.auth import API_SEARCHES_BEFORE_THROTTLE
+from web.http_cache import nginx_kept
 from web.views.api_keys import MAX_ACTIVE_KEYS, NEW_TOKEN_SESSION_KEY
 from web.views.billing import MAX_SELF_SERVE_SEATS, sync_subscription_status
 
 
+@nginx_kept
 def terms_of_service(request):
     """Terms of Service page."""
     return render(request, "terms_of_service.html")
 
 
+@nginx_kept
 def privacy_policy(request):
     """Privacy Policy page."""
     return render(request, "privacy_policy.html")
 
 
+@nginx_kept
 def verification_guide(request):
     """How to read the attestation rail — symbol key + a worked example of each
     status configuration.
@@ -48,6 +52,7 @@ def verification_guide(request):
     return render(request, "verification_guide.html")
 
 
+@nginx_kept
 def list_punctuation(request):
     """Editorial convention: how a phrase inserted into a list is punctuated.
 
@@ -66,6 +71,7 @@ def list_punctuation(request):
     return render(request, "list_punctuation.html")
 
 
+@nginx_kept
 def data_sources(request):
     """Data sourcing & coverage page.
 

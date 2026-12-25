@@ -98,4 +98,14 @@ class TestEditionRequest:
     def test_the_band_appears_on_the_landing_page(self, client):
         body = client.get(reverse("web:about")).content.decode()
         assert "Which edition do you need?" in body
+        # nginx keeps the page, so the form and its token arrive separately.
+        assert reverse("web:edition_request_form") in body
+        assert 'name="code_text"' not in body
+
+    def test_the_form_arrives_with_its_token(self, client):
+        response = client.get(reverse("web:edition_request_form"))
+        body = response.content.decode()
         assert 'name="code_text"' in body
+        assert "csrfmiddlewaretoken" in body
+        assert 'value="landing"' in body
+        assert reverse("web:edition_request_form") not in body

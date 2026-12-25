@@ -42,6 +42,7 @@ from core.models import (
     Regulation,
 )
 from corpus.cross_refs import annotate_versions
+from web.http_cache import nginx_kept
 from web.views.regulation import provenance_result
 from web.views.search import EXAMPLE_QUERIES
 
@@ -415,6 +416,7 @@ def _edition_band(
     return band
 
 
+@nginx_kept
 def landing(request: HttpRequest, *, redirect_signed_in: bool = False) -> HttpResponse:
     """The front page.  Redirects a signed-in reader to the search page.
 
