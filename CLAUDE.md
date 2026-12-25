@@ -14,6 +14,16 @@ All commands must run inside the virtual environment (`venv/` in project root). 
 # Install (editable with dev dependencies)
 pip install -e ".[dev]"
 
+# Lock the dependencies. Run this after a change in pyproject.toml, and to take
+# security updates. The image and CI install only what these two files name.
+# Set the date to one week ago: most stolen releases are found within days.
+# Add `--upgrade` to move the packages that are already locked.
+uv pip compile pyproject.toml --universal --python-version 3.12 \
+    --generate-hashes --exclude-newer <yyyy-mm-dd> -o requirements.lock
+uv pip compile pyproject.toml --extra dev -c requirements.lock --universal \
+    --python-version 3.12 --generate-hashes --exclude-newer <yyyy-mm-dd> \
+    -o requirements-dev.lock
+
 # Run development server
 python manage.py runserver
 
@@ -266,7 +276,11 @@ CodeChronicle used from it — is vendored at `data/synonyms.py`.
 
 ### Frontend
 
-Django templates + HTMX + Alpine.js + Tailwind CSS (CDN). Templates live in `templates/` with HTMX partials in `templates/partials/`. The search page uses `hx-post` for partial page updates without full reloads.
+**The site serves its own copies of the browser scripts** (`static/vendor/`).
+Do not load a script from a public CDN. `static/vendor/README.md` says how to
+update one, and `package.json` holds the versions for the audits only.
+
+Django templates + HTMX + Alpine.js + Tailwind CSS. Templates live in `templates/` with HTMX partials in `templates/partials/`. The search page uses `hx-post` for partial page updates without full reloads.
 
 **The address bar holds the search that ran.** `hx-post` does not change the
 address, so a reload used to throw the search away. `web.views.search._push_search_url`
@@ -329,6 +343,26 @@ Both the teaser band and the hard band record an
 conversion denominator counts *intent* — the reader asked and we withheld —
 not which wall the intent met. The hard band exists because the teaser costs
 an LLM parse per request; without a ceiling it is an open tap.
+
+**The address comes from `CF-Connecting-IP`** (`shared/ip.py`). Never read
+`X-Forwarded-For`: the caller controls its first address, so each false address
+gets a new allowance. allauth reads the same header
+(`ALLAUTH_TRUSTED_CLIENT_IP_HEADER` in `production.py`).
+
+**An IPv6 visitor is a /64 network** (`shared.ip.visitor_range`), and the hard
+band starts at 3 searches, not 10 (`RATE_LIMIT_ANONYMOUS_TEASER_IPV6`). One
+connection can use each address in its network, so a limit for one address does
+nothing.
+
+**An anonymous query has a length limit** (`ANONYMOUS_QUERY_MAX_CHARS`, 500).
+`run_search` refuses a longer query before the parse. A signed-in reader and an
+API key have no limit, because a long query can show a use that we do not know.
+
+**An anonymous address gets two failed searches a day; the third is the last**
+(`RATE_LIMIT_ANONYMOUS_FAILED`, `web/failed_searches.py`). A failed search
+writes no `SearchHistory` row, so the bands above do not count it, but it can
+cost a parse. A fault of ours (`not_charged`), such as a Claude outage, is not a
+failed search.
 
 Authenticated users (free and Pro): unlimited searches. Content gating lives in
 `accounts/access.py` (unconditional): anonymous and non-Pro users are scoped to the
@@ -486,16 +520,19 @@ second allowance; and it counts `SearchHistory.source == "api"` only, because
 a subscriber's own reading on the website is unlimited and must not spend it.
 It applies to `/api/search` alone — listing the editions costs no parse.
 
-**Past the allowance the API slows down; it never refuses.** A hard 429 was
-the wrong shape for both cases it met: it stopped a busy subscriber dead at a
-number nobody warned them about, and it cost a bulk copier only a day, because
-the corpus is small. `apply_search_throttle` makes each further search wait
+**Past the allowance the API slows down; it never stops an account for the
+day.** A search that comes too soon after the last one gets a 429 with
+`Retry-After`. `apply_search_throttle` sets the gap to
 `API_THROTTLE_STEP_SECONDS` (2 s) times the overage, up to
-`API_THROTTLE_MAX_SECONDS` (20 s). Three rules:
+`API_THROTTLE_MAX_SECONDS` (20 s). A refusal until the next day is the wrong
+shape. It stops a busy subscriber, and it costs a bulk copier only one day.
+Four rules:
 
-- **The wait is bounded.** A sleeping request holds a worker, and one that
-  outlives the gateway timeout is a 502 — a hard failure again, by accident.
-  At the ceiling the account is held to about three searches a minute.
+- **The caller waits, not the server.** Do not sleep in the request. There are
+  two sync workers, so two requests that sleep block the whole site.
+- **A refused search writes no `SearchHistory` row**, so a retry does not make
+  the wait longer. At the ceiling the account gets about three searches a
+  minute.
 - **The wait grows with the overage.** A flat penalty is one a script plans
   around. The rate falls away the further somebody goes.
 - **A person is the control, so the notice is load-bearing.**

@@ -12,10 +12,14 @@ from coloured_logger import Logger
 from accounts.access import allowed_edition_names
 from core.models import CorpusCurrency, SearchHistory
 from data.part_applicability import DEFAULT_AREA_UNIT, Building, coerce_building
-from data.search_limits import CLOSE_MATCH_THRESHOLD, coerce_match_threshold
+from data.search_limits import (
+    ANONYMOUS_QUERY_MAX_CHARS,
+    CLOSE_MATCH_THRESHOLD,
+    coerce_match_threshold,
+)
 from search.engine import execute_search
 from search.formatters.formatters import format_search_results
-from search.llm.llm_parser import parse_user_query
+from search.llm.llm_parser import ParserUnavailableError, parse_user_query
 
 logger = Logger(__name__)
 
@@ -83,8 +87,23 @@ def run_search(
         weak_matches_only, accessible_match_count, close_match_count,
         score_buckets, and the free-tier teaser's locked_editions
         ({edition: match count}) / locked_preview (identity-only rows).
+        A failure may carry ``not_charged``: it cost no parse, or the fault is
+        ours, so it must not count against the reader.
     """
     match_threshold = coerce_match_threshold(match_threshold)
+    # Before the parser, because the parse is the cost.  Here rather than in a
+    # view, so every way of searching without an account meets it.
+    if user is None and len(query) > ANONYMOUS_QUERY_MAX_CHARS:
+        return {
+            "success": False,
+            "error": (
+                f"Without an account, a search can have {ANONYMOUS_QUERY_MAX_CHARS} "
+                f"characters at most, and this one has {len(query)}. Make it "
+                "shorter, or sign in to search with the full text."
+            ),
+            "results": [],
+            "not_charged": True,
+        }
     try:
         # Step 1: Parse natural language with LLM
         params = parse_user_query(query)
@@ -292,6 +311,7 @@ def run_search(
             "success": False,
             "error": f"Search failed: {error_msg}",
             "results": [],
+            "not_charged": isinstance(e, (ParserUnavailableError, anthropic.APIError)),
         }
     except Exception as e:
         logger.error("Unexpected search service error: %s", e, exc_info=True)

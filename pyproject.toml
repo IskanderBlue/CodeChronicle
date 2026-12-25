@@ -74,7 +74,9 @@ dev = [
     # the dynamic model attributes — reverse relations, pk, _id shadows,
     # custom managers — that Pyright cannot see.  The [compatible-mypy] extra
     # pins a mypy version known to work with these stubs.
-    "django-stubs[compatible-mypy]>=6.0",
+    # Below 6.1, which reports new errors in code that is correct.  Remove
+    # the bound together with those fixes.
+    "django-stubs[compatible-mypy]>=6.0,<6.1",
 ]
 
 [project.urls]

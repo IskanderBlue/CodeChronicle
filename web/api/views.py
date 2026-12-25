@@ -11,9 +11,12 @@ buys nothing here and is not accepted.
 """
 
 import json
+import time
 from datetime import date
 
+from django.core.cache import cache
 from django.db import connection
+from django.http import HttpRequest, HttpResponse
 from ninja import NinjaAPI, Schema
 
 from accounts.access import edition_allowed
@@ -21,7 +24,7 @@ from core.models import CodeEdition, EngagementEvent, SearchHistory
 from corpus.transition_rules import merge_notices
 from search.formatters.band import parse_iso_date
 from search.service import PROVINCE_NAMES, run_search
-from shared.ip import extract_client_ip
+from shared.ip import extract_client_ip, visitor_range
 from telemetry.events import record_event
 from web.api.auth import apply_search_throttle, require_api_key
 from web.api.provisions import find_provision, provision_out, record_fetch, version_in_force
@@ -112,6 +115,24 @@ class EventPayload(Schema):
     object_id: int | None = None
     search_id: int | None = None
     context: dict = {}
+
+
+#: The event types the website's own script sends (``ccPostEvent`` in
+#: ``templates/search.html``).  The server records every other type itself, and
+#: some of those rows carry decisions: an ``api_throttle`` row stops the
+#: operator notice for the rest of the day.  So no caller may write one.
+BEACON_EVENT_TYPES = frozenset({
+    EngagementEvent.EventType.RESULT_LINK_CLICK.value,
+    EngagementEvent.EventType.PROVISION_VERSION_VIEW.value,
+})
+
+#: Largest ``context`` a beacon may send, as JSON text.  The longest real one
+#: holds a link address and a 60-character label.
+BEACON_CONTEXT_MAX_CHARS = 4000
+
+#: Events one address may send in an hour.  Generous, because an office can
+#: share one address.  A lost event costs nothing to the reader.
+BEACON_EVENTS_PER_HOUR = 300
 
 
 class EventResponse(Schema):
@@ -253,24 +274,28 @@ def _extract_search_params_from_request(request) -> dict[str, str | None]:
         429: ApiErrorResponse,
     },
 )
-def search(request):
+def search(request: HttpRequest, response: HttpResponse):
     """
     Search building codes with natural language query.
 
     Optional JSON body fields:
       - ``date`` (YYYY-MM-DD): overrides the LLM-parsed construction date.
       - ``province`` (two-letter code, e.g. "ON"): overrides the LLM-parsed province.
+
+    Past the daily allowance, a search that comes too soon after the last one
+    gets a 429. Wait for the number of seconds in the ``Retry-After`` header,
+    then send the search again.
     """
     denied = require_api_key(request)
     if denied:
         return denied
 
     # Only the search carries a daily allowance: it costs a language-model
-    # parse and answers with up to a hundred provisions.  Past the allowance
-    # the search still runs, after a wait that grows with the overage — it
-    # never refuses.  Applied before the query is read, so a caller over the
-    # line waits the same whatever they sent.
-    apply_search_throttle(request)
+    # parse.  Past the allowance a search that comes too soon is told to try
+    # again in a few seconds.
+    too_soon = apply_search_throttle(request, response)
+    if too_soon:
+        return too_soon
 
     search_params = _extract_search_params_from_request(request)
     query = search_params["query"]
@@ -347,7 +372,27 @@ def get_search_history(request):
     return {"success": True, "results": results, "error": None}
 
 
-@api.post("/event", response={200: EventResponse, 400: EventResponse})
+def _beacon_allowance_spent(request: HttpRequest) -> bool:
+    """Count this event against its address, and say whether it is one too many.
+
+    The hour is part of the key, so a count ends with its hour and needs no
+    reset.  Reading and then writing is not atomic; two workers can let a few
+    extra events through, which does not matter for a limit of this kind.
+    """
+    hour = int(time.time() // 3600)
+    ip = extract_client_ip(request.META)
+    key = f"beacon:{visitor_range(ip)[0] if ip else 'unknown'}:{hour}"
+    sent = cache.get(key, 0)
+    if sent >= BEACON_EVENTS_PER_HOUR:
+        return True
+    cache.set(key, sent + 1, 3600)
+    return False
+
+
+@api.post(
+    "/event",
+    response={200: EventResponse, 400: EventResponse, 429: EventResponse},
+)
 def record_engagement(request, payload: EventPayload):
     """Beacon endpoint for client-fired engagement events.
 
@@ -357,10 +402,16 @@ def record_engagement(request, payload: EventPayload):
     ``require_api_key``: tracking applies to all users, anonymous
     included.  It executes no search, so ``RateLimitMiddleware`` (which only
     guards ``/search-results/``) leaves it untouched.
+
+    An open endpoint that writes a row needs its own limits: the event types,
+    the size of ``context``, and the number of events from one address.
     """
-    valid = {choice.value for choice in EngagementEvent.EventType}
-    if payload.event_type not in valid:
-        return 400, {"success": False, "error": f"Unknown event_type: {payload.event_type}"}
+    if payload.event_type not in BEACON_EVENT_TYPES:
+        return 400, {"success": False, "error": "This event_type is not accepted."}
+    if len(json.dumps(payload.context)) > BEACON_CONTEXT_MAX_CHARS:
+        return 400, {"success": False, "error": "The context is too large."}
+    if _beacon_allowance_spent(request):
+        return 429, {"success": False, "error": "Too many events from this address."}
 
     record_event(
         request,

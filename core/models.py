@@ -442,8 +442,8 @@ class EngagementEvent(models.Model):
         # defended (``tasks/b-provision-exports.md``).
         EXPORT = "export", "Export"
         # An API account ran past its daily search allowance and was made
-        # to wait.  Nothing was refused — the allowance is a throttle, not
-        # a wall (web.api.auth) — so this is not a gate event and must not
+        # to wait.  It still gets every answer — the allowance is a throttle,
+        # not a wall (web.api.auth) — so this is not a gate event and must not
         # join RATE_LIMIT_BLOCK's conversion denominator, which counts
         # value withheld.  It records that the line was crossed, and it is
         # what makes the operator notice fire once a day rather than once

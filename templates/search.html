@@ -2,7 +2,7 @@
 
 {% load static %}
 {% block extra_head %}
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/5.4.149/pdf_viewer.min.css">
+<link rel="stylesheet" href="{% static 'vendor/pdfjs-5.4.149/pdf_viewer.css' %}">
 <script type="module">
     import { restorePdfMappings, initPdfContainers, clearAllPdfMappings, refreshMappedLabels, refreshMatchingVisibleContainers, updateStorageUi } from '{% static "js/pdf-viewer.mjs" %}';
 

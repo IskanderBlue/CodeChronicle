@@ -1,7 +1,7 @@
 """Tell us when an account runs past its daily API allowance.
 
-The allowance no longer refuses anybody (``web.api.auth.apply_search_throttle``);
-it only slows them down.  That makes the notice the point.  Nothing stops a
+The allowance never stops an account for the day
+(``web.api.auth.apply_search_throttle``); it only slows the account down.  That makes the notice the point.  Nothing stops a
 caller now, so the operator is the control: a person reads the message, looks
 at the account, and decides whether it is a busy subscriber or somebody
 recording the corpus.  This is the same "detection, not prevention" rule the
@@ -67,9 +67,9 @@ def _throttle_body(user: Any, used: int, delay: float) -> str:
             "",
             f"When:     {timezone.now().isoformat(timespec='seconds')}",
             f"Searches: {used} today",
-            f"Delay:    {delay:.0f}s on each further search",
+            f"Delay:    {delay:.0f}s between searches",
             "",
-            "Nothing has been refused. The account keeps working, more slowly.",
+            "The account keeps working, more slowly.",
             "",
             "A heavy day and a bulk copy look the same in this number, so the",
             "question is what the account is fetching, not how much:",

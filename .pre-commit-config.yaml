@@ -10,6 +10,10 @@
 # DATABASE_URL.  Locally that comes from .env (loaded in settings/base.py).
 # In CI, set a dummy value, e.g. DATABASE_URL=postgres://u:p@localhost/db.
 
+# Copies of other projects' files.  A hook that edits one makes it differ from
+# the release that it claims to be.
+exclude: ^static/vendor/
+
 repos:
   # ---- Generic hygiene -------------------------------------------------
   - repo: https://github.com/pre-commit/pre-commit-hooks

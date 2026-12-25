@@ -4,8 +4,10 @@ Django settings for production environment.
 import json
 import logging
 import os
+import tempfile
 
 import dj_database_url
+from django.core.exceptions import ImproperlyConfigured
 from google.cloud import secretmanager
 
 from .base import *  # noqa: F401, F403
@@ -114,6 +116,14 @@ else:
     }
 
 SECRET_KEY = _get_secret("django_secret_key") or SECRET_KEY
+# base.py falls back to a key that is in a public repository.  Anybody can sign
+# a session or a reset link with it, so stop here rather than serve with it.  A
+# failed read of Secret Manager stops the start too; Docker then tries again.
+if not SECRET_KEY or SECRET_KEY.startswith("django-insecure-"):
+    raise ImproperlyConfigured(
+        "SECRET_KEY is empty or is the development key. Production reads it "
+        "from the Secret Manager secret `django_secret_key`."
+    )
 ANTHROPIC_API_KEY = _resolve_runtime_setting("ANTHROPIC_API_KEY", "anthropic_api_key", ANTHROPIC_API_KEY)
 
 ALLOWED_HOSTS_STR = os.environ.get("ALLOWED_HOSTS", "")
@@ -130,6 +140,28 @@ SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SECURE_BROWSER_XSS_FILTER = True
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = 'DENY'
+
+# allauth counts login, signup and reset attempts for each address.  Every
+# request reaches gunicorn from nginx, so without this header all visitors share
+# the address 127.0.0.1 and one bot can use up everybody's logins.  See
+# shared.ip.extract_client_ip for why this header is safe to trust.  allauth
+# refuses a request that does not carry it, which is a request that did not come
+# through Cloudflare.
+ALLAUTH_TRUSTED_CLIENT_IP_HEADER = "CF-Connecting-IP"
+
+# Those counts live in the cache.  Django's default cache is private to each
+# gunicorn worker, so every limit was really that limit times the workers.
+# Files in the container are shared by the workers and need no new service; a
+# database cache would keep the Neon compute awake.  The counts end with the
+# container, so a deploy clears them.
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+        "LOCATION": os.path.join(tempfile.gettempdir(), "codechronicle-cache"),
+        # The default of 300 is small enough for a bot to push out real counts.
+        "OPTIONS": {"MAX_ENTRIES": 10000},
+    }
+}
 
 # HSTS
 SECURE_HSTS_SECONDS = 31536000  # 1 year

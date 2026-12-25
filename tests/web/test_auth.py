@@ -188,8 +188,8 @@ class TestWhatTheApiAccepts:
 class TestTheDailyAllowance:
     """An allowance on API searches, and on nothing else.
 
-    Past it the search is **slowed, never refused** — a wall stopped a busy
-    subscriber dead and cost a bulk copier only a day.  It does not stop
+    Past it the account is **slowed, never stopped for the day**: a search that
+    comes too soon is told when to try again.  It does not stop
     somebody copying the corpus; see ``API_SEARCHES_BEFORE_THROTTLE`` for why
     nothing here does.  It makes a copy slow, attributable and visible, which
     is a different and achievable thing.
@@ -210,46 +210,100 @@ class TestTheDailyAllowance:
                 **kwargs,
             )
 
-    def test_the_search_still_runs_once_the_day_is_spent(self, monkeypatch):
-        """The whole change: it waits, and then it answers."""
-        self._fill(API_SEARCHES_BEFORE_THROTTLE)
-        slept: list[float] = []
-        monkeypatch.setattr("web.api.auth.time.sleep", slept.append)
+    def _search(self, monkeypatch, headers=None):
+        """One API search, with the pipeline replaced.  Returns the answer and
+        whether the search ran."""
+        ran: list[str] = []
 
+        def fake_run_search(query, **kwargs):
+            ran.append(query)
+            return {"success": False, "error": "stub"}
+
+        monkeypatch.setattr("web.api.views.run_search", fake_run_search)
         response = self.client.post(
             '/api/search',
             data=json.dumps({"query": "guards"}),
             content_type="application/json",
-            headers=self.headers,
+            headers=headers or self.headers,
+        )
+        return response, bool(ran)
+
+    def _last_search_was(self, seconds_ago):
+        SearchHistory.objects.filter(user=self.user).update(
+            timestamp=timezone.now() - timedelta(seconds=seconds_ago)
         )
 
-        assert response.status_code != 429
-        assert slept == [API_THROTTLE_STEP_SECONDS]
+    @pytest.fixture(autouse=True)
+    def _midday(self, monkeypatch):
+        """A clock far from midnight, so "seconds ago" is always today."""
+        noon = timezone.now().replace(hour=12, minute=0, second=0, microsecond=0)
+        monkeypatch.setattr(timezone, "now", lambda: noon)
 
-    def test_reading_the_editions_is_never_slowed(self, monkeypatch):
+    def test_a_search_that_comes_too_soon_is_told_when_to_retry(self, monkeypatch):
+        self._fill(API_SEARCHES_BEFORE_THROTTLE)
+
+        response, ran = self._search(monkeypatch)
+
+        assert response.status_code == 429
+        assert not ran
+        assert response["Retry-After"] == str(int(API_THROTTLE_STEP_SECONDS))
+        body = response.json()
+        assert body["success"] is False
+        assert body["meta"]["retry_after_seconds"] == response["Retry-After"]
+
+    def test_the_search_runs_after_the_wait(self, monkeypatch):
+        """The account is slowed, not stopped for the day."""
+        self._fill(API_SEARCHES_BEFORE_THROTTLE)
+        self._last_search_was(API_THROTTLE_STEP_SECONDS)
+
+        response, ran = self._search(monkeypatch)
+
+        assert response.status_code == 200
+        assert ran
+
+    def test_a_retry_that_comes_too_soon_does_not_extend_the_wait(self, monkeypatch):
+        self._fill(API_SEARCHES_BEFORE_THROTTLE)
+
+        first, _ = self._search(monkeypatch)
+        second, _ = self._search(monkeypatch)
+
+        assert second["Retry-After"] == first["Retry-After"]
+
+    def test_a_caller_who_waits_still_produces_the_notice(self, monkeypatch):
+        self._fill(API_SEARCHES_BEFORE_THROTTLE)
+        self._last_search_was(60)
+
+        self._search(monkeypatch)
+
+        assert EngagementEvent.objects.filter(
+            user=self.user, event_type=EngagementEvent.EventType.API_THROTTLE
+        ).exists()
+
+    def test_inside_the_allowance_nothing_is_refused(self, monkeypatch):
+        self._fill(API_SEARCHES_BEFORE_THROTTLE - 1)
+
+        response, ran = self._search(monkeypatch)
+
+        assert response.status_code == 200
+        assert ran
+        assert not response.has_header("Retry-After")
+
+    def test_reading_the_editions_is_never_slowed(self):
         """The allowance is on the cost, and a list of editions has none."""
         self._fill(API_SEARCHES_BEFORE_THROTTLE)
-        slept: list[float] = []
-        monkeypatch.setattr("web.api.auth.time.sleep", slept.append)
 
         assert self.client.get('/api/codes', headers=self.headers).status_code != 429
-        assert slept == []
 
     def test_a_second_key_buys_no_second_allowance(self, monkeypatch):
         """The allowance belongs to the account, not to the credential."""
         self._fill(API_SEARCHES_BEFORE_THROTTLE)
         _, other = ApiKey.generate(self.user, "another")
-        slept: list[float] = []
-        monkeypatch.setattr("web.api.auth.time.sleep", slept.append)
 
-        self.client.post(
-            '/api/search',
-            data=json.dumps({"query": "guards"}),
-            content_type="application/json",
-            headers={"authorization": f"Bearer {other}"},
+        response, _ = self._search(
+            monkeypatch, headers={"authorization": f"Bearer {other}"}
         )
 
-        assert slept == [API_THROTTLE_STEP_SECONDS]
+        assert response.status_code == 429
 
     def test_reading_on_the_website_spends_nothing(self):
         """A subscriber's own reading is unlimited and must not be counted."""
@@ -336,7 +390,7 @@ class TestTheOperatorNotice:
         assert "heavy@example.com" in body
         assert "250" in body
         # It must not read as a refusal: nothing was withheld.
-        assert "Nothing has been refused" in body
+        assert "The account keeps working" in body
 
     def test_an_empty_recipient_list_still_records_the_event(self, settings, mailoutbox):
         """The record is the evidence; the message is only the alert.  A local

@@ -40,7 +40,8 @@ from corpus.asset_signing import check_asset_signing_key
 
 def _reload_production(env: dict):
     """Import the production settings fresh under a given environment."""
-    full_env = {"GCP_PROJECT_ID": "", **env}
+    # The module refuses to load without a real key, and CI has no `.env` to give one.
+    full_env = {"GCP_PROJECT_ID": "", "DJANGO_SECRET_KEY": "a-private-key", **env}
     with mock.patch.dict(os.environ, full_env, clear=False):
         module = importlib.import_module("code_chronicle.settings.production")
         return importlib.reload(module)

@@ -273,7 +273,7 @@ LOGOUT_REDIRECT_URL = "/"
 # Anthropic (LLM)
 # ===================
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
-CLAUDE_MODEL = os.environ.get("CLAUDE_MODEL", "claude-sonnet-4-6")
+CLAUDE_MODEL = os.environ.get("CLAUDE_MODEL", "claude-haiku-5-5")
 
 
 # ===================
@@ -357,6 +357,13 @@ RATE_LIMIT_AUTHENTICATED = 3  # searches per day for logged-in free users
 # Above this second count the search does not run at all: the teaser costs an
 # LLM parse per request, so it needs its own ceiling or it is an open tap.
 RATE_LIMIT_ANONYMOUS_TEASER = 10
+# The same ceiling for a visitor on IPv6, counted for the whole /64 network
+# (shared.ip.visitor_range).  Lower, because a /64 is free to change and some
+# connections hold many of them.
+RATE_LIMIT_ANONYMOUS_TEASER_IPV6 = 3
+# Failed searches per day for anonymous users (per IP).  Two are free; the one
+# that reaches this number is the last search of the day (web.failed_searches).
+RATE_LIMIT_ANONYMOUS_FAILED = 3
 
 
 # ===================
@@ -384,7 +391,7 @@ SIGNUP_NOTICE_EMAILS = [
 ]
 
 # Who hears that an account has run past its daily API allowance
-# (`telemetry.throttle_notice`).  Nothing refuses that account any more, so a person
+# (`telemetry.throttle_notice`).  That account is only slowed, so a person
 # reading this message is the control.  Empty switches the notice off, which is
 # what a local run wants.
 API_THROTTLE_NOTICE_EMAILS = [

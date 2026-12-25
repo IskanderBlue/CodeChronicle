@@ -1,6 +1,7 @@
 """
 URL configuration for code_chronicle project.
 """
+from allauth.account.decorators import secure_admin_login
 from django.conf import settings
 from django.contrib import admin
 from django.contrib.sitemaps.views import index as sitemap_index
@@ -13,6 +14,10 @@ from django.views.static import serve
 from corpus.sitemaps import SITEMAPS
 from data.assets import MIRRORED_PREFIXES
 from web.api.views import api
+
+# The admin's own login form has no limit on password attempts.  Send an
+# anonymous visitor to the allauth login page, which has one.
+admin.site.login = secure_admin_login(admin.site.login)  # type: ignore[method-assign]
 
 
 class RobotsView(TemplateView):

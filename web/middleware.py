@@ -11,8 +11,9 @@ from django.utils.http import urlencode
 
 from accounts.reacceptance import needs_reacceptance
 from core.models import EngagementEvent, SearchHistory, question_keys
-from shared.ip import extract_client_ip
+from shared.ip import extract_client_ip, visitor_range
 from telemetry.events import record_event
+from web.failed_searches import failed_searches_today
 
 
 class RateLimitMiddleware:
@@ -79,10 +80,31 @@ class RateLimitMiddleware:
             if not ip:
                 return None
 
+            failed = failed_searches_today(ip)
+            if failed >= settings.RATE_LIMIT_ANONYMOUS_FAILED:
+                record_event(
+                    request,
+                    event_type=EngagementEvent.EventType.RATE_LIMIT_BLOCK,
+                    context={"failed_searches": failed, "band": "hard"},
+                )
+                payload: dict[str, str | int] = {
+                    "error": (
+                        f"{failed} searches today had no question that we could "
+                        "answer. You can search again tomorrow."
+                    ),
+                    "login_url": "/accounts/login/",
+                    "signup_url": "/accounts/signup/",
+                }
+                return self._build_rate_limit_response(request, payload, status_code=429)
+
             search_count = self._other_questions_today(request, ip, today_start)
 
             limit = settings.RATE_LIMIT_ANONYMOUS
-            teaser_limit = settings.RATE_LIMIT_ANONYMOUS_TEASER
+            teaser_limit = (
+                settings.RATE_LIMIT_ANONYMOUS_TEASER_IPV6
+                if ":" in ip
+                else settings.RATE_LIMIT_ANONYMOUS_TEASER
+            )
 
             if search_count < limit:
                 return None  # Band 1: full results.
@@ -158,7 +180,7 @@ class RateLimitMiddleware:
         asked = set(
             question_keys(
                 SearchHistory.objects.filter(
-                    ip_address=ip, user__isnull=True, timestamp__gte=today_start
+                    ip_address__range=visitor_range(ip), user__isnull=True, timestamp__gte=today_start
                 )
             )
         )

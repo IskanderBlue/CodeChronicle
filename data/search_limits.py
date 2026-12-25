@@ -14,6 +14,12 @@ so the constants can't live there without a cycle.
 #: mentioned in the UI *only* when it actually binds.
 SEARCH_RESULT_CAP = 100
 
+#: Longest query a caller with no account may search.  Each new query costs a
+#: language-model parse, and the cost grows with the text.  It applies to
+#: anonymous callers only: a long query from a known account can show a use we
+#: did not plan for, and ``SearchHistory.query`` keeps it in full.
+ANONYMOUS_QUERY_MAX_CHARS = 500
+
 #: Relevance floor below which a match isn't reported as a *close* match.
 #:
 #: Chosen against the real corpus (2026-07-28) rather than picked round.  Top

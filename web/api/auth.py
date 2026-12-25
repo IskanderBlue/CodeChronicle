@@ -12,11 +12,13 @@ API gives it.
 
 from __future__ import annotations
 
+import math
 import secrets
-import time
 from datetime import timedelta
+from typing import cast
 
 from coloured_logger import Logger
+from django.http import HttpRequest, HttpResponse
 from django.utils import timezone
 
 from accounts.access import api_access_allowed
@@ -37,19 +39,17 @@ LAST_USED_RESOLUTION = timedelta(minutes=1)
 #: What the reader does about it, on every refusal.
 _HELP = {"docs_url": "/api/docs", "keys_url": "/settings/#api", "upgrade_url": "/pricing/"}
 
-#: Searches one account may run through the API in a UTC day before every
-#: further search is made to wait.
+#: Searches one account may run through the API in a UTC day before the
+#: account must leave a gap between its searches.
 #:
-#: **Past this number the API slows down; it never refuses.**  It was a hard
-#: 429, and a hard stop is the wrong shape for both cases it meets.  A busy
-#: subscriber on a deadline is stopped dead by a number nobody warned them
-#: about, and a bulk copier simply comes back tomorrow — the corpus is small
-#: enough that a wall costs them a day and costs us a customer.
+#: **Past this number the API slows down; it never stops an account for the
+#: day.**  A search that comes too soon gets a 429 with ``Retry-After``, a few
+#: seconds long.  A refusal until midnight is the wrong shape: it stops a busy
+#: subscriber on a deadline, and it costs a bulk copier one day.
 #:
-#: A throttle changes both.  Legitimate use is unaffected in practice, because
-#: a consultant asks a handful of questions per matter and never reaches this
-#: line.  Somebody recording the corpus meets a rate they cannot outrun,
-#: keeps working, and leaves a record of doing it while we watch.
+#: **The caller waits, not the server.**  The server used to sleep in the
+#: request.  There are two sync workers, so two waiting requests blocked the
+#: whole site.
 #:
 #: **This remains a cost control, not an anti-copying one.**  Each search
 #: costs a language-model parse, and the delay is what stops a key being an
@@ -61,17 +61,15 @@ _HELP = {"docs_url": "/api/docs", "keys_url": "/settings/#api", "upgrade_url": "
 #: Terms, and the revoke.
 API_SEARCHES_BEFORE_THROTTLE = 200
 
-#: How much longer each search past the line waits, in seconds.  The delay
+#: How much the gap grows with each search past the line, in seconds.  The gap
 #: grows with the overage — the first search past the line waits one step, the
 #: tenth waits ten — so the rate falls away the further somebody goes rather
 #: than sitting at one flat penalty a script can plan around.
 API_THROTTLE_STEP_SECONDS = 2.0
 
-#: The longest any one search waits.  A request that sleeps holds a worker for
-#: the whole delay, and one that outlives the gateway timeout is a 502 rather
-#: than a slow answer — which is a hard failure again, by accident.  At the
-#: ceiling the account is held to roughly three searches a minute, which is
-#: far below any bulk rate and far above a person's.
+#: The longest gap between two searches.  At the ceiling the account is held to
+#: about three searches a minute, which is far below any bulk rate and far
+#: above a person's.
 API_THROTTLE_MAX_SECONDS = 20.0
 
 
@@ -184,11 +182,10 @@ def searches_today(user: User) -> int:
 
 
 def throttle_delay(used: int) -> float:
-    """Seconds this search waits, given how many ran before it today.
+    """Seconds that must pass since the last search, given how many ran today.
 
-    Zero inside the allowance.  Past it the wait grows one step per search and
-    stops at the ceiling, so the answer is always bounded and a caller never
-    meets a hung request.
+    Zero inside the allowance.  Past it the gap grows one step per search and
+    stops at the ceiling.
     """
     over = used - API_SEARCHES_BEFORE_THROTTLE
     if over < 0:
@@ -196,37 +193,51 @@ def throttle_delay(used: int) -> float:
     return min((over + 1) * API_THROTTLE_STEP_SECONDS, API_THROTTLE_MAX_SECONDS)
 
 
-def apply_search_throttle(request) -> None:
-    """Slow this search if the account is past its daily allowance.
+def apply_search_throttle(request: HttpRequest, response: HttpResponse):
+    """``None`` when the search may run; otherwise ``(429, envelope)``.
 
-    Called after :func:`require_api_key`, and only on ``/api/search`` — the
-    allowance is on the searches, which each cost a language-model parse and
-    answer with up to a hundred provisions.  Reading ``/api/codes`` costs
-    neither.
+    Called after :func:`require_api_key`, and only on ``/api/search``: the
+    allowance is on the searches, which each cost a language-model parse.
 
-    **It never refuses.**  The caller always gets their answer; the only thing
-    that changes is when.  See ``API_SEARCHES_BEFORE_THROTTLE`` for why a wall
-    was the wrong shape.
-
-    The wait happens before the query is read, so a caller over the line waits
-    the same whatever they sent, and the parse is not paid for twice.
+    Past the allowance, a search must come :func:`throttle_delay` seconds after
+    the account's last one.  One that comes sooner is told how long to wait, in
+    ``Retry-After`` on ``response`` and in ``meta``.  A refused search writes no
+    ``SearchHistory`` row, so a caller that retries too soon does not make its
+    own wait longer.
     """
-    used = searches_today(request.user)
+    user = cast(User, request.user)  # require_api_key set the key's owner
+    used = searches_today(user)
     delay = throttle_delay(used)
     if delay <= 0:
-        return
+        return None
 
-    # The notice goes out before the wait, not after: the operator wants to
-    # know that it is happening, and a message that arrives twenty seconds
-    # late is twenty seconds later than it needed to be.  It is also written
-    # once per account per day, so it must not depend on this request
-    # finishing.
-    notify_api_throttle(request.user, used=used, delay=delay)
+    # On every search past the line, not only on a refused one: the operator
+    # wants to know that the account crossed it, and a polite caller is never
+    # refused.  The notice itself goes out once a day.
+    notify_api_throttle(user, used=used, delay=delay)
 
+    last = SearchHistory.objects.filter(
+        user=user, source=SearchHistory.Source.API
+    ).latest("timestamp")
+    remaining = delay - (timezone.now() - last.timestamp).total_seconds()
+    if remaining <= 0:
+        return None
+
+    wait = math.ceil(remaining)
     logger.info(
-        "Throttling API search for %s: %s used today, waiting %.1fs",
-        request.user.email,
+        "Throttling API search for %s: %s used today, retry after %ss",
+        user.email,
         used,
-        delay,
+        wait,
     )
-    time.sleep(delay)
+    response["Retry-After"] = str(wait)
+    return 429, {
+        "success": False,
+        "results": [],
+        "error": (
+            f"This account has passed {API_SEARCHES_BEFORE_THROTTLE} searches "
+            f"today, so searches now run more slowly. Try again in {wait} "
+            f"second{'' if wait == 1 else 's'}."
+        ),
+        "meta": {**_HELP, "retry_after_seconds": str(wait)},
+    }

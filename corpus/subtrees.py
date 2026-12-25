@@ -226,8 +226,8 @@ def _contents_rows(
         .values("parent_id", "level")
         .annotate(n=Count("pk"))
     )
-    for row in grandchildren:
-        tallies.setdefault(row["parent_id"], {})[row["level"]] = row["n"]
+    for tally in grandchildren:
+        tallies.setdefault(tally["parent_id"], {})[tally["level"]] = tally["n"]
 
     rows = []
     for child in children:

@@ -17,7 +17,12 @@ RUN apt-get update \
         build-essential libpq-dev postgresql-client-17 age \
     && rm -rf /var/lib/apt/lists/*
 
-COPY pyproject.toml README.md /app/
+# The exact versions and hashes, so two builds of one commit carry the same
+# packages.  The project itself is not installed: manage.py and gunicorn both
+# run from /app.  "Lock the dependencies" in CLAUDE.md says how to change this.
+COPY requirements.lock /app/
+RUN pip install --no-cache-dir --require-hashes --only-binary :all: -r requirements.lock
+
 COPY manage.py /app/
 COPY code_chronicle /app/code_chronicle
 # The eight packages, in dependency order.  A package missing here is one the
@@ -34,7 +39,6 @@ COPY templates /app/templates
 COPY static /app/static
 COPY scripts/entrypoint.sh /app/scripts/entrypoint.sh
 
-RUN pip install --no-cache-dir .
 RUN chmod +x /app/scripts/entrypoint.sh
 
 ENV DJANGO_SETTINGS_MODULE=code_chronicle.settings.production

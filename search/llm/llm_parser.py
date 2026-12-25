@@ -11,7 +11,6 @@ import anthropic
 from django.conf import settings
 
 from core.models import QueryCache, QueryPrompt
-from data.keywords import VALID_KEYWORDS
 from data.part_applicability import OCCUPANCIES
 from data.query_keywords import KEYWORD_SET, plural_variants, typed_keywords
 
@@ -34,6 +33,10 @@ TABLE_REF_RE = re.compile(
     r"(?=\s|$|[,;:!\?)\]])",
     re.IGNORECASE,
 )
+
+
+class ParserUnavailableError(ValueError):
+    """The model gave no answer, and the reader's query is not the reason."""
 
 
 def extract_section_references(query: str) -> list[str]:
@@ -103,8 +106,8 @@ PARSE_QUERY_TOOL = {
                 "items": {"type": "string"},
                 "description": (
                     "The words already found in the query, plus any you add. "
-                    "Only use terms from the master keyword list provided in "
-                    "the system prompt. Never omit a word you were given."
+                    "Single words that a building code would print. "
+                    "Never omit a word you were given."
                 ),
             },
             "province": {
@@ -134,7 +137,8 @@ PARSE_QUERY_TOOL = {
                     "building the user is asking about, when the query names a "
                     "kind of building (house -> residential, office -> business, "
                     "shop -> mercantile, school or restaurant -> assembly, "
-                    "hospital or nursing home -> care-or-detention, warehouse -> "
+                    "hospital or nursing home -> care-or-detention, and never "
+                    "retirement-home for a nursing home; warehouse -> "
                     "low-hazard-industrial). Omit when the query names no "
                     "building. This is NOT a keyword and never enters the "
                     "keyword list."
@@ -154,7 +158,11 @@ PARSE_QUERY_TOOL = {
     },
 }
 
-SYSTEM_PROMPT = f"""You are a building code query parser.
+# The prompt does not carry the corpus vocabulary.  It once did, 7,000 words in
+# every call, which was over 90% of the tokens.  ``parse_user_query`` drops a
+# word the corpus does not use anyway, and 30 questions compared on 2026-12-25
+# found the same provisions with the list and without it.
+SYSTEM_PROMPT = """You are a building code query parser.
 
 Extract from user query:
 1. Date (when was building constructed/renovated? format YYYY-MM-DD)
@@ -189,10 +197,9 @@ uses. Your job is to SUPPLEMENT that list, never to replace it.
   outrank every word they did.
 - When you are given no words, supply the keywords yourself.
 
-CRITICAL: Keywords must ONLY come from this master list:
-{", ".join(VALID_KEYWORDS)}
+Every keyword must be a single lower-case word (or a hyphenated one) that a
+building code would print in its text. Words the code does not use are dropped.
 
-Do NOT use keywords outside this list.
 If the user mentions a year but not a specific date, assume January 1st of that year (YYYY-01-01).
 If no date or year is mentioned, use today's date (provided in the user message)."""
 
@@ -286,7 +293,7 @@ def parse_user_query(query: str) -> Dict[str, Any]:
 
     # 2. Cache Miss - Call API
     if not settings.ANTHROPIC_API_KEY:
-        raise ValueError("ANTHROPIC_API_KEY is not configured.")
+        raise ParserUnavailableError("ANTHROPIC_API_KEY is not configured.")
 
     client = anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY)
 
@@ -313,11 +320,11 @@ def parse_user_query(query: str) -> Dict[str, Any]:
             messages=cast(Any, [{"role": "user", "content": user_message}]),
         )
     except anthropic.AuthenticationError:
-        raise ValueError(
+        raise ParserUnavailableError(
             "Invalid Anthropic API Key. Please verify the ANTHROPIC_API_KEY in your .env file."
         )
     except Exception as e:
-        raise ValueError(f"LLM parsing failed: {str(e)}")
+        raise ParserUnavailableError(f"LLM parsing failed: {str(e)}")
 
     # Extract tool use
     for block in response.content:
@@ -326,7 +333,7 @@ def parse_user_query(query: str) -> Dict[str, Any]:
             # dict by construction of our tool schema.
             params = cast(dict[str, Any], block.input)
 
-            # Validate the model's keywords against the master list, then put
+            # Validate the model's keywords against the corpus words, then put
             # the reader's own words back in front of them.  The union is what
             # makes "supplement, never replace" a property of the code rather
             # than a request the model may or may not honour: a model that

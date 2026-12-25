@@ -1,0 +1,11 @@
+{
+  "name": "codechronicle-vendored-scripts",
+  "description": "The versions of the files in static/vendor. Nothing installs from this file: Dependabot and the audit workflow read it.",
+  "private": true,
+  "dependencies": {
+    "alpinejs": "3.17.6",
+    "htmx.org": "1.9.10",
+    "katex": "0.19.1",
+    "pdfjs-dist": "5.4.149"
+  }
+}

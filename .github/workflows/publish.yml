@@ -17,6 +17,10 @@ on:
         required: true
         type: string
 
+# Each action is pinned to a commit, because a tag can be moved to other code
+# and this workflow holds the credentials for production.  To update one, change
+# the commit and the version comment together.
+
 concurrency:
   group: production-deploy
   cancel-in-progress: false
@@ -50,15 +54,17 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
 
       - name: Install dependencies
-        run: pip install -e .[dev]
+        # A block, because the colon after `all` is not valid in a plain value.
+        run: |
+          pip install --require-hashes --only-binary :all: -r requirements-dev.lock
 
       - name: Run database migrations for CI
         run: python manage.py migrate --noinput
@@ -86,7 +92,7 @@ jobs:
         run: pytest
 
       - name: Cache Tailwind CLI
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: tailwindcss-linux-x64
           key: tailwindcss-v4.3.0
@@ -98,20 +104,22 @@ jobs:
       - name: Build Tailwind CSS
         run: |
           if [ ! -f tailwindcss-linux-x64 ]; then
-            curl -sLO https://github.com/tailwindlabs/tailwindcss/releases/download/v4.3.0/tailwindcss-linux-x64
-            chmod +x tailwindcss-linux-x64
+            curl -fsSLO https://github.com/tailwindlabs/tailwindcss/releases/download/v4.3.0/tailwindcss-linux-x64
           fi
+          # Outside the `if`, so a binary from the cache is checked too.
+          echo "73f0e5459054e5cfaa8ab6f3b940f3fbe0f13cc7fd83bc24e7c655033c203400  tailwindcss-linux-x64" | sha256sum -c -
+          chmod +x tailwindcss-linux-x64
           ./tailwindcss-linux-x64 -i static/css/input.css -o static/css/tailwind.css --minify
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and push Docker image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           push: true
@@ -132,16 +140,16 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Authenticate to Google Cloud
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2.1.13
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
 
       - name: Set up gcloud
-        uses: google-github-actions/setup-gcloud@v2
+        uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2.2.1
 
       # The running app connects as `cc_app`, which cannot run DDL, and
       # `scripts/entrypoint.sh` runs `migrate` at every container start.  So a

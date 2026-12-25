@@ -59,6 +59,7 @@ from telemetry.attribution import (
 from telemetry.events import record_event
 from telemetry.reading_ledger import record_reads, record_versions
 from web.api.schemas import flatten
+from web.failed_searches import record_outcome
 
 logger = Logger(__name__)
 
@@ -908,6 +909,8 @@ def search_results(request):
         match_threshold=match_threshold,
         building=building,
     )
+    if not request.user.is_authenticated:
+        record_outcome(ip, query, date_override or "", result)
 
     if not result["success"]:
         return render(

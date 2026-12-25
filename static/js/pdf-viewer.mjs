@@ -1,5 +1,9 @@
-import * as pdfjsLib from 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/5.4.149/pdf.min.mjs';
-pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/5.4.149/pdf.worker.min.mjs';
+// The version is in the directory name because collectstatic does not put a
+// content hash in these two paths, and nginx lets a browser keep them for 30 days.
+import * as pdfjsLib from '../vendor/pdfjs-5.4.149/pdf.min.mjs';
+pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
+    '../vendor/pdfjs-5.4.149/pdf.worker.min.mjs', import.meta.url,
+).href;
 
 const PDF_DB_NAME = 'codechronicle_pdf_cache';
 const PDF_DB_VERSION = 1;

@@ -21,22 +21,39 @@ def normalize_client_ip(value: str | None) -> str | None:
 
 
 def extract_client_ip(meta: dict) -> str | None:
-    """
-    Extract the left-most client IP from forwarding headers and validate it.
+    """The caller's address, from Cloudflare's header or the connection.
 
-    Returns None when no valid IP is present.
-    """
-    x_forwarded_for = meta.get("HTTP_X_FORWARDED_FOR")
-    if isinstance(x_forwarded_for, str) and x_forwarded_for.strip():
-        first = x_forwarded_for.split(",")[0].strip()
-        normalized = normalize_client_ip(first)
-        if normalized:
-            return normalized
+    ``CF-Connecting-IP`` is safe to trust in production: Cloudflare sets it on
+    every request, and the VM firewall accepts port 443 from Cloudflare only.
 
-    remote_addr = meta.get("REMOTE_ADDR")
-    if isinstance(remote_addr, str):
-        return normalize_client_ip(remote_addr)
+    ``X-Forwarded-For`` is never read.  Cloudflare appends to the value the
+    caller sent, so the caller chooses the first address in it, and a new
+    address used to buy a new search allowance.
+
+    Without the Cloudflare header (development, tests) the peer address
+    answers.  Returns None when no valid IP is present.
+    """
+    for key in ("HTTP_CF_CONNECTING_IP", "REMOTE_ADDR"):
+        value = meta.get(key)
+        if isinstance(value, str):
+            normalized = normalize_client_ip(value)
+            if normalized:
+                return normalized
     return None
+
+
+def visitor_range(ip: str) -> tuple[str, str]:
+    """The first and last address that one visitor can use.
+
+    An IPv6 connection usually gets a whole /64 network, and its owner can take
+    a new address in it for every request.  So a limit counts the network.  An
+    IPv4 address is its own range.
+    """
+    address = ipaddress.ip_address(ip)
+    if address.version == 4:
+        return ip, ip
+    network = ipaddress.ip_network(f"{ip}/64", strict=False)
+    return str(network[0]), str(network[-1])
 
 
 def client_ip(request: HttpRequest | None) -> str | None:

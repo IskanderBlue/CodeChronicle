@@ -9,6 +9,14 @@ tests) pin their own narrower scope explicitly, overriding this.
 """
 
 import pytest
+from django.core.cache import cache
+
+
+@pytest.fixture(autouse=True)
+def _cache_starts_empty():
+    """The cache outlives a test, and every test client shares one address, so
+    one test's failed searches would lock out the next test."""
+    cache.clear()
 
 
 @pytest.fixture(autouse=True)
