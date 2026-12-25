@@ -40,6 +40,11 @@
 - API response: `{"success": bool, "data": {...}, "error": str|null, "meta": {...}}`.
 - Conventional commits (`feat:`, `fix:`, etc.).
 
+### HTML Pages
+- Each HTML page that we make for this repository outside the app uses the light theme of the app: a report, a review page, or an artifact. The source is the `:root` block in `templates/base.html`.
+- Colours: page `rgb(251 248 241)`, text `rgb(26 23 20)`, panel white, thin lines `rgb(205 196 182)`, accent `rgb(122 31 43)`.
+- Fonts: "Source Serif 4" for headings, "Inter Tight" for text, "JetBrains Mono" for codes. Corners are square.
+
 ### Agent Notes
 - **Workspace root is `c:/Users/victu/Documents/repos/CodeChronicle`.** When using `cwd` in Bash calls, use this path exactly — do NOT concatenate it with itself.
 - **Temporary files**: Write throwaway scripts, debug helpers, and scratch files to `.tmp/` (gitignored). Never create them in the project root.
