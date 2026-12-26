@@ -12,7 +12,7 @@
    sentence. {% endcomment %}
 {% if line %}
 <div class="mt-2" data-permit-line{% if line.asks_permit %} data-permit-ref="{{ line.version_ref }}"{% endif %} x-data="{ permitOpen: false, openPermit() { this.permitOpen = true; this.$nextTick(() => ccPermit.load(this.$refs.permitPanel)) } }">
-    <p class="font-serif text-[13.5px] leading-[1.5] text-ink-2" @click.stop><span data-permit-answer></span><span data-permit-general>{% if line.asks_permit %}An {% include "partials/_permit_texts.html" with texts=line.texts words="earlier text" %}{% else %}An {% include "partials/_permit_texts.html" with texts=line.texts words="earlier law" %}{% endif %} {% include "partials/_permit_rules.html" with rules=line.rules words="may apply" %} to <button type="button" class="ui-link" @click="openPermit()">{{ line.asks_permit|yesno:"your permit,earlier work" }}</button>.</span></p>
+    <p class="font-serif text-[13.5px] leading-[1.5] text-ink-2" @click.stop><span data-permit-answer></span><span data-permit-general>{% if line.asks_permit %}An {% include "partials/_permit_texts.html" with texts=line.texts words="earlier text" %}{% else %}An {% include "partials/_permit_texts.html" with texts=line.texts words="earlier law" %}{% endif %} {% include "partials/_permit_rules.html" with rules=line.rules words="may apply" %} to <button type="button" class="ui-link" @click="openPermit()">{{ line.asks_permit|yesno:"your permit,earlier work" }}</button>.{% if line.difference %} {{ line.difference }}{% endif %}</span></p>
     <template x-teleport="body">
         <div x-show="permitOpen" x-cloak
              class="fixed inset-0 z-50 flex items-center justify-center p-4"

@@ -31,7 +31,14 @@ Ctrl+F5 one time, because the site has a new script.
 | 6 | `3.2.2.11.` | 2023-01-01 | "Yes", "No" | "No transition rule covers this change" |
 | 7 | `9.32.4.3.` | 1989-06-01 | "Demolition" | The first box asks for the kind of permit |
 | 8 | `8.6.2.1.` | 1999-01-01 | Nothing | The line says "An earlier law may apply to earlier work". "earlier work" opens the words of the rule. There are no boxes. |
-| 9 | `9.3.2.5.` | 2015-01-01 | Nothing | No line, because the text did not change |
+| 9 | `9.3.2.5.` | 2015-01-01 | Nothing | The line says "An earlier text may apply to your permit. The words are the same." |
+| 10 | `3.4.6.2.` | 2023-01-01 | Nothing | The line says "Only the italics are different. Italics mark a defined term." |
+| 11 | `3.2.2.51.` | 2016-01-01 | Nothing | The line says "Only the title is different." |
+| 12 | `9.8.1.1.` | 1993-01-01 | Point to "earlier text" | The popover says "The text did not change." |
+
+**Searches 9 to 12:** the line shows now. The sentence about what changed shows only after
+CodeChronicleMapping sends the fields `changed` and `changed_unknown`, and the editions
+load again.
 
 ## The permit bar
 
@@ -59,71 +66,14 @@ Ctrl+F5 one time, because the site has a new script.
 - **No account.** Log out and open `/provision/OBC_2006/B/3.3.4.7./v1/`. Answer the
   boxes, and click "Save". After the login, the product saves the permit.
 - **A free account.** It can save one permit. "New" then opens the pricing page.
-- **The exhibit.** Log in and open `/provision/OBC_2006/B/3.3.4.7./v1/print/`. The
-  flowcharts are after the text.
+- **The exhibit.** Log in and open `/provision/OBC_2006/B/3.3.4.7./v1/print/`. One
+  sentence after the text names the rules. The flowchart prints from its own page.
 
-## Questions for you
+## Your decisions (2026-12-26)
 
-The line that these questions are about reads: "An earlier text may apply to your
-permit".
-
-### 2a. When does the line show?
-
-Most new editions have a rule that covers the whole code. Thus 18,837 of 19,495
-versions have a rule. In many of them the text did not change, and the permit
-makes no difference. The line shows only in these cases:
-
-- The earlier text has different words.
-- One of the two texts has a table. The product does not compare tables, so the
-  line can show when nothing changed.
-- The provision was not in the earlier text.
-- The earlier law is not a building code that we have. An example is the
-  Environmental Protection Act.
-
-The result is 12,805 versions with the line. Search 1 shows the line, and
-search 9 does not.
-
-**Is this correct, or do you want the line on every version that has a rule?**
-Recommendation: keep the present behaviour.
-
-Answer:
-
-### 2c. Where is the line?
-
-You moved the first notice below the main text, because it was too prominent.
-The new line is one sentence, and it is above the text:
-
-- In a search result, the line is between the in-force dates and the text.
-- On a provision page, the line is between the heading and the text.
-
-A reader must know that a different text can apply before they read a long
-provision.
-
-**Is above the text correct, or do you want the line below the text?**
-Recommendation: above.
-
-Answer:
-
-### 3. What do you want on OBC 1986?
-
-OBC 1986 has a rule that keeps the previous code, O. Reg. 583/83, for some
-earlier permits. The rule is for a permit issued before 1986-10-20. It is also
-for an application made before 1987-01-21, if the drawings were substantially
-complete before 1986-10-20.
-
-We do not have the text of O. Reg. 583/83. Thus the product cannot tell which
-provisions changed. The line shows on 1,953 of the 1,954 original provisions
-that have text. The panel can say that the earlier code applies, but it cannot
-show the earlier text.
-
-- **A. Keep the line on each provision.** No reader misses the rule. But the
-  line repeats on almost every result, and often the text did not change.
-- **B. Show one notice for the page or the search.** This agrees with your
-  decision "Relevant to all? One notice for all." This is not built.
-- **C. Show no line.** The page is clean. But a reader with a 1986 permit does
-  not learn that the previous code can apply.
-
-Recommendation: B. If you get the text of O. Reg. 583/83 at the Archives, the
-product can compare the texts, and this question goes away.
-
-Answer:
+- **2a.** The line shows on each provision for which a rule keeps an earlier
+  version, also when the words are the same. A note then says what changed,
+  when CodeChronicleMapping gives that data. A
+  heading with no text and no table has no line.
+- **2c.** The line stays above the text.
+- **3.** OBC 1986 keeps the line on each relevant provision.

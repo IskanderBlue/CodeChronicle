@@ -47,7 +47,7 @@ from corpus.permalinks import (
     provision_print_url,
     provision_text_url,
 )
-from corpus.permit_check import annotate_permit_lines, charts_for
+from corpus.permit_check import annotate_permit_lines
 from corpus.printing.page_crops import build_crops
 from corpus.printing.print_options import apply_tables_mode, resolve_tables_mode, toggle_query
 from corpus.seo import (
@@ -62,6 +62,7 @@ from corpus.seo import (
     site_origin,
 )
 from corpus.subtrees import contents_view, related_links, walk_subtree
+from corpus.transition_rules import merge_notices
 from corpus.verification.verification import base_input, build_rail
 from data.part_applicability import part_of
 from search.formatters.formatters import (
@@ -894,6 +895,8 @@ def _print_response(
     tables_mode = resolve_tables_mode(request.GET.get("tables"))
     tables_separate = apply_tables_mode(version_rows, tables_mode)
 
+    rules = merge_notices(v.permit_line.rules for v in version_rows if v.permit_line)
+
     return render(request, "regulation/provision_print.html", {
         "print_mode": True,
         "tables_separate": tables_separate,
@@ -917,8 +920,11 @@ def _print_response(
             code_name, division, provision_id, version
         ),
         "sections": sections,
-        # Paper has no clicks, so the exhibit prints the flowcharts.
-        "permit_charts": charts_for([v for v in version_rows if v.permit_line]),
+        # Paper has no clicks, so the exhibit names the rules.  The flowchart
+        # has its own page, which prints.
+        "permit_rules": [rule for rule in rules if rule.rule.permits],
+        # A rule that tests no permit is about earlier work.
+        "work_rules": [rule for rule in rules if not rule.rule.permits],
         # The regulations that enacted the text on this sheet, not the
         # edition's base year -- an amendment is its own instrument.
         "crown_years": crown_years_for_provisions(

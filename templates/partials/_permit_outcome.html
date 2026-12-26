@@ -24,6 +24,7 @@
         {% for text in kept.texts %}
         <div class="border border-rule p-3">
             <p class="font-mono text-[11px] text-ink">{% if text.locked %}{{ text.label }} &mdash; <a href="{% url 'web:pricing' %}" class="ui-link">Available on Pro</a>{% elif text.url %}<a href="{{ text.url }}" class="ui-link">{{ text.label }}</a>{% else %}{{ text.label }}{% endif %}</p>
+            {% if text.difference %}<p class="mt-1 font-serif text-[13.5px] text-ink-2">{{ text.difference|mono_refs }}</p>{% endif %}
             {% if text.missing %}<p class="mt-1 font-serif text-[13.5px] text-ink-2">{{ text.missing|mono_refs }}</p>{% endif %}
             {% if text.text_url %}<div class="mt-2" hx-get="{{ text.text_url }}" hx-trigger="load" hx-target="this" hx-swap="innerHTML"><p class="text-[12px] italic text-ink-3">Loading the text&hellip;</p></div>{% endif %}
         </div>

@@ -35,6 +35,7 @@ from core.models import (
     RegClause,
     Regulation,
     RegulationAsset,
+    TextPart,
     TransitionRule,
 )
 from core.provision_notes import normalize_loaded_notes
@@ -55,6 +56,27 @@ def _require_date(value: str | None, field: str) -> date:
     if not value:
         raise ValueError(f"Missing required date field: {field}")
     return date.fromisoformat(value)
+
+
+def _text_change(row: dict[str, Any], where: str) -> dict[str, list[str] | None]:
+    """The fields ``changed`` and ``changed_unknown`` of a version or a mapping row.
+
+    A row without them says that nobody compared the texts.  That is not an
+    empty list, which says that nothing changed.
+    """
+    fields: dict[str, list[str] | None] = {
+        key: row.get(key) for key in ("changed", "changed_unknown")
+    }
+    lists = [parts for parts in fields.values() if parts is not None]
+    if not lists:
+        return fields
+    parts = [part for found in lists for part in found]
+    if len(lists) != 2 or len(set(parts)) != len(parts) or not set(parts) <= set(TextPart.values):
+        raise CommandError(
+            f"{where}: changed and changed_unknown must both be lists of "
+            f"{', '.join(TextPart.values)}, with each value one time; got {fields}"
+        )
+    return fields
 
 
 # The keys of every ``regulations[]`` entry (CCM ``contract.edition.Regulation``).
@@ -961,6 +983,7 @@ class Command(BaseCommand):
                     notes=normalize_loaded_notes(ver_data.get("notes")),
                     revoked=bool(ver_data.get("revoked", False)),
                     transition_rule_ids=ver_data.get("transition_rule_ids", []),
+                    **_text_change(ver_data, f"{provision_id} v{version_num}"),
                 )
                 versions_to_create.append(version)
                 version_lookup[(provision_id, division, version_num)] = version
@@ -1338,6 +1361,8 @@ class Command(BaseCommand):
                 mapping_type=mapping_data.get("mapping_type", ""),
                 introduced_by_version=introduced_by_version,
                 notes=mapping_data.get("notes", ""),
+                **_text_change(
+                    mapping_data, f"Mapping {old_provision_id} -> {new_provision_id}"),
             ))
 
         if mappings_to_create:

@@ -140,7 +140,7 @@ What this changed for the build (all done):
   for the API.
 - `web/views/permit_check.py` (`/permit-check/`), with
   `templates/partials/_permit_line.html`, `_permit_check.html` and
-  `_permit_chart.html`. The old notice templates are deleted.
+  `_permit_chart.html` (deleted 2026-12-26). The old notice templates are deleted.
 - Migration `0072_transition_rule_conditions`, and the loader check for unknown
   keys.
 - `/api/search` and `/api/provision` give the new conditions. The three old
@@ -275,7 +275,7 @@ Saved permits:
 - A reader with no account has one unsaved permit, in the browser. "Save" asks
   for a login, and the permit moves to the account.
 - **A free account can save one permit. "New" then leads to the pricing page.**
-  Pro has no limit (assumed, not confirmed by the owner).
+  Pro has no limit (owner, 2026-12-26).
 
 Build order. The owner tests after each step:
 
@@ -289,7 +289,28 @@ Before the release: a permit name can hold an address or the name of a client.
 Check the privacy policy, and `PRIVACY_VERSION`.
 
 `tasks/rob/transition-ui-searches.md` has the tests by hand for the new design.
-Its questions 2a, 2c and 3 are still open.
+The owner answered its questions on 2026-12-26:
+
+- The check always names the version that applies, also when its words are the
+  same. A note says what changed: nothing, only the title, only the italics, or
+  the editor's note of a republication. This replaces the older rule that a
+  line shows only for different words.
+- The line stays above the text. A heading with no text has no line.
+- OBC 1986 keeps the line on each relevant provision.
+- The print page of a provision names the rules in one sentence. The flowchart
+  prints from its own page.
+
+**The note about what changed (built 2026-12-26):** CCM says what changed, in the fields
+`changed` and `changed_unknown` of a version and of a mapping row. CodeChronicle does not
+compare the texts itself. The request to CCM is
+`../CodeChronicleMapping/tasks/a-what-changed-in-each-version.md`.
+
+- The permit check joins the lists of all the steps between the two texts
+  (`corpus/lineage/text_change.py`). A step with no data gives no note.
+- No file has the fields yet. Until CCM sends them and the editions load again, there is
+  no note, and the check takes R.R.O. 1990, Reg. 61 as a change that no rule covers.
+- The warning "may point to a different subject" is off for a step where CCM says that
+  the words are the same.
 
 **Development database:** `code_chronicle` is at migration `0073` and has the
 five editions with 29 rules (2026-12-25). Use it for the tests by hand.

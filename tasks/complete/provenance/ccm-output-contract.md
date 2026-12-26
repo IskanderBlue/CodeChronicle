@@ -484,6 +484,23 @@ Fine-grained amendment intent lives on `RegClause.action`,
 which is where it belongs — per clause, not per version (a single
 version can aggregate clauses of different kinds; see below).
 
+### `changed` / `changed_unknown` (proposed 2026-12-26, no file has them yet)
+
+What changed from one text to the next. Both are lists with any of `words`, `title`,
+`italics` and `tables`. They are on `versions[]` (the step from the version before it at
+the same number) and on `provision_mappings[]` (the step between editions, or a move).
+
+- `changed: []` with `changed_unknown: []` says that nothing changed.
+- `changed_unknown` names each value that CCM cannot compare, because a source lost it.
+- No key: nobody compared the two texts, and the consumer says nothing.
+- The first version of an edition, a version that a move brought (`introduced_by`), and
+  a `replaced` row have no key. A new text after a revoked or "Reserved" one has no key,
+  and a `not_processed` row has none.
+- When `words` is in one of the lists, the other values are optional.
+- The loader stops on another value, on a value in both lists, and on one key alone.
+
+The full request is `CodeChronicleMapping/tasks/a-what-changed-in-each-version.md`.
+
 ### `versions[].reg_clauses[]`
 
 The list of gazette clauses that contributed to this version, in

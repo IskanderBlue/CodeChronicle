@@ -3,11 +3,10 @@
 A window of a version gives the text that applies by default.  A transition
 rule is the exception, and it depends on the permit.
 
-:func:`steps_for` makes the steps of one rule from its fields.  The same steps
-make the flowchart on paper (:func:`charts_for`) and the one that the reader
-clicks through (:func:`walk_permit`), so the two cannot disagree.  The second
-one joins the rules of every edition, and leaves out each box that cannot
-change the words that apply.  :func:`branch_for` opens the ways that the
+:func:`steps_for` makes the steps of one rule from its fields.  The reader
+clicks through them in :func:`walk_permit`, which joins the rules of every
+edition, and leaves out each box that cannot change the version that applies.
+:func:`branch_for` opens the ways that the
 reader does not take.
 
 ``corpus.permits`` holds the facts of the reader, and says what a key means.
@@ -20,8 +19,7 @@ from itertools import chain
 from time import monotonic
 from typing import Any, cast
 
-from django.db.models import Exists, F, Func, OuterRef, TextField, Value
-from django.db.models.functions import MD5
+from django.db.models import Exists, OuterRef, Q
 
 from core.models import (
     CodeEditionProvisionVersion,
@@ -31,6 +29,8 @@ from core.models import (
     TransitionRule,
 )
 from corpus.lineage.compare import version_ref
+from corpus.lineage.subject_walk import WalkHit, walk_back_to_day
+from corpus.lineage.text_change import NOTHING, TextChange, change_of, in_words, join
 from corpus.permalinks import provision_permalink_url
 from corpus.permits import (
     APPLIED,
@@ -55,7 +55,6 @@ from corpus.transition_rules import (
     earlier_law,
     kept_law,
     load_rules,
-    merge_notices,
     notice_for,
     notices_for,
     provision_label,
@@ -277,6 +276,16 @@ class EarlierText:
     missing: str = ""
     #: Where the page gets the text, when the reader may read it here.
     text_url: str = ""
+    #: ``True`` when the walk fell back to same-number continuity inside an
+    #: edition whose intra-edition moves are not yet loaded.
+    unreliable: bool = False
+    #: What changed from this text to the page.  ``None``: nobody compared them.
+    change: TextChange | None = None
+
+    @property
+    def difference(self) -> str:
+        """What changed, in words.  Empty when the words did, or nobody compared."""
+        return in_words(self.change)
 
 
 @dataclass(frozen=True)
@@ -405,6 +414,11 @@ class RuleLoader:
     ) -> list[CodeEditionProvisionVersion]:
         return self._sources.earlier(rule, version)
 
+    def earlier_hits(
+        self, rule: TransitionRule, version: CodeEditionProvisionVersion
+    ) -> list[WalkHit]:
+        return self._sources.earlier_hits(rule, version)
+
     def notice(self, rule: TransitionRule, version: CodeEditionProvisionVersion) -> RuleNotice:
         key = (rule.pk, version.pk)
         if key not in self._notices:
@@ -431,8 +445,11 @@ class RuleLoader:
     def has_previous(self, edition_pk: int) -> bool:
         """Whether we have the edition before this one."""
         if edition_pk not in self._has_previous:
-            self._has_previous[edition_pk] = EditionTransition.objects.filter(
-                new_edition=edition_pk).exists()
+            self._has_previous[edition_pk] = (
+                EditionTransition.objects.filter(new_edition=edition_pk)
+                .exclude(old_edition=edition_pk)
+                .exists()
+            )
         return self._has_previous[edition_pk]
 
 
@@ -480,7 +497,7 @@ def check_permit(
             if text.version is None or same_edition or _depth >= _MAX_EDITIONS:
                 texts.append(text)
                 if text.version is not None and not _note_change(
-                    check, text.version, facts, loader.rules(text.version)
+                    check, text.version, facts, loader
                 ):
                     return check
                 continue
@@ -491,6 +508,10 @@ def check_permit(
             check.changes_without_rule += older.changes_without_rule
             for item in older.kept:
                 item.uses.insert(0, use)
+                # An older text is more steps away from the page.
+                item.texts = [
+                    replace(old, change=join(old.change, text.change)) for old in item.texts
+                ]
             older_kept += older.kept
             if not older.kept or older.partial:
                 texts.append(text)
@@ -503,7 +524,7 @@ def check_permit(
         parts |= set(notice.qualifiers)
     check.partial = bool(check.kept) and not whole
     if not whole:
-        _note_change(check, version, facts, rules)
+        _note_change(check, version, facts, loader)
     check.changes_without_rule = sorted(set(check.changes_without_rule))
     return check
 
@@ -644,7 +665,7 @@ class _End:
     """One way through every rule, with no question left."""
 
     check: Check
-    words: frozenset[tuple[str, ...]]
+    texts: frozenset[tuple[str, ...]]
     way: tuple[tuple[Step, bool], ...]
 
 
@@ -879,7 +900,10 @@ def _end_lines(check: Check, version: CodeEditionProvisionVersion) -> list[EndLi
         lines += [
             EndLine(
                 f"For {parts}: {text.label}" if parts else text.label, text.url,
-                "Available on Pro" if text.locked else text.missing,
+                "; ".join(filter(None, (
+                    "Available on Pro" if text.locked else text.missing,
+                    text.difference.rstrip("."),
+                ))),
             )
             for text in kept.texts
         ]
@@ -928,7 +952,7 @@ def _ends(
 ) -> list[_End]:
     """Each way to answer the open questions.
 
-    A question that leads to the same words on both sides does not matter, so
+    A question that leads to the same version on both sides does not matter, so
     its ways become one and nobody is asked.
     """
     key = (version.pk, facts.gist)
@@ -943,16 +967,16 @@ def _find_ends(
     check = check_permit(version, facts, loader)
     step = check.question
     if step is None:
-        return [_End(check, _words_that_apply(version, check, loader), ())]
+        return [_End(check, _texts_that_apply(version, check), ())]
     after_yes, after_no = (
         _ends(version, replace(facts, answers={**facts.answers, step.key: answer}), loader)
         for answer in (True, False)
     )
     ends = [*after_yes, *after_no]
-    if len({end.words for end in ends}) == 1:
+    if len({end.texts for end in ends}) == 1:
         # The text of the page is the plain answer, if it is one.
         return [replace(min(ends, key=lambda end: len(end.check.kept)), way=())]
-    if _ways_to_words(after_yes) == _ways_to_words(after_no):
+    if _ways_to_texts(after_yes) == _ways_to_texts(after_no):
         # Later questions matter, and this one does not.
         return after_yes
     return [
@@ -961,28 +985,27 @@ def _find_ends(
     ]
 
 
-def _ways_to_words(ends: Iterable[_End]) -> set[tuple[Any, ...]]:
-    return {(tuple((step.key, yes) for step, yes in end.way), end.words) for end in ends}
+def _ways_to_texts(ends: Iterable[_End]) -> set[tuple[Any, ...]]:
+    return {(tuple((step.key, yes) for step, yes in end.way), end.texts) for end in ends}
 
 
-def _words_that_apply(
-    version: CodeEditionProvisionVersion, check: Check, loader: RuleLoader
+def _texts_that_apply(
+    version: CodeEditionProvisionVersion, check: Check
 ) -> frozenset[tuple[str, ...]]:
-    """What the reader has to follow, in a form that two answers can compare."""
+    """What the reader has to follow, in a form that two answers can compare.
 
-    def _words(entry: Any) -> str:
-        # The words of a text do not show its tables.
-        return f"{entry.words} {entry.pk if entry.has_tables else ''}"
-
+    Two versions are two texts, also when their words are the same: the reader
+    must see the version that applies to the permit.
+    """
     found: set[tuple[str, ...]] = {
         (
-            _words(text.version) if text.version else f"{text.label} {text.missing}",
+            str(text.version.pk) if text.version else f"{text.label} {text.missing}",
             *kept.notice.qualifiers, *kept.limits,
         )
         for kept in check.kept for text in kept.texts
     }
     if not check.kept or check.partial:
-        found.add((_words(loader.entry(version)),))
+        found.add((str(version.pk),))
     found |= {("changed", str(day)) for day in check.changes_without_rule}
     return frozenset(found)
 
@@ -991,19 +1014,19 @@ def _outcomes(ends: Sequence[_End]) -> list[Outcome]:
     """The texts that can apply, each with its conditions where they are few."""
     groups: dict[frozenset[tuple[str, ...]], list[_End]] = {}
     for end in ends:
-        groups.setdefault(end.words, []).append(end)
+        groups.setdefault(end.texts, []).append(end)
     if len(groups) == 1:
         return [Outcome(ends[0].check)]
     # The text of the page is what remains when no rule holds.
     rest = min(
-        groups, key=lambda words: (len(groups[words][0].check.kept), -len(groups[words]))
+        groups, key=lambda texts: (len(groups[texts][0].check.kept), -len(groups[texts]))
     )
     outcomes = [
         Outcome(group[0].check, [
             ", and ".join(step.condition if answer else step.denial for step, answer in end.way)
             for end in group
         ] if len(group) <= _MOST_WAYS else [])
-        for words, group in groups.items() if words != rest
+        for texts, group in groups.items() if texts != rest
     ]
     # "In every other case" is clear only when the others say their case.
     clear = all(outcome.ways for outcome in outcomes)
@@ -1030,7 +1053,7 @@ def _note_change(
     check: Check,
     version: CodeEditionProvisionVersion,
     facts: Facts,
-    rules: Sequence[TransitionRule],
+    loader: RuleLoader,
 ) -> bool:
     """Look at a change of the text that no rule covers.
 
@@ -1039,8 +1062,10 @@ def _note_change(
     ``check.open_step`` asks for it.
     """
     started = version.effective_date
-    if any(rule.cutoff_date == started for rule in rules):
+    if any(rule.cutoff_date == started for rule in loader.rules(version)):
         return True
+    if change_of(loader.entry(version)) == NOTHING:
+        return True  # a republication: the text did not change on that day
     key = f"{APPLIED}:{started}"
     step = Step(
         key, _applied_question(started), "", "", "", *fact_words(key),
@@ -1056,22 +1081,18 @@ def _note_change(
 
 # ── The earlier text ─────────────────────────────────────────────────────
 
-#: A digest of the words only: the markup is not the same in each edition.
-_WORDS = MD5(Func(
-    F("html"), Value(r"<[^>]+>|\s+"), Value(""), Value("g"), function="regexp_replace",
-    output_field=TextField(),
-))
-
-
 @dataclass
 class _Sources:
     """The versions that can hold the earlier text of a batch of provisions."""
 
     #: ``{provision pk: its versions}``, for each provision and its predecessors.
     chains: dict[int, list[CodeEditionProvisionVersion]]
-    #: ``{provision pk: predecessor pks}``, in the same edition and before it.
-    same_edition: dict[int, list[int]]
-    previous_edition: dict[int, list[int]]
+    #: ``{introduced_by_version pk: intra-edition mappings arriving at that version}``.
+    incoming_intra: dict[int, list[ProvisionMapping]]
+    #: ``{new_provision pk: cross-edition mappings arriving at that provision}``.
+    incoming_cross: dict[int, list[ProvisionMapping]]
+    #: Edition PKs that have an intra-edition ``EditionTransition`` row.
+    intra_covered: set[int]
 
     def entry(self, version: CodeEditionProvisionVersion) -> CodeEditionProvisionVersion:
         """The same version, as the batch query gave it."""
@@ -1080,74 +1101,97 @@ class _Sources:
     def versions(self) -> Iterable[CodeEditionProvisionVersion]:
         return chain.from_iterable(self.chains.values())
 
-    def on(self, provision_pks: Iterable[int], day: date) -> list[CodeEditionProvisionVersion]:
-        return [
-            version
-            for pk in provision_pks
-            for version in self.chains.get(pk, ())
-            if version.in_force_on(day)
-        ]
+    def earlier_hits(
+        self, rule: TransitionRule, version: CodeEditionProvisionVersion
+    ) -> list[WalkHit]:
+        """Walk ``version``'s subject back to ``rule.as_read_on``."""
+        if rule.prior_kind not in (
+            TransitionRule.PriorKind.SAME_EDITION,
+            TransitionRule.PriorKind.PREVIOUS_EDITION,
+        ):
+            return []
+        start = self.entry(version)
+        return walk_back_to_day(
+            start,
+            rule.as_read_on,
+            chains=self.chains,
+            incoming_intra=self.incoming_intra,
+            incoming_cross=self.incoming_cross,
+            intra_covered=self.intra_covered,
+        )
 
     def earlier(
         self, rule: TransitionRule, version: CodeEditionProvisionVersion
     ) -> list[CodeEditionProvisionVersion]:
         """The text of the provision on ``as_read_on``, in the edition of the rule."""
-        pk = version.provision_id
-        if rule.prior_kind == TransitionRule.PriorKind.SAME_EDITION:
-            return self.on([pk], rule.as_read_on) or self.on(
-                self.same_edition.get(pk, ()), rule.as_read_on
-            )
-        if rule.prior_kind == TransitionRule.PriorKind.PREVIOUS_EDITION:
-            return self.on(self.previous_edition.get(pk, ()), rule.as_read_on)
-        return []
+        return [hit.version for hit in self.earlier_hits(rule, version)]
 
 
 def _load_sources(
     versions: Sequence[CodeEditionProvisionVersion], every_edition: bool
 ) -> _Sources:
-    """The mapping rows, and then the versions in one query.
+    """The mapping rows, intra-edition coverage, and versions in a fixed number of queries.
 
-    ``every_edition`` goes back to the first edition: one query of the mapping
-    rows for each step.  Without it, the direct predecessors only.
+    Follows the predecessor graph hop-by-hop (one ``ProvisionMapping`` query per
+    hop, independent of result count) so multi-hop chains across intra-edition
+    moves and edition boundaries are loaded before walking.
 
-    The versions come without their text.  ``words`` is a digest of it, so that
-    a page of results does not read two texts for each provision.
+    The versions come without their text, so that a page of results does not read
+    two texts for each provision.
     """
     pks = {version.provision_id for version in versions}
-    same: dict[int, list[int]] = {}
-    previous: dict[int, list[int]] = {}
+    incoming_intra: dict[int, list[ProvisionMapping]] = {}
+    incoming_cross: dict[int, list[ProvisionMapping]] = {}
     wanted, latest = set(pks), pks
     while latest:
-        found = set()
-        for old, new, old_edition, new_edition in ProvisionMapping.objects.filter(
-            new_provision__in=latest
-        ).order_by("old_provision__division", "old_provision__provision_id").values_list(
-            "old_provision_id", "new_provision_id",
-            "old_provision__edition_id", "new_provision__edition_id",
+        found: set[int] = set()
+        for mapping in (
+            ProvisionMapping.objects.filter(new_provision__in=latest)
+            .select_related("old_provision", "new_provision")
+            .order_by("old_provision__division", "old_provision__provision_id")
         ):
-            (same if old_edition == new_edition else previous).setdefault(new, []).append(old)
-            found.add(old)
-        latest = found - wanted if every_edition else set()
+            if mapping.old_provision.edition_id == mapping.new_provision.edition_id:
+                if mapping.introduced_by_version_id is not None:
+                    incoming_intra.setdefault(
+                        mapping.introduced_by_version_id, []
+                    ).append(mapping)
+            else:
+                incoming_cross.setdefault(mapping.new_provision_id, []).append(mapping)
+            if mapping.mapping_type != ProvisionMapping.MappingType.REPLACED:
+                found.add(mapping.old_provision_id)
+        latest = found - wanted
         wanted |= found
     chains: dict[int, list[CodeEditionProvisionVersion]] = {}
+    intra_covered: set[int] = set()
     for entry in (
         CodeEditionProvisionVersion.objects.filter(provision__in=wanted)
         .select_related("provision__edition__code")
         .only(
-            "version", "effective_date", "ineffective_date", "transition_rule_ids",
+            "version", "effective_date", "ineffective_date", "revoked",
+            "transition_rule_ids",
+            "changed", "changed_unknown",
             "provision__provision_id", "provision__division",
+            "provision__edition_id",
             "provision__edition__edition_id", "provision__edition__code__code",
         )
         .annotate(
-            words=_WORDS,
+            has_text=~Q(html=""),
             has_tables=Exists(
                 ProvisionVersionTable.objects.filter(version=OuterRef("pk"))
+            ),
+            has_intra_coverage=Exists(
+                EditionTransition.objects.filter(
+                    old_edition_id=OuterRef("provision__edition_id"),
+                    new_edition_id=OuterRef("provision__edition_id"),
+                )
             ),
         )
         .order_by("version")
     ):
         chains.setdefault(entry.provision_id, []).append(entry)
-    return _Sources(chains, same, previous)
+        if getattr(entry, "has_intra_coverage", False):
+            intra_covered.add(entry.provision.edition_id)
+    return _Sources(chains, incoming_intra, incoming_cross, intra_covered)
 
 
 def _kept_texts(
@@ -1162,7 +1206,8 @@ def _kept_texts(
             missing="We do not have the text of this law.",
         )]
     texts = []
-    for entry in loader.earlier(rule, version):
+    for hit in loader.earlier_hits(rule, version):
+        entry = hit.version
         provision = entry.provision
         code_name = provision.edition.code_name
         locked = not may_read(code_name)
@@ -1176,6 +1221,8 @@ def _kept_texts(
             ),
             version=entry,
             locked=locked,
+            unreliable=hit.unreliable,
+            change=hit.change,
         ))
     return texts or [EarlierText(
         label=(
@@ -1210,15 +1257,27 @@ class PermitLine:
     texts: list[EarlierText] = field(default_factory=list)
     rules: list[RuleNotice] = field(default_factory=list)
 
+    @property
+    def difference(self) -> str:
+        return _shared_difference(self.texts)
+
+
+def _shared_difference(texts: Sequence[EarlierText]) -> str:
+    """One sentence for all the texts.  Empty: the words of one are different."""
+    found = {text.difference for text in texts}
+    if len(found) == 1:
+        return found.pop()
+    return "The words are the same." if found and all(found) else ""
+
 
 def annotate_permit_lines(
     versions: Iterable[CodeEditionProvisionVersion], may_read: Callable[[str], bool]
 ) -> None:
     """Set ``permit_line`` on each version: ``None`` without a relevant rule.
 
-    A rule is relevant when the text that it keeps is not the text of the
-    version.  Most provisions of a new edition have the rule of the whole code,
-    and many of them did not change.
+    A rule is relevant when it keeps another version, also one with the same
+    words: the line then says that they are the same.  A heading has no text of
+    its own, so it has no line.
     """
     batch = []
     for version in versions:
@@ -1230,7 +1289,7 @@ def annotate_permit_lines(
     loader = RuleLoader(batch, may_read, every_edition=False)
     for version in batch:
         relevant = sorted(
-            (rule for rule in loader.rules(version) if _changes_text(rule, version, loader)),
+            (rule for rule in loader.rules(version) if _keeps_another(rule, version, loader)),
             key=lambda rule: rule.cutoff_date, reverse=True,
         )
         if relevant:
@@ -1262,6 +1321,10 @@ class LineAnswer:
     @property
     def texts(self) -> list[EarlierText]:
         return [text for kept in self.check.kept for text in kept.texts]
+
+    @property
+    def difference(self) -> str:
+        return _shared_difference(self.texts)
 
     @property
     def rules(self) -> list[RuleNotice]:
@@ -1310,21 +1373,21 @@ def answer_lines(
 
 
 def _one_text(version: CodeEditionProvisionVersion, facts: Facts, loader: RuleLoader) -> bool:
-    """Whether every way to answer the open questions leads to the same words."""
+    """Whether every way to answer the open questions leads to the same texts."""
 
-    def _words(facts: Facts) -> Iterator[frozenset[tuple[str, ...]]]:
+    def _texts(facts: Facts) -> Iterator[frozenset[tuple[str, ...]]]:
         check = check_permit(version, facts, loader)
         step = check.question
         if step is None:
-            yield _words_that_apply(version, check, loader)
+            yield _texts_that_apply(version, check)
             return
         for answer in (True, False):
-            yield from _words(replace(facts, answers={**facts.answers, step.key: answer}))
+            yield from _texts(replace(facts, answers={**facts.answers, step.key: answer}))
 
     # The first difference ends it: a full tree can have hundreds of ways.
-    found = _words(facts)
+    found = _texts(facts)
     first = next(found)
-    return all(words == first for words in found)
+    return all(texts == first for texts in found)
 
 
 def _open_limits(
@@ -1352,163 +1415,19 @@ def _limits(
     return days
 
 
-def _changes_text(
+def _keeps_another(
     rule: TransitionRule, version: CodeEditionProvisionVersion, loader: RuleLoader
 ) -> bool:
+    """Whether the rule keeps a text that is not this version.
+
+    No earlier version: the rule keeps another law, or the provision is new.
+    """
     earlier = loader.earlier(rule, version)
-    if not earlier:
-        return True  # another law, or a provision that is new
     own = loader.entry(version)
-    # A change of a table does not show in the words.
-    return any(
-        entry.words != own.words or entry.has_tables or own.has_tables
-        for entry in cast("list[Any]", earlier)
+    return (not earlier or any(entry.pk != own.pk for entry in earlier)) and any(
+        entry.has_text or entry.has_tables
+        for entry in cast("list[Any]", [own, *earlier])
     )
-
-
-# ── The flowchart ────────────────────────────────────────────────────────
-
-
-@dataclass(frozen=True)
-class ChartStep:
-    """One box of the flowchart, with the arrows that leave it."""
-
-    number: int
-    question: str
-    #: Where each answer leads, in words, for a reader who cannot see the arrows.
-    yes: str
-    no: str
-    #: The line of the drawing grid.  An arrow down has the line below it.
-    row: int
-    #: "yes" or "no": the answer that leads down to the next box.
-    down: str = ""
-    #: The words of the box on the right that "no" leads to, when it is not the
-    #: shared one of the chart.
-    rest: str = ""
-    #: "no" leads to the shared box: this rule does not keep the earlier text.
-    changes: bool = False
-
-    @property
-    def below(self) -> int:
-        return self.row + 1
-
-
-@dataclass(frozen=True)
-class Skip:
-    """An arrow that goes past one or more boxes.
-
-    "Yes" goes past on the left: it can lead only to the start of construction
-    or to the end.  "No" goes past on the right, to the other way to qualify.
-    Two arrows on one side lead to the same box, so no arrow crosses another.
-    """
-
-    answer: str
-    row: int
-    to_row: int
-
-
-@dataclass(frozen=True)
-class Chart:
-    """The flowchart of one rule, ready to show."""
-
-    notice: RuleNotice
-    steps: list[ChartStep]
-    skips: list[Skip] = field(default_factory=list)
-    #: The provisions of an exhibit that have the rule.  Empty: all of them.
-    applies_to: list[str] = field(default_factory=list)
-
-    @property
-    def keeps(self) -> str:
-        return kept_law(self.notice.rule)
-
-    @property
-    def end_row(self) -> int:
-        """The line of the last box, "the earlier text applies"."""
-        return 2 * len(self.steps) + 1
-
-    @property
-    def change_rows(self) -> str:
-        """The lines that the shared box on the right goes along."""
-        rows = [step.row for step in self.steps if step.changes]
-        return f"{rows[0]} / {rows[-1] + 1}" if rows else ""
-
-
-def _chart(
-    notice: RuleNotice,
-    steps: Sequence[Step],
-    applies_to: Sequence[str] = (),
-) -> Chart:
-    """The drawing of one rule, for paper."""
-
-    def _position(target: str, position: int) -> int | None:
-        """The box that a target names, or ``None`` for an end on the right."""
-        if target == KEEP:
-            return len(steps)
-        if target in (CHANGE, KEEP_REST):
-            return None
-        return _index_of(steps, target, position)
-
-    def _words(target: str, position: int) -> str:
-        if target == KEEP:
-            return "The earlier text applies."
-        if target == CHANGE:
-            return "This rule does not keep the earlier text."
-        if target == KEEP_REST:
-            return (
-                f"This text applies to {steps[position].subject}, "
-                "and the earlier text to the rest."
-            )
-        return f"Go to step {cast(int, _position(target, position)) + 1}."
-
-    boxes: list[ChartStep] = []
-    skips: list[Skip] = []
-    for i, step in enumerate(steps):
-        down = ""
-        for answer, target in (("yes", step.yes), ("no", step.no)):
-            to = _position(target, i)
-            if to == i + 1:
-                down = answer
-            elif to is not None:
-                skips.append(Skip(answer, 2 * i + 1, 2 * to + 1))
-        boxes.append(ChartStep(
-            number=i + 1,
-            question=step.question,
-            yes=_words(step.yes, i),
-            no=_words(step.no, i),
-            row=2 * i + 1,
-            down=down,
-            rest=_words(step.no, i) if step.no == KEEP_REST else "",
-            changes=step.no == CHANGE,
-        ))
-    return Chart(notice, boxes, skips, list(applies_to))
-
-
-def charts_for(
-    versions: Sequence[CodeEditionProvisionVersion], loader: RuleLoader | None = None
-) -> list[Chart]:
-    """The flowchart of each rule of these versions, one time, oldest rule first.
-
-    A rule that tests no permit has no steps: its words are the answer.
-    """
-    per_version = loader.notices(versions) if loader else notices_for(versions)
-    holders: dict[int, list[CodeEditionProvisionVersion]] = {}
-    for version in versions:
-        for notice in per_version.get(version.pk, ()):
-            holders.setdefault(notice.rule.pk, []).append(version)
-    charts = []
-    for notice in reversed(merge_notices(per_version.values())):
-        having = holders[notice.rule.pk]
-        # A limit is for some provisions, so a chart of many shows the first
-        # version that has one.
-        steps = max((steps_for(notice.rule, version) for version in having), key=len)
-        charts.append(_chart(
-            notice, steps,
-            applies_to=(
-                [] if len(having) == len(versions)
-                else [version.provision.provision_id for version in having]
-            ),
-        ))
-    return charts
 
 
 def permits_of(version: CodeEditionProvisionVersion, loader: RuleLoader) -> list[str]:

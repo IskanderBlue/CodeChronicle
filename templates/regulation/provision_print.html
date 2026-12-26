@@ -82,12 +82,11 @@ a print stylesheet might drop.
        OBC 2006 Part 9 is a 1,339-provision exhibit. {% endcomment %}
     {% if contents %}{% include "partials/_provision_contents.html" %}{% endif %}
 
-    {% if permit_charts %}
-    <section class="mt-6 border-t border-rule pt-4" data-permit-charts>
-        <h2 class="font-serif text-[16px] font-semibold text-ink">Transition rules</h2>
-        <p class="mt-1 font-serif text-[13.5px] text-ink-2">An earlier permit may use an earlier text. Use the rules in this order. The first rule that keeps an earlier text decides.</p>
-        <div class="mt-3 space-y-4">{% for chart in permit_charts %}{% include "partials/_permit_chart.html" %}{% endfor %}</div>
-    </section>
+    {% if permit_rules or work_rules %}
+    <div class="mt-6 space-y-2 border-t border-rule pt-4 font-serif text-[13.5px] text-ink-2" data-permit-rules>
+        {% if permit_rules %}<p>An earlier text may apply to work with an earlier permit. Rules: {% include "partials/_rule_sources.html" with rules=permit_rules %}</p>{% endif %}
+        {% if work_rules %}<p>An earlier law may apply to earlier work. Rules: {% include "partials/_rule_sources.html" with rules=work_rules %}</p>{% endif %}
+    </div>
     {% endif %}
 
     {% comment %} On an exhibit this is not decoration. The permission to

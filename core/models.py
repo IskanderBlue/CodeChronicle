@@ -1636,6 +1636,15 @@ class CodeEditionProvision(models.Model):
         return None
 
 
+class TextPart(models.TextChoices):
+    """A part of a text that can change, in ``changed`` and ``changed_unknown``."""
+
+    WORDS = "words", "Words"
+    TITLE = "title", "Title"
+    ITALICS = "italics", "Italics"
+    TABLES = "tables", "Tables"
+
+
 class CodeEditionProvisionVersion(models.Model):
     """A frozen snapshot of a provision's content at a point in the amendment chain.
 
@@ -1718,6 +1727,10 @@ class CodeEditionProvisionVersion(models.Model):
     # full revoke from a substitution).  Absent in the source JSON for the
     # ~99% of versions that aren't revoked → defaults False on ingest.
     revoked = models.BooleanField(default=False)
+    #: The ``TextPart`` values that changed from the version before this one, and
+    #: those that CCM cannot compare.  Null: nobody compared the two texts.
+    changed = models.JSONField(null=True, blank=True)
+    changed_unknown = models.JSONField(null=True, blank=True)
 
     class Meta:
         db_table = "code_edition_provision_versions"
@@ -2336,6 +2349,9 @@ class ProvisionMapping(models.Model):
         related_name="introduced_mappings",
     )
     notes = models.TextField(blank=True, default="")
+    #: What changed from the old text to the new one, as on a version.
+    changed = models.JSONField(null=True, blank=True)
+    changed_unknown = models.JSONField(null=True, blank=True)
 
     class Meta:
         db_table = "provision_mappings"

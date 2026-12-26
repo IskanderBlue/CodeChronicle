@@ -21,10 +21,10 @@
     </details>
     {% endif %}
 
-    {% if charts %}
+    {% if other_rules %}
     <div class="space-y-4">
-        {% if asks_permit %}<p class="font-serif text-[14px] text-ink-2">{{ charts|length }} other rule{{ charts|length|pluralize }} test{{ charts|length|pluralize:"s," }} no permit:</p>{% endif %}
-        {% for chart in charts %}{% include "partials/_permit_chart.html" %}{% endfor %}
+        {% if asks_permit %}<p class="font-serif text-[14px] text-ink-2">{{ other_rules|length }} other rule{{ other_rules|length|pluralize }} test{{ other_rules|length|pluralize:"s," }} no permit:</p>{% endif %}
+        {% include "partials/_permit_words.html" with rules=other_rules %}
     </div>
     {% endif %}
 

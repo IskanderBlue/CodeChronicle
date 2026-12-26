@@ -29,7 +29,6 @@ from corpus.permit_check import (
     annotate_permit_lines,
     answer_lines,
     branch_for,
-    charts_for,
     check_permit,
     permits_of,
     steps_for,
@@ -256,14 +255,28 @@ class TestTheWalk:
         assert walk.several and this.otherwise
         assert kept.ways == ["construction started within 6 months after the permit was issued"]
 
-    def test_a_box_that_changes_nothing_does_not_show(self, corpus) -> None:
-        """The older texts have the same words, so no answer matters."""
-        CodeEditionProvisionVersion.objects.filter(
-            pk__in=[corpus["old0"].pk, corpus["old1"].pk]).update(html="<p>third</p>")
-        walk = self._walk(corpus["new0"], "no.applied:2006-12-31")
-        # The facts settle it, so the reader gets no question about 2014.
-        assert len(walk.outcomes) == 1 and all(box.chosen for box in walk.boxes)
-        assert self.APPLIED_2014 not in [text for text, _ in boxes(walk)]
+    def test_the_same_words_are_still_two_versions(self, corpus) -> None:
+        """The reader sees the version that applies, and that its words are the same."""
+        ProvisionMapping.objects.update(changed=[], changed_unknown=["tables"])
+        walk = self._walk(corpus["new0"], "on.applied:2013-06-01,yes.start:6")
+        [text] = walk.outcomes[0].check.kept[0].texts
+        assert text.version == corpus["old1"]
+        assert text.difference == "The words are the same. The tables can be different."
+
+    def test_the_change_goes_through_each_edition(self, corpus) -> None:
+        """The rules of two editions lead to the text, so the note joins both steps."""
+        def _difference() -> str:
+            walk = self._walk(corpus["new0"], "on.applied:2009-06-01,on.issued:2009-07-01,yes.start:6")
+            [text] = walk.outcomes[0].check.kept[0].texts
+            assert text.version == corpus["old0"]
+            return text.difference
+
+        ProvisionMapping.objects.update(changed=["title"], changed_unknown=[])
+        assert _difference() == ""
+        CodeEditionProvisionVersion.objects.filter(pk=corpus["old1"].pk).update(
+            changed=["italics"], changed_unknown=[])
+        assert _difference() == (
+            "Only the title and the italics are different. Italics mark a defined term.")
 
     def test_the_field_for_the_day_is_on_the_last_box_about_it(self, corpus) -> None:
         walk = self._walk(corpus["new1"], "yes.applied:2017-01-01")
@@ -473,6 +486,23 @@ class TestCheck:
         assert check.kept == []
         assert check.changes_without_rule == [D("2022-07-01")]
 
+    def test_a_republication_is_no_change(self, corpus) -> None:
+        """R.R.O. 1990, Reg. 61: a new version with the same text, and no rule for the day."""
+        versions = CodeEditionProvisionVersion.objects.filter(pk=corpus["old1"].pk)
+        versions.update(transition_rule_ids=[])
+        [old1] = versions.select_related("provision__edition__code")
+
+        def _asked_and_reported() -> tuple[list[str], list[date]]:
+            asked = [box.key for box in walk_permit(old1, told(""), reading(old1)).boxes]
+            check = check_permit(old1, applied("2009-06-01"), reading(old1))
+            return asked, check.changes_without_rule
+
+        assert _asked_and_reported() == (["applied:2010-04-01"], [D("2010-04-01")])
+        versions.update(changed=[], changed_unknown=["italics"])
+        assert _asked_and_reported()[0] == ["applied:2010-04-01"]
+        versions.update(changed=[], changed_unknown=[])
+        assert _asked_and_reported() == ([], [])
+
     def test_a_rule_for_a_part_leaves_the_rest(self, corpus) -> None:
         rule = corpus["r2017"]
         rule.targets = [{
@@ -531,21 +561,6 @@ class TestCheck:
         [kept] = check_permit(
             corpus["old1"], applied("2010-02-01", "2010-03-01"), reading(corpus["old1"])).kept
         assert kept.limits == []
-        [chart] = charts_for([corpus["old1"]])
-        assert "glass in guards" in chart.steps[-1].no
-        assert chart.steps[-1].rest == chart.steps[-1].no
-
-    def test_the_arrows_of_the_flowchart(self, corpus) -> None:
-        rule = corpus["r2010"]
-        for name, value in drawings_rule("2010-04-01", "2010-07-01").items():
-            setattr(rule, name, value)
-        rule.save()
-        [chart] = charts_for([corpus["old1"]])
-        assert [step.down for step in chart.steps] == ["no", "yes", "yes", "yes", "yes"]
-        # "Issued in time" goes past the application, to the start of construction.
-        assert [(s.answer, s.row, s.to_row) for s in chart.skips] == [("yes", 1, 9)]
-        assert chart.change_rows == "3 / 10" and chart.end_row == 11
-
 
 class TestTheLine:
     def _line(self, version: CodeEditionProvisionVersion) -> Any:
@@ -559,15 +574,60 @@ class TestTheLine:
         assert [notice.rule for notice in line.rules] == [corpus["r2014"]]
         assert line.version_ref == "OBC_2012/B/3.1.1.1./v0"
 
-    def test_the_same_words_have_no_line(self, corpus) -> None:
-        """The markup is not the same in each edition; the words are."""
+    @pytest.mark.parametrize(("changed", "unknown", "note"), [
+        ([], [], "The text did not change."),
+        (["title"], [], "Only the title is different."),
+        (["italics"], [], "Only the italics are different. Italics mark a defined term."),
+        (["tables", "title"], [], "Only the title and the tables are different."),
+        ([], ["italics"], "The words are the same. The italics can be different."),
+        (["title"], ["tables"],
+         "The words are the same. The title is different. The tables can be different."),
+        (["words", "title"], [], ""),
+        ([], ["words"], ""),
+        (None, None, ""),
+    ])
+    def test_the_line_says_what_changed(self, corpus, changed, unknown, note) -> None:
+        ProvisionMapping.objects.update(changed=changed, changed_unknown=unknown)
+        assert self._line(corpus["new0"]).difference == note
+
+    def test_texts_with_different_notes_share_one_sentence(self, corpus) -> None:
+        ProvisionMapping.objects.update(changed=["title"], changed_unknown=[])
+        CodeEditionProvisionVersion.objects.filter(pk=corpus["new1"].pk).update(
+            changed=[], changed_unknown=[])
+        line = self._line(corpus["new1"])
+        assert {text.difference for text in line.texts} == {
+            "The text did not change.", "Only the title is different."}
+        assert line.difference == "The words are the same."
+
+    def test_the_same_words_are_the_same_subject(self, corpus) -> None:
+        """No moves are loaded, so only CCM can say that the number kept its subject."""
+        [text] = self._line(corpus["old1"]).texts
+        assert text.unreliable and not text.difference
+        CodeEditionProvisionVersion.objects.filter(pk=corpus["old1"].pk).update(
+            changed=["title"], changed_unknown=[])
+        [text] = self._line(corpus["old1"]).texts
+        assert text.difference == "Only the title is different." and not text.unreliable
+
+    def test_a_move_on_the_first_day_of_an_edition(self, corpus) -> None:
+        """OBC 1997 9.23.9.6. to 9.23.9.7.: the moved version had no day in force."""
         CodeEditionProvisionVersion.objects.filter(pk=corpus["new0"].pk).update(
-            html='<div class="x"> second</div>')
+            ineffective_date=D("2014-01-01"))
+        moved = corpus["version"](
+            corpus["provision"](corpus["e2012"], "3.1.1.2."), 0, "2014-01-01", None,
+            "<p>third</p>", ["C|4.1.1.1."])
+        ProvisionMapping.objects.create(
+            old_provision=corpus["new0"].provision, new_provision=moved.provision,
+            mapping_type="renumbered", introduced_by_version=moved)
+        assert [text.version for text in self._line(moved).texts] == [corpus["old1"]]
+
+    def test_a_heading_has_no_line(self, corpus) -> None:
+        CodeEditionProvisionVersion.objects.filter(
+            pk__in=[corpus["old1"].pk, corpus["new0"].pk]).update(html="")
         assert self._line(corpus["new0"]) is None
 
-    def test_the_same_words_with_a_table_have_a_line(self, corpus) -> None:
-        CodeEditionProvisionVersion.objects.filter(pk=corpus["new0"].pk).update(
-            html="<p>second</p>")
+    def test_a_table_without_words_has_a_line(self, corpus) -> None:
+        CodeEditionProvisionVersion.objects.filter(
+            pk__in=[corpus["old1"].pk, corpus["new0"].pk]).update(html="")
         ProvisionVersionTable.objects.create(
             version=corpus["new0"], table_id="Table 3.1.1.1.")
         assert self._line(corpus["new0"]) is not None
@@ -581,8 +641,6 @@ class TestTheLine:
         rule.construction_start_months, rule.prior_kind = None, "other_law"
         rule.save()
         assert self._line(corpus["new0"]).asks_permit is False
-        [chart] = charts_for([corpus["new0"]])
-        assert chart.steps == []
 
     def test_a_batch_costs_three_queries(self, corpus, django_assert_max_num_queries) -> None:
         versions = list(CodeEditionProvisionVersion.objects.select_related("provision"))

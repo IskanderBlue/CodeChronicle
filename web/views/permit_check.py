@@ -29,7 +29,6 @@ from corpus.permit_check import (
     RuleLoader,
     answer_lines,
     branch_for,
-    charts_for,
     open_folds,
     permits_of,
     walk_permit,
@@ -71,7 +70,10 @@ def permit_check(request: HttpRequest) -> HttpResponse:
     return context["current"].announce(render(request, "partials/_permit_check.html", {
         **context,
         # A rule that tests no permit is not part of the answer.  Its words are.
-        "charts": [chart for chart in charts_for([version], loader) if not chart.steps],
+        "other_rules": [
+            notice for notice in loader.notices([version]).get(version.pk, [])
+            if not notice.rule.permits
+        ],
     }))
 
 

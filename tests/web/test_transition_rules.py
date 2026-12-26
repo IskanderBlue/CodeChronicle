@@ -209,28 +209,37 @@ class TestPages:
         assert page.count("data-permit-line") == 1
         assert page.index("data-permit-line") < page.index("Smoke alarms are required.")
         # The sentence links to the earlier text and to the rule.
-        assert '<a href="/provision/OBC_2012/B/9.10.18.7./v0/" class="ui-link"' in page
+        assert '<a href="/provision/OBC_2012/B/9.10.18.7./v0/"' in page
         assert "as it read on 2016-12-31" in page and "/provision/OBC_2012/C/4.1.1.1./v0/" in page
         assert "Check your permit</button>" not in page
         assert "/permit-check/?v=OBC_2012/B/9.10.18.7./v1" in page
 
-    def test_the_same_text_has_no_line(self, client, corpus):
+    def test_the_same_text_has_a_line_that_says_so(self, client, corpus):
         """9.10.18.7. has the same words in OBC 2006 and in OBC 2012."""
+        ProvisionMapping.objects.update(changed=[], changed_unknown=["italics"])
         page = self._page(client, "/provision/OBC_2012/B/9.10.18.7./v0/")
-        assert "data-permit-line" not in page
+        assert "data-permit-line" in page and "The words are the same." in page
 
     def test_no_rule_no_line(self, client, corpus):
         page = self._page(client, "/provision/OBC_2012/C/4.1.1.1./v0/")
         assert "data-permit-line" not in page
 
-    def test_the_exhibit_prints_the_flowchart(self, pro, corpus):
+    def test_the_exhibit_names_the_rules(self, pro, corpus):
         page = self._page(pro, "/provision/OBC_2012/B/9.10.18.7./v1/print/")
 
         assert "data-permit-line" not in page
-        assert page.count("data-permit-chart>") == 1
-        assert "Was the building permit applied for before 2017-01-01?" in page
-        assert "It names only Sentence 9.10.18.7.(5)." in page
-        assert page.index("Smoke alarms are required.") < page.index("data-permit-chart>")
+        assert page.count("data-permit-rules>") == 1
+        assert "An earlier text may apply to work with an earlier permit." in page
+        assert page.index("Smoke alarms are required.") < page.index("data-permit-rules>")
+        assert "earlier work" not in page
+
+    def test_the_exhibit_of_a_rule_that_tests_no_permit(self, pro, corpus):
+        TransitionRule.objects.update(
+            permits=[], permit_issued_before=None, application_before=None,
+            construction_start_months=None)
+        page = self._page(pro, "/provision/OBC_2012/B/9.10.18.7./v1/print/")
+        assert "An earlier law may apply to earlier work." in page
+        assert "with an earlier permit" not in page
 
     def test_the_overlay_shows_the_line(self, pro, corpus):
         page = self._page(

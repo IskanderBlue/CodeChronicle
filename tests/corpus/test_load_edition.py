@@ -431,6 +431,40 @@ class TestLoadEdition:
         tbl = ProvisionVersionTable.objects.get(table_id="Table-3.1.4.7.")
         assert tbl.html == ""
 
+    @staticmethod
+    def _load_with(edition_json: Path, tmp_path: Path, fields: dict[str, Any]) -> Any:
+        """Load the fixture with ``fields`` on 3.1.4.7. v0, and read that version."""
+        data = json.loads(edition_json.read_text(encoding="utf-8"))
+        [row] = [p for p in data["provisions"] if p["provision_id"] == "3.1.4.7."]
+        row["versions"][0].update(fields)
+        path = tmp_path / "OBC_1997_what_changed.json"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        call_command("load_edition", "--source", str(path))
+        return CodeEditionProvision.objects.get(
+            provision_id="3.1.4.7.", division="Division B",
+        ).versions.get(version=0)
+
+    @pytest.mark.parametrize("fields", [
+        {}, {"changed": [], "changed_unknown": []},
+        {"changed": ["title"], "changed_unknown": ["italics", "tables"]},
+    ])
+    def test_stores_what_changed(self, edition_json: Path, tmp_path: Path, fields) -> None:
+        """No key is not an empty list: nobody compared the texts."""
+        version = self._load_with(edition_json, tmp_path, fields)
+        assert (version.changed, version.changed_unknown) == (
+            fields.get("changed"), fields.get("changed_unknown"))
+
+    @pytest.mark.parametrize("fields", [
+        {"changed": ["colour"], "changed_unknown": []},
+        {"changed": ["title"], "changed_unknown": ["title"]},
+        {"changed": []},
+    ])
+    def test_refuses_a_change_outside_the_contract(
+        self, edition_json: Path, tmp_path: Path, fields,
+    ) -> None:
+        with pytest.raises(CommandError, match="changed_unknown must both be lists"):
+            self._load_with(edition_json, tmp_path, fields)
+
     def test_version_notes_stored_on_ingest(
         self, edition_json: Path, tmp_path: Path,
     ) -> None:

@@ -1,0 +1,3 @@
+{% comment %} The sources of transition rules, in one sentence. Context: `rules`, a
+   list of corpus.transition_rules.RuleNotice. {% endcomment %}
+{% for rule in rules %}<a href="{{ rule.source_url }}" class="ui-cite font-ref text-[11px]">{{ rule.source_label }}</a>{% if not forloop.last %}; {% endif %}{% endfor %}
