@@ -1,0 +1,35 @@
+{% comment %} The line on a provision that has a relevant transition rule. It
+   opens the permit check (web.views.permit_check).
+
+   Context: `line`, a corpus.permit_check.PermitLine. Nothing shows without one.
+
+   The panel loads on the click, with htmx.ajax and not with an hx-get
+   attribute: this line can arrive in an htmx swap, and htmx does not see the
+   content that Alpine then moves to the body (see _export_citation.html). It
+   loads again each time that it opens, because the reader can change the permit
+   on another provision in between. static/js/permit.js holds the permit, and
+   puts the answer for it (_permit_answer.html) in the place of the general
+   sentence. {% endcomment %}
+{% if line %}
+<div class="mt-2" data-permit-line{% if line.asks_permit %} data-permit-ref="{{ line.version_ref }}"{% endif %} x-data="{ permitOpen: false, openPermit() { this.permitOpen = true; this.$nextTick(() => ccPermit.load(this.$refs.permitPanel)) } }">
+    <p class="font-serif text-[13.5px] leading-[1.5] text-ink-2" @click.stop><span data-permit-answer></span><span data-permit-general>{% if line.asks_permit %}An {% include "partials/_permit_texts.html" with texts=line.texts words="earlier text" %}{% else %}An {% include "partials/_permit_texts.html" with texts=line.texts words="earlier law" %}{% endif %} {% include "partials/_permit_rules.html" with rules=line.rules words="may apply" %} to <button type="button" class="ui-link" @click="openPermit()">{{ line.asks_permit|yesno:"your permit,earlier work" }}</button>.</span></p>
+    <template x-teleport="body">
+        <div x-show="permitOpen" x-cloak
+             class="fixed inset-0 z-50 flex items-center justify-center p-4"
+             @keydown.escape.window="permitOpen = false"
+             role="dialog" aria-modal="true" aria-label="Check your permit">
+            <div class="absolute inset-0 bg-black/40" @click="permitOpen = false"></div>
+            <div class="relative max-h-[85vh] permit-modal w-full overflow-y-auto border border-rule bg-surface p-5 [--backdrop:var(--surface)]"
+                 @click.stop>
+                <button type="button" @click="permitOpen = false" aria-label="Close"
+                    class="absolute right-3 top-3 cursor-pointer text-ink-3 hover:text-ink">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+                </button>
+                <div x-ref="permitPanel" data-permit-panel data-url="{% url 'web:permit_check' %}?v={{ line.version_ref }}">
+                    <p class="text-[12px] italic text-ink-3">Loading&hellip;</p>
+                </div>
+            </div>
+        </div>
+    </template>
+</div>
+{% endif %}

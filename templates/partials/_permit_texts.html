@@ -1,0 +1,5 @@
+{% comment %} A link to the earlier text, with a popover that names it. With more
+   than one text, or with none that we can open, a click opens the popover.
+   Context: `texts`, a list of corpus.permit_check.EarlierText; `words`.
+   One line, because a space before the full stop shows. {% endcomment %}{% load permit_tags %}
+{% if texts|length == 1 and texts.0.url %}<a href="{{ texts.0.url }}" class="ui-link" data-permit-pop>{{ words }}</a>{% else %}<button type="button" class="ui-link" data-permit-pop aria-haspopup="true">{{ words }}</button>{% endif %}<span popover class="permit-pop">{% for text in texts %}<span>{% if text.url %}<a href="{{ text.url }}" class="ui-link font-ref text-[11px]">{{ text.label|mono_refs }}</a>{% else %}<span class="font-ref text-[11px]">{{ text.label|mono_refs }}</span>{% endif %}{% if text.locked %} <a href="{% url 'web:pricing' %}" class="ui-link">Available on Pro</a>{% endif %}{% if text.missing %}. {{ text.missing|mono_refs }}{% endif %}</span>{% endfor %}</span>

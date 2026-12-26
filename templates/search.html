@@ -85,6 +85,10 @@
        focuses, and it posts `query` / `date` / `province`. {% endcomment %}
     {% include "partials/_search_form.html" with mode="live" meta_note="Natural-language query → parsed jurisdiction, date & keywords, searched against in-force editions" %}
 
+    {% comment %} The permit of the reader. static/js/permit.js fills it, because
+       this page is in a shared cache. {% endcomment %}
+    {% include "partials/_permit_bar_slot.html" %}
+
     <!-- ── "How it works" — persistent, dismissible inline explainer ──────
          Not a forced modal: it's an inline panel that auto-opens on a first
          visit (no localStorage flag) and stays dismissed afterwards, but the

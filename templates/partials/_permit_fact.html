@@ -1,0 +1,15 @@
+{% comment %} The modal that changes one fact of the permit bar. Context: `row`, a
+   corpus.permits.FactRow; `bar_url`, `permit`, `permit_query`, `selected`. {% endcomment %}{% load permit_tags %}
+<dialog class="permit-dialog" aria-label="{{ row.text }}" data-permit-dialog>
+    {% for ask in row.asks %}
+    <div>
+        <p>{{ ask.text|mono_refs }}</p>
+        <div class="walk-exits">
+            <button type="button" class="ui-btn-ghost is-small" aria-pressed="{% if ask.answer == 'yes' %}true{% else %}false{% endif %}" hx-get="{{ bar_url }}?{{ permit_query }}&amp;set=yes.{{ ask.key }}">Yes</button>
+            <button type="button" class="ui-btn-ghost is-small" aria-pressed="{% if ask.answer == 'no' %}true{% else %}false{% endif %}" hx-get="{{ bar_url }}?{{ permit_query }}&amp;set=no.{{ ask.key }}">No</button>
+            <button type="button" class="ui-btn-ghost is-small" aria-pressed="{% if ask.answer == 'unknown' %}true{% else %}false{% endif %}" hx-get="{{ bar_url }}?{{ permit_query }}&amp;set=unknown.{{ ask.key }}">I don't know</button>
+        </div>
+    </div>
+    {% endfor %}
+    {% if row.day %}{% include "partials/_permit_day.html" with day=row.day url=bar_url saved=selected.pk in_dialog=True %}{% endif %}
+</dialog>

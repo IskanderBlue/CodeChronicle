@@ -26,6 +26,14 @@ from web.views.pages import (
     user_settings,
     verification_guide,
 )
+from web.views.permit_check import permit_branch, permit_check, permit_flowchart, permit_lines
+from web.views.permits import (
+    change_permit,
+    delete_permit,
+    permit_bar,
+    save_permit,
+    select_permit,
+)
 from web.views.reacceptance import accept_terms
 from web.views.regulation import (
     edition_chain,
@@ -68,6 +76,15 @@ __all__ = [
     "invite_to_team",
     "landing",
     "list_punctuation",
+    "permit_check",
+    "permit_branch",
+    "permit_flowchart",
+    "permit_lines",
+    "change_permit",
+    "delete_permit",
+    "permit_bar",
+    "save_permit",
+    "select_permit",
     "pricing",
     "privacy_policy",
     "provision_permalink",

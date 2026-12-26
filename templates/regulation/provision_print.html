@@ -26,20 +26,6 @@ a print stylesheet might drop.
 {% block content_width %}max-w-[900px]{% endblock %}
 {% block extra_head %}
 {% include "partials/_print_shell.html" %}
-<style>
-    /* The header's label/value pairs. A component class, not
-       `grid-cols-[auto_1fr]`: an arbitrary Tailwind utility does not exist
-       until a build rescans this file, and until then the grid silently
-       collapses to one column and every label sits above its value. */
-    .print-facts {
-        display: grid;
-        grid-template-columns: auto 1fr;
-        column-gap: 1rem;
-        row-gap: 0.25rem;
-        margin-top: 0.75rem;
-        font-size: 12px;
-    }
-</style>
 {% endblock %}
 {% block content %}
 <div class="px-4 py-6 sm:px-8">
@@ -59,10 +45,10 @@ a print stylesheet might drop.
            string comes from corpus.citations, which owns that conversion, rather
            than from a date filter here that would get it wrong quietly. {% endcomment %}
         <dl class="print-facts">
-            <dt class="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-3">In force</dt>
+            <dt>In force</dt>
             <dd class="text-ink">{{ window_phrase }}</dd>
 
-            <dt class="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-3">Version</dt>
+            <dt>Version</dt>
             {% comment %} The number alone. The provision id is the <h1> three
                lines above and the running head of the whole sheet, so
                repeating it here says nothing the reader has not just read.
@@ -70,7 +56,7 @@ a print stylesheet might drop.
             <dd class="text-ink">{{ version_number }}</dd>
 
             {% if base_reg %}
-            <dt class="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-3">Enacted by</dt>
+            <dt>Enacted by</dt>
             <dd class="text-ink">{{ base_reg.reg_id|reg_citation }}</dd>
             {% endif %}
 
@@ -79,11 +65,11 @@ a print stylesheet might drop.
                two are treated the same way — an omitted line costs less than a
                citation nobody verified. {% endcomment %}
             {% if amending_regs %}
-            <dt class="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-3">Amended by</dt>
+            <dt>Amended by</dt>
             <dd class="text-ink">{% for reg in amending_regs %}{{ reg.reg_id|reg_citation }}{% if not forloop.last %}, {% endif %}{% endfor %}</dd>
             {% endif %}
 
-            <dt class="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-3">Retrieved</dt>
+            <dt>Retrieved</dt>
             <dd class="text-ink">{{ retrieved|date:"Y-m-d" }} from <span class="break-all">{{ site_origin }}{{ version_path }}</span></dd>
         </dl>
     </header>
@@ -95,6 +81,14 @@ a print stylesheet might drop.
        whole subtree, exactly as the page shows it. The alternative for
        OBC 2006 Part 9 is a 1,339-provision exhibit. {% endcomment %}
     {% if contents %}{% include "partials/_provision_contents.html" %}{% endif %}
+
+    {% if permit_charts %}
+    <section class="mt-6 border-t border-rule pt-4" data-permit-charts>
+        <h2 class="font-serif text-[16px] font-semibold text-ink">Transition rules</h2>
+        <p class="mt-1 font-serif text-[13.5px] text-ink-2">An earlier permit may use an earlier text. Use the rules in this order. The first rule that keeps an earlier text decides.</p>
+        <div class="mt-3 space-y-4">{% for chart in permit_charts %}{% include "partials/_permit_chart.html" %}{% endfor %}</div>
+    </section>
+    {% endif %}
 
     {% comment %} On an exhibit this is not decoration. The permission to
        reproduce carries the acknowledgement and the not-official statement as

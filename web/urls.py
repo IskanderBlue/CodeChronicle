@@ -68,6 +68,19 @@ urlpatterns = [
     path("export/citation/", views.citation_panel, name="citation_panel"),
     path("export/results.csv", views.results_csv, name="results_csv"),
     path("export/record/", views.record_export, name="record_export"),
+    # Which text applies to a permit — the panel behind the line on a provision
+    # that has a relevant transition rule.
+    path("permit-check/", views.permit_check, name="permit_check"),
+    path("permit-check/branch/", views.permit_branch, name="permit_branch"),
+    # The same answer in one sentence, for each line of a page.
+    path("permit-check/lines/", views.permit_lines, name="permit_lines"),
+    path("permit-flowchart/", views.permit_flowchart, name="permit_flowchart"),
+    # The permit that the reader uses, and the ones that the account saved.
+    path("permits/bar/", views.permit_bar, name="permit_bar"),
+    path("permits/save/", views.save_permit, name="save_permit"),
+    path("permits/select/", views.select_permit, name="select_permit"),
+    path("permits/<int:pk>/", views.change_permit, name="change_permit"),
+    path("permits/<int:pk>/delete/", views.delete_permit, name="delete_permit"),
     path("viewer/edition-nav/", views.viewer_edition_nav, name="viewer_edition_nav"),
     path("viewer/edition-dates/", views.viewer_edition_dates, name="viewer_edition_dates"),
     path("viewer/section-content/", views.viewer_section_content, name="viewer_section_content"),

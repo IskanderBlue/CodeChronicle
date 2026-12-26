@@ -922,11 +922,13 @@ class TestTransitionRules:
         return {
             "rule_id": rule_id, "article_ref": None, "subsection": "",
             "title": "Transition Rule", "cutoff_date": "1998-04-06",
-            "as_read_on": "1998-04-05", "application_deadline": "1998-07-06",
-            "period_kind": "indefinite", "period_end": None,
+            "as_read_on": "1998-04-05", "permits": ["building"],
+            "permit_issued_before": "1998-04-06", "application_before": "1998-07-06",
+            "application_drawings_complete_before": "1998-04-06",
+            "application_under_earlier_text": True,
             "construction_start_months": 6, "scope": "whole_code",
             "prior_kind": "previous_edition", "prior_law": "Regulation 61 of R.R.O. 1990",
-            "targets": [], "exclusions": [], "provision_quote": "(1) A permit ...",
+            "targets": [], "exclusions": [], "exceptions": [], "provision_quote": "(1) A permit ...",
             **changes,
         }
 
@@ -956,7 +958,12 @@ class TestTransitionRules:
         assert rule.article == version
         assert rule.reg_clause is None
         assert rule.cutoff_date == date(1998, 4, 6)
-        assert rule.application_deadline == date(1998, 7, 6)
+        assert rule.permits == ["building"]
+        assert rule.permit_issued_before == date(1998, 4, 6)
+        assert rule.application_before == date(1998, 7, 6)
+        assert rule.application_drawings_complete_before == date(1998, 4, 6)
+        assert rule.application_under_earlier_text is True
+        assert rule.construction_start_by is None
 
     def test_a_rule_of_an_amending_regulation(self, edition_json: Path) -> None:
         # OBC 1986: the source is a clause, and there is no article.
@@ -976,6 +983,10 @@ class TestTransitionRules:
         ({"article_ref": {**ARTICLE, "version": 99}}, ["R"], "is not in the edition"),
         ({"article_ref": ARTICLE, "scope": "other"}, ["R"], "unknown scope"),
         ({"article_ref": ARTICLE}, ["R", "missing"], "missing"),
+        # An absent condition means "no condition", so an old name must not pass.
+        ({"article_ref": ARTICLE, "application_deadline": "1998-07-06"}, ["R"], "unknown keys"),
+        ({"article_ref": ARTICLE, "construction_start_months": None}, ["R"], "empty condition"),
+        ({"article_ref": ARTICLE, "permits": ["sewage"]}, ["R"], "unknown permits"),
     ])
     def test_an_incomplete_rule_stops_the_load(
         self, edition_json: Path, changes: dict[str, Any], links: list[str], message: str,
@@ -983,6 +994,27 @@ class TestTransitionRules:
         with pytest.raises(CommandError, match=message):
             self._load(edition_json, [self._rule("R", **changes)], links)
         assert not TransitionRule.objects.exists()
+
+    def test_a_rule_without_a_permit(self, edition_json: Path) -> None:
+        # OBC 1997 12.1.2.1.: only the start of construction counts.
+        rule = self._rule("R", article_ref=self.ARTICLE, construction_start_by="1998-10-05")
+        for key in (
+            "permits", "permit_issued_before", "application_before",
+            "application_drawings_complete_before", "application_under_earlier_text",
+            "construction_start_months",
+        ):
+            del rule[key]
+        self._load(edition_json, [rule], ["R"])
+        stored = TransitionRule.objects.get()
+        assert stored.permits == []
+        assert stored.permit_issued_before is None
+        assert stored.construction_start_by == date(1998, 10, 5)
+
+    def test_permits_without_a_date_stop_the_load(self, edition_json: Path) -> None:
+        rule = self._rule("R", article_ref=self.ARTICLE)
+        del rule["permit_issued_before"], rule["application_before"]
+        with pytest.raises(CommandError, match="do not agree"):
+            self._load(edition_json, [rule], ["R"])
 
     def test_a_file_without_the_key_is_refused(self, edition_json: Path) -> None:
         data = json.loads(edition_json.read_text(encoding="utf-8"))

@@ -1,0 +1,6 @@
+{% comment %} A link to the transition rule, with a popover that names it and says
+   why. With more than one rule, a click opens the popover. Context: `rules`, a
+   list of corpus.transition_rules.RuleNotice; `words`; and for a permit that
+   settles it `kept`, a list of corpus.permit_check.Kept, and `partial`: this
+   text applies to the rest of the provision. {% endcomment %}{% load permit_tags %}
+{% if rules|length == 1 %}<a href="{{ rules.0.source_url }}" class="ui-link" data-permit-pop>{{ words }}</a>{% else %}<button type="button" class="ui-link" data-permit-pop aria-haspopup="true">{{ words }}</button>{% endif %}<span popover class="permit-pop">{% for rule in rules %}<span><a href="{{ rule.source_url }}" class="ui-link font-ref text-[11px]">{{ rule.source_label }}</a>{% if not kept %}<br>{{ rule.summary|mono_refs }}{% endif %}</span>{% endfor %}{% for item in kept %}{% if item.because %}<span>Why: {{ item.because|mono_refs }}.</span>{% endif %}{% if item.notice.qualifiers %}<span>The rule names only {{ item.notice.qualifiers|join:", "|mono_refs }}.</span>{% endif %}{% for limit in item.limits %}<span>{{ limit|mono_refs }}</span>{% endfor %}{% endfor %}{% if partial %}<span>This text applies to the rest.</span>{% endif %}</span>

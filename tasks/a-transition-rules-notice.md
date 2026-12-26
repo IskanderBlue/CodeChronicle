@@ -1,16 +1,15 @@
 # Transition rules: notice-on-version display and `transition_rules[]` ingestion
 
-Status: the first notice is built and not committed. The next design, "check
-your permit", is possible: CCM answered on 2026-12-25 (see "The CCM answer").
-CCM has not written the edition files again with the new fields yet. CCM card:
-`CodeChronicleMapping/tasks/a-transition-rule-conditions.md`.
+Status: "check your permit" is built and not committed (2026-12-25). The first
+notice is committed (`5ddde18`), and this build replaces it. Open work: see
+"State of 2026-12-25".
 Upstream CCM card: `CodeChronicleMapping/tasks/a-transition-rules.md`.
 Upstream wire spec: `CodeChronicleMapping/docs/cc-provenance-contract.md` ("Top-level: `transition_rules[]` and `versions[].transition_rule_ids[]`").
 
 ## Design: check your permit (owner, 2026-12-24)
 
-This design replaces the notice on the website. **Do not build it before CCM
-answers.** The release waits for a visit to the Archives of Ontario.
+This design replaces the notice on the website. The release waits for a visit
+to the Archives of Ontario.
 
 ### Why
 
@@ -78,7 +77,23 @@ Was the permit issued before 2006-12-31?
   search. The reader can change it.
 - The line sits below the in-force dates of the article.
 
+### What the build does differently
+
+- The panel takes the day of the application, the day of the issue, or both.
+  The first design took one date. With an issue date only, the first question
+  was about an application years before the issue.
+- An issue date gives an answer at once. The panel says when the day of the
+  application can change that answer, and lets the reader add it.
+- The start of construction is a condition of the answer, with a link "It did
+  not". It is not a question before the answer.
+- The panel asks which permit the reader has when the rules of the provision
+  test more than one kind.
+- The browser keeps the permit (`sessionStorage`). The next provision that the
+  reader opens gives its answer at once. A Django session would take an
+  anonymous reader out of the nginx page cache.
+
 ### What it needs
+
 
 - From CCM: the fields that say if a rule tests the application or the issue.
   See the next section.
@@ -102,11 +117,9 @@ expected values are in `CodeChronicleMapping/tests/test_transition_conditions.py
 - Each `*_before` date is the first day that is too late.
   `construction_start_by` is the last day in time.
 
-What this changes for the build:
+What this changed for the build (all done):
 
-- **The loader reads the removed fields as required keys.** It stops on the
-  first new file. Change the loader, the model, the notice and the API before
-  the next load. CCM asks that the loader reject a key that it does not know.
+- The loader reads the new fields, and stops on a key that it does not know.
 - There are 29 rules. The new rule is OBC 2006 `C|1.3.1.3.(10)`.
 - OBC 1997 12.1.2.1. does not stop on 1998-10-05. That day is the last day to
   start construction. 15 more versions have the rule.
@@ -118,48 +131,174 @@ What this changes for the build:
   12.3.2.4.). When no rule covers a change, also tell the reader to look for
   permit dates in the text.
 
-## State of 2026-12-24
+## State of 2026-12-25
 
-**Done, not committed:** Work items 1 to 5. All tests, ruff and mypy pass.
+**Built, not committed:**
 
-- `corpus/transition_rules.py` decides which rules apply and writes each
-  sentence. `notices_for` uses one query for the rules, and one more for the
-  version chains when the caller has none.
-- `templates/partials/_transition_rules.html` is the notice. The search page
-  and the search cards include it. The permalink, the exhibit and the overlay
-  include it through `_viewer_section_content.html`.
-- `/api/search` gives each rule one time, and `transition_rule_ids` on each
-  result. It does not give the quotation. `/api/provision` gives the quotation.
-- The table `transition_rules` is in the exclusion list of `backup_userdata`.
+- `corpus/permit_check.py`: the steps of a rule, the answer for a permit, the
+  line and the flowchart. `corpus/transition_rules.py` keeps the words of a rule
+  for the API.
+- `web/views/permit_check.py` (`/permit-check/`), with
+  `templates/partials/_permit_line.html`, `_permit_check.html` and
+  `_permit_chart.html`. The old notice templates are deleted.
+- Migration `0072_transition_rule_conditions`, and the loader check for unknown
+  keys.
+- `/api/search` and `/api/provision` give the new conditions. The three old
+  fields are gone.
+- The exhibit prints the flowcharts after the text.
 
-**The trial load** (2026-12-25): the five files written on 2026-12-24, with the
-old fields, load into a separate database, `cc_trial`. The development data did
-not change.
+**The three points that were "proposed, not decided"** are built as proposed.
+The owner has not confirmed them.
 
-- 28 rules load. Each rule is on at least one version, and 18,837 of 19,495
-  versions have a rule. Each of these versions gets its notice.
-- 329 pages and searches in all five editions answer 200. Each local image file
-  exists.
-- OBC 1986, 1990 and 1997 have `verified: false`, so the load needs
-  `--allow-unverified`.
-- OBC 1990 has 7 notes that start with `UNCONFIRMED:`. They load, and the pages
-  show them. See `b-reject-unconfirmed-editors-notes.md`.
-- **Do the trial again** when CCM writes the files with the new fields.
+- The line shows when the words are different, when one of the texts has a
+  table, or when the provision was not in the earlier text. 12,805 of 19,495
+  versions have the line. Almost every article of OBC 1986 v0 has it, because we
+  do not have the text of O. Reg. 583/83.
 
-What is new in these files:
+**Trial load** (local database `cc_trial`, files of CCM commit `0a7c8073`): the
+five editions load with 29 rules. 250 random panels and five searches show no
+error. The editions 1986, 1990 and 1997 need `--allow-unverified`. OBC 1990 has
+7 notes that start with `UNCONFIRMED:`, and the pages show them. See
+`b-reject-unconfirmed-editors-notes.md`.
 
-- OBC 1990 gets 5 rules, and OBC 1986 gets a fourth rule (2.7.1.1.). These
-  rules have an empty `title`. The notice then shows the citation only.
-- `application_deadline` is exclusive. The value for `183/88 s. 95` changes to
-  1988-08-21, and its `construction_start_months` changes from 3 to 6.
-- `other_law` also covers Regulation 901 (plumbing), not only the
-  Environmental Protection Act.
+**To test by hand:** [rob/transition-ui-searches.md](rob/transition-ui-searches.md).
+
+**Waits for the owner:** the three proposed points; the line on OBC 1986; the
+commit of this build and of "Git Safety" in `CLAUDE.md`.
+
+**The new design is built (2026-12-25), and not committed.** All four steps of
+the build order below are done. The full test suite passes.
+
+- `corpus/permits.py`: the facts of a permit, with no database. One string holds
+  the facts, in the browser, in the row and in each link.
+- `corpus/permit_check.py`: `walk_permit` (the boxes and the result) and
+  `answer_lines` (the sentence for each line, 3 seconds at most for a page).
+- `web/views/permits.py`: the bar and the saved permits.
+  `web/views/permit_check.py`: the panel and the lines. `static/js/permit.js`: the
+  browser part.
+- `SavedPermit`, migration `0073`. `accounts.access.FREE_SAVED_PERMITS` is 1.
+
+Choices in the build that the owner did not confirm:
+
+- A permit that is not saved stays in `localStorage`, thus also after the reader
+  closes the browser. The permit must stay there during a signup.
+- When an old limit can change the answer, the line says so: "unless the
+  application was before 2010-04-01".
+- A new answer removes each earlier fact that cannot also be true.
+
+**The new design (owner, 2026-12-25).** It replaces the panel with date fields.
+The reader clicks through the flowchart, one box at a time, and the answers
+belong to a permit that the reader can save.
+
+The flowchart:
+
+- Each box has "Yes", "No" and "I don't know". The newest limit comes first, and
+  the start of construction comes last. A box that cannot change the words does
+  not show.
+- After a box about the issue or the application, the reader can enter the exact
+  date. The field allows only the days that agree with the answers. It opens at
+  the deciding day. The product stores the date only after "Save".
+- A box with "I don't know" is not asked again. It stays in the flowchart and in
+  the bar, and a click there sets the answer.
+- The questions go back in time until the first "No", because that settles each
+  older limit. No limit is too old for a box (owner, 2026-12-26). An earlier form
+  put aside each limit that was more than two years old, and it could give a wrong
+  text.
+
+Changes after the first test (owner, 2026-12-25), built:
+
+- "Save" is in the panel and in the bar. The first answer in a flowchart starts
+  the unsaved permit, and "New" only stops the use of the present permit.
+- "Save" opens the name with its text selected. Enter, or a second click in the
+  same place, completes the save.
+- Each fact, the name and the list of permits open a modal, so the bar keeps its
+  shape. "Cancel", a click outside and Escape change nothing.
+- Each answer can change in the bar: "Yes", "No" or "I don't know". An exact date
+  can go with "I don't know the date".
+- The date button in the flowchart is "Use this date", because "Save" there
+  saves the permit.
+- An action looks like a button, not like a link. A control inside a sentence stays
+  a link.
+- **The line is one sentence:** "An [earlier text] [applies] to [your permit]."
+  The first link opens the earlier text. The second opens the rule. The third
+  opens the panel. A popover names the text, and names the rule with the reason.
+  With more than one text or rule, the popover has all the links. Before the
+  facts settle it, the words are "may apply".
+- A line cannot ask. When only the time of the application is open, it says
+  ", unless the application was before 2010-04-01", with the newest limit that
+  matters. Without these words the sentence can be false.
+- **There is one flowchart.** The boxes that the reader clicks are the flowchart.
+  The accent is the way of the permit. Grey with dashes is each fact that is not
+  known, and each way that is still possible.
+- Each exit that the permit does not take is on the right. It names the text that
+  applies there, or it is a fold: "Up to 4 more questions". A click opens those
+  boxes in place (`/permit-check/branch/`), down to one text at each end. It does
+  not change the permit.
+- **The permit flowchart is a page** (`/permit-flowchart/`). The panel has a link to
+  it. It needs a free account. The reader answers, opens folds and uses the permit
+  bar there as in the panel: both use `_permit_walk.html` and `_permit_box.html`.
+  Below the flowchart it has two toggles (the answers of the permit, the words of
+  the rules) and the print button. Only the button counts as an export
+  (`flowchart_pdf`).
+- The address of that page holds the facts, the open folds and the toggles. A click
+  loads only the inside of the page (`_permit_flow.html`), and the server gives the
+  new address (`HX-Replace-Url`).
+- On paper the controls are words (`.print-only`, `.print-hide`). Without the
+  answers there is no result, no control for an answer, and each way names its text.
+- A complete drawing of all the boxes at once has about 30 boxes for OBC 1997 and
+  later, and 51 at most in the sample. It must ask for the start of construction
+  first, and then for the oldest limit. This is possible for the exhibit. It is
+  not built.
+- The exhibit still prints one flowchart for each rule, because it can hold many
+  provisions.
+- **The bar is one row.** It has short words, and the modal has the full sentence.
+  The facts that do not fit are behind "+2 more". On a phone the facts have their
+  own row.
+
+The permit bar, below the search box and on the provision pages:
+
+- It shows each fact, also "before 2012-07-01" without an exact date, and the
+  facts that are not known.
+- It has a list to select a permit, "No permit", "New", "Rename" and "Delete".
+  "Delete" is only in the bar. "Clear" in any other place only stops the use of
+  the permit.
+- The default name comes from the answers, for example
+  `permit-issued-2012-06-20-const-within-6m`. It changes with the answers until
+  the reader writes a name.
+- The permit never changes the as-of date.
+
+Saved permits:
+
+- A new permit is "Unsaved permit" until the reader clicks "Save". After that,
+  each answer is stored.
+- An account has one selected permit, for all tabs and devices.
+- A reader with no account has one unsaved permit, in the browser. "Save" asks
+  for a login, and the permit moves to the account.
+- **A free account can save one permit. "New" then leads to the pricing page.**
+  Pro has no limit (assumed, not confirmed by the owner).
+
+Build order. The owner tests after each step:
+
+1. Finish the flowchart that the reader clicks through, and repair the site.
+2. Add the date fields and the bar, with the permit in the browser.
+3. Add the saved permits: a table, names, select and delete.
+4. Let the lines on the results answer by themselves. They load after the page,
+   in one request.
+
+Before the release: a permit name can hold an address or the name of a client.
+Check the privacy policy, and `PRIVACY_VERSION`.
+
+`tasks/rob/transition-ui-searches.md` has the tests by hand for the new design.
+Its questions 2a, 2c and 3 are still open.
+
+**Development database:** `code_chronicle` is at migration `0073` and has the
+five editions with 29 rules (2026-12-25). Use it for the tests by hand.
 
 **Limits:**
 
-- CCM does not say if a rule names an issued permit or a permit application.
-  The summary covers both, and the quotation gives the exact condition.
 - The results CSV does not contain the rules.
+- The product does not find a permit date in the text of a provision. When no
+  rule covers a change, the panel tells the reader to look for one.
 
 **Corrections to the text below:**
 
@@ -168,7 +307,7 @@ What is new in these files:
   `amending_regulation`.
 - Most versions have a rule: 18,837 of 19,495 in the trial load.
 
-**Decisions (owner, 2026-12-24):**
+**Decisions (owner, 2026-12-24) for the first notice, which the line and the panel replace:**
 
 - The place of a rule follows its relevance. A rule that applies to every
   provision on the page, or to every search result, shows one time. Any other
@@ -187,18 +326,6 @@ What is new in these files:
 - The notice sits below the main text, not above it. On the search page the
   line sits below the results. A narrower rule sits below the text of its
   provision.
-
-**Notes on the CCM change.** The design above replaces the notice, so do not
-improve the notice more:
-
-- A version names each applicable rule, newest first. One OBC 2012 version can
-  have 7 rules. The loader does not change.
-- With two or more narrow rules, the closed line does not say which Sentences
-  the rules name.
-- OBC 2006 B 3.1.20.1. and B 3.3.4.7. get an exception for glass in guards
-  (O. Reg. 159/12). Each rule now has the key `exceptions[]`; the CCM contract
-  gives its shape. The loader ignores the key now, so the notice does not show
-  the limit. The loader, the notice and the API must read it.
 
 **Proposed, not decided:**
 

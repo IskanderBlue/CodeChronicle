@@ -1,0 +1,41 @@
+{% comment %} The permit check, from web.views.permit_check: the boxes that the
+   reader went through, and then the next box or the result. A click adds one
+   fact, and the answer replaces the panel. {% endcomment %}{% load permit_tags %}
+{% url 'web:permit_check' as check_url %}
+<div class="space-y-4" hx-target="closest [data-permit-panel]" hx-swap="innerHTML">
+    <div class="pr-6">
+        <h2 class="font-serif text-[18px] leading-tight text-ink">{% if asks_permit %}Check your permit{% else %}Transition rule{% endif %}</h2>
+        <p class="mt-1 text-[12px] text-ink-3">{{ provision.provision_id|mono_refs }}{% if version.title %} &mdash; {{ version.title }}{% endif %}, the text that started on {{ version.effective_date|date:"Y-m-d"|mono_refs }}</p>
+    </div>
+
+    {% if asks_permit %}
+    {% include "partials/_permit_walk.html" %}
+    {% endif %}
+
+    {% if walk.rules %}
+    <details>
+        <summary class="ui-btn-ghost is-small">The words of the rule{{ walk.rules|length|pluralize }} <span class="ui-caret" aria-hidden="true"></span></summary>
+        <div class="mt-3 space-y-4">
+            {% include "partials/_permit_words.html" with rules=walk.rules %}
+        </div>
+    </details>
+    {% endif %}
+
+    {% if charts %}
+    <div class="space-y-4">
+        {% if asks_permit %}<p class="font-serif text-[14px] text-ink-2">{{ charts|length }} other rule{{ charts|length|pluralize }} test{{ charts|length|pluralize:"s," }} no permit:</p>{% endif %}
+        {% for chart in charts %}{% include "partials/_permit_chart.html" %}{% endfor %}
+    </div>
+    {% endif %}
+
+    {% if walk.root or asks_permit and not permit.is_empty %}
+    <div class="permit-foot">
+        <p>{% if saved_name %}Saved as <strong class="text-ink">{{ saved_name }}</strong>{% elif not permit.is_empty %}Unsaved permit{% endif %}</p>
+        {% if walk.root %}<a class="ui-btn-ghost is-small" data-permit-flowchart target="_blank" rel="noopener"{% if not user.is_authenticated %} title="A free account is required"{% endif %} href="{% url 'web:permit_flowchart' %}?v={{ version_ref }}&amp;{{ permit_query }}">Full page <span aria-hidden="true">&nearr;</span></a>{% endif %}
+        {% if not permit.is_empty %}
+        <button type="button" class="ui-btn-ghost is-small" data-permit-clear>Clear</button>
+        {% if not saved_name %}{% include "partials/_permit_save.html" %}{% endif %}
+        {% endif %}
+    </div>
+    {% endif %}
+</div>

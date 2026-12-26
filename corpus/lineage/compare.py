@@ -23,9 +23,10 @@ Three things live here rather than in the view:
 """
 
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 
+from django.db.models import Q
 from django.urls import reverse
 
 from core.models import CodeEditionProvisionVersion
@@ -95,21 +96,44 @@ def version_ref(version: CodeEditionProvisionVersion) -> VersionRef:
     )
 
 
+def _named_by(ref: VersionRef) -> Q:
+    code, _, edition_id = ref.code_edition.partition("_")
+    return Q(
+        provision__edition__code__code=code,
+        provision__edition__edition_id=edition_id,
+        provision__division=ref.division,
+        provision__provision_id=ref.provision_id,
+        version=ref.version,
+    )
+
+
 def resolve_version_ref(ref: VersionRef) -> CodeEditionProvisionVersion | None:
     """Look up the version a reference names, or ``None``."""
-    code, _, edition_id = ref.code_edition.partition("_")
     return (
         CodeEditionProvisionVersion.objects
         .select_related("provision__edition__code")
-        .filter(
-            provision__edition__code__code=code,
-            provision__edition__edition_id=edition_id,
-            provision__division=ref.division,
-            provision__provision_id=ref.provision_id,
-            version=ref.version,
-        )
+        .filter(_named_by(ref))
         .first()
     )
+
+
+def resolve_version_refs(
+    refs: Iterable[VersionRef],
+) -> dict[VersionRef, CodeEditionProvisionVersion]:
+    """The versions of many references, in one query and without their text.
+
+    An unknown reference is left out.
+    """
+    wanted = Q()
+    for ref in refs:
+        wanted |= _named_by(ref)
+    if not wanted:
+        return {}
+    return {
+        version_ref(version): version
+        for version in CodeEditionProvisionVersion.objects
+        .select_related("provision__edition__code").defer("html").filter(wanted)
+    }
 
 
 @dataclass(frozen=True)

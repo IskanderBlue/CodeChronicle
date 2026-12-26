@@ -352,11 +352,6 @@ rather than an empty page — but they're labelled, not passed off as close.
 
 </div>
 
-{% comment %} The transition rules that apply to every result, one line for the
-   search, below the results. Any other rule is on its cards
-   (corpus.transition_rules.card_rules). {% endcomment %}
-{% if page_transition_rules %}<div class="mt-6">{% include "partials/_transition_rules.html" with rules=page_transition_rules %}</div>{% endif %}
-
 {% comment %}
 Empty state. With the tier split now running before the display limit, an
 empty list means the query genuinely matched nothing this searcher can open —

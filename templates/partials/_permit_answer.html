@@ -1,0 +1,4 @@
+{% comment %} The line of a provision, when the facts of the permit settle it.
+   static/js/permit.js puts it there, inside the Alpine scope of
+   _permit_line.html. Context: `answer`, a corpus.permit_check.LineAnswer. {% endcomment %}{% load permit_tags %}
+{% with check=answer.check %}{% if check.kept %}An {% include "partials/_permit_texts.html" with texts=answer.texts words="earlier text" %} {% include "partials/_permit_rules.html" with rules=answer.rules words="applies" kept=check.kept partial=check.partial %} {% if check.partial %}in part {% endif %}to{% elif check.changes_without_rule %}No transition rule says which text applies to{% else %}This text applies to{% endif %} <button type="button" class="ui-link" @click="openPermit()">your permit</button>{% if answer.older %}, unless the application was before {{ answer.older|date:"Y-m-d"|mono_refs }}{% endif %}.{% endwith %}

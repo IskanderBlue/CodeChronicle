@@ -1,9 +1,9 @@
-"""The four ways to take something out of the product.
+"""The five ways to take something out of the product.
 
 One catalogue, because the list is read for two different jobs and they were
 drifting.  ``web.views.exports`` reads it to decide whether a posted ``kind``
-is real; ``telemetry.insights`` reads it to name the rows of the export table.  A
-fifth export added to only one of those is either silently refused or silently
+is real; ``telemetry.insights`` reads it to name the rows of the export table.  An
+export added to only one of those is either silently refused or silently
 missing from the report, and neither failure says which list was not updated.
 
 Data only, and Django-free, like the rest of ``config``.  The order is
@@ -18,6 +18,7 @@ EXPORT_KINDS: tuple[tuple[str, str, str], ...] = (
     ("provision_pdf", "Provision", "One provision at one date, laid out to print."),
     ("results_csv", "Results CSV", "A result set for auditing a building against a date."),
     ("comparison_pdf", "Comparison", "Two versions and the pairing, laid out to print."),
+    ("flowchart_pdf", "Permit flowchart", "Which text applies to a permit, laid out to print."),
 )
 
 #: The kinds alone, for the "is this a real export?" test.  Derived rather

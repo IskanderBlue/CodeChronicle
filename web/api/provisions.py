@@ -117,12 +117,8 @@ def record_fetch(user: User, version: CodeEditionProvisionVersion) -> bool:
     return created
 
 
-def provision_out(
-    version: CodeEditionProvisionVersion, on: date | None = None
-) -> ProvisionOut:
+def provision_out(version: CodeEditionProvisionVersion) -> ProvisionOut:
     """Project one version onto the API's shape.
-
-    ``on`` is the date of the request, and ``None`` when it named a version.
 
     Named fields only, exactly as ``web.api.schemas.result_out`` does: text reaches
     a caller because somebody decided it should.
@@ -162,7 +158,6 @@ def provision_out(
         ),
         transition_rules=[
             provision_transition_rule_out(notice)
-            # The answer carries no link to the earlier text, so no chain.
-            for notice in notices_for([version], on_date=on, chains={}).get(version.pk, [])
+            for notice in notices_for([version]).get(version.pk, [])
         ],
     )

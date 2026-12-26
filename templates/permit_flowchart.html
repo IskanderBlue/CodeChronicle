@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% comment %} The permit flowchart: the page of its own for the flowchart of the
+   permit check, on the screen and on paper. From
+   web.views.permit_check.permit_flowchart. The boxes come from the partial that the
+   panel uses, so the paper shows what the product shows. {% endcomment %}
+{% block canonical %}{% endblock %}
+{% block content_width %}max-w-[900px]{% endblock %}
+{% block extra_head %}
+<meta name="robots" content="noindex">
+{% include "partials/_print_shell.html" %}
+<style>
+    .walk-row, .walk-to, .walk-end > * { break-inside: avoid; }
+    /* An arrow stays with its next box, but an open fold can go over two sheets. */
+    .walk-below:not(:has(> .walk-branch:not([hidden]))) { break-after: avoid; }
+    section p { break-after: avoid; }
+    @media print {
+        /* The colours of the way are the content, and paper is white. */
+        .walk, .walk * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .walk { display: block; font-size: 12px; }
+        .walk-box > p:first-child { font-size: 13px; }
+        /* The paper is narrower than a screen, but the exits stay beside. */
+        .walk-row { grid-template-columns: minmax(0, 8fr) minmax(0, 6fr); }
+        .walk-sides { margin: 0; padding: 0; }
+        /* A fold is a button on the screen, and words on paper. */
+        [data-permit-fold] { border: 1px solid rgb(var(--ink-3)) !important; }
+        [data-permit-fold][aria-expanded="true"] .print-only { display: none; }
+    }
+</style>
+{% endblock %}
+{% block content %}
+<div class="px-4 py-6 sm:px-8">
+    <div class="print-hide">{% include "partials/_permit_bar_slot.html" %}</div>
+    {% url 'web:permit_flowchart' as page_url %}
+    <div data-permit-flow data-url="{{ page_url }}" data-ref="{{ version_ref }}" hx-target="closest [data-permit-flow]" hx-swap="innerHTML">
+        {% include "partials/_permit_flow.html" %}
+    </div>
+
+    {% include "partials/_crown_attribution.html" %}
+</div>
+{% endblock %}
+{% block extra_js %}{% include "partials/_print_script.html" %}{% endblock %}

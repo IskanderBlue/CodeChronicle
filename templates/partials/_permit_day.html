@@ -1,0 +1,23 @@
+{% comment %} The field for the exact day of the issue or the application.
+   Context: `day`, a corpus.permits.DayField; `permit`; `saved`, the row of the
+   permit or nothing; `url`, the view that hears the day. The field allows only
+   the days that agree with the answers. `in_dialog`: the field is in a modal of
+   the bar, with "Save" and "Cancel". In the flowchart the button does not say
+   "Save", because "Save" there saves the permit. {% endcomment %}
+<form class="permit-day" hx-get="{{ url }}">
+    {% if version_ref %}<input type="hidden" name="v" value="{{ version_ref }}">{% endif %}
+    <input type="hidden" name="kind" value="{{ permit.kind }}">
+    <input type="hidden" name="a" value="{{ permit.write }}">
+    {% if saved %}<input type="hidden" name="saved" value="{{ saved }}">{% endif %}
+    <input type="hidden" name="day_kind" value="{{ day.kind }}">
+    <label>{{ day.label }} <input type="date" name="day" required value="{{ day.value|date:'Y-m-d' }}"{% if day.first %} min="{{ day.first|date:'Y-m-d' }}"{% endif %}{% if day.last %} max="{{ day.last|date:'Y-m-d' }}"{% endif %}></label>
+    {% if in_dialog %}
+    <div class="permit-dialog-row">
+        {% if row.forget_day %}<button type="button" class="ui-btn-ghost is-small" hx-get="{{ url }}?{{ permit_query }}&amp;set={{ row.forget_day }}">I don't know the date</button>{% endif %}
+        <button type="button" class="ui-btn-ghost is-small" data-permit-cancel>Cancel</button>
+        <button type="submit" class="ui-btn is-small">Save</button>
+    </div>
+    {% else %}
+    <button type="submit" class="ui-btn-ghost is-small">Use this date</button>
+    {% endif %}
+</form>

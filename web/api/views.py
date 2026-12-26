@@ -21,7 +21,7 @@ from ninja import NinjaAPI, Schema
 
 from accounts.access import edition_allowed
 from core.models import CodeEdition, EngagementEvent, SearchHistory
-from corpus.transition_rules import merge_notices
+from corpus.transition_rules import merge_notices, notices_for
 from search.formatters.band import parse_iso_date
 from search.service import PROVINCE_NAMES, run_search
 from shared.ip import extract_client_ip, visitor_range
@@ -327,14 +327,15 @@ def search(request: HttpRequest, response: HttpResponse):
     # each is projected onto ``ResultOut``.  Both steps live in ``web.api.schemas``
     # so ``/api/docs`` describes exactly what a caller receives.
     cards = flatten(result["results"])
-    rows = [result_out(card) for card in cards]
+    rules = notices_for([card["version"] for card in cards])
+    rows = [result_out(card, rules.get(card["version"].pk, ())) for card in cards]
     parsed = result["parsed_params"] or {}
     return {
         "success": True,
         "results": rows,
         "transition_rules": [
             transition_rule_out(notice)
-            for notice in merge_notices([card["transition_rules"] for card in cards])
+            for notice in merge_notices(rules.values())
         ],
         "error": None,
         # What ran, not what was asked: an explicit ``date`` or ``province``
@@ -534,7 +535,7 @@ def get_provision(
     record_fetch(request.user, target)
     return {
         "success": True,
-        "results": [provision_out(target, as_of)],
+        "results": [provision_out(target)],
         "error": None,
         "meta": {
             "on": as_of.isoformat() if as_of is not None else None,

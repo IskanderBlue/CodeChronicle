@@ -1,0 +1,26 @@
+{% comment %} The flowchart and its result, for the panel (_permit_check.html) and for
+   the page of the flowchart (_permit_flow.html). A click adds one fact. Context:
+   from web.views.permit_check._walk_context, and `check_url`, the view that hears
+   the click. {% endcomment %}
+<div class="walk" data-permit-walk>
+    {% if walk.root and not permit.is_empty and not hide_answers %}<p class="flow-key"><span class="is-known">Your answers</span>{% if walk.has_open %}<span class="is-open">Not known</span>{% endif %}</p>{% endif %}
+    {% if kinds %}
+    <div class="walk-box {% if permit.kind %}is-known{% else %}is-next{% endif %}">
+        <p>Which permit do you have?</p>
+        <div class="walk-exits print-hide">{% for kind in kinds %}<button type="button" id="permit-kind-{{ kind }}" class="ui-btn-ghost" aria-pressed="{% if kind == permit.kind %}true{% else %}false{% endif %}" hx-get="{{ check_url }}?v={{ version_ref }}&amp;{{ permit_query }}&amp;set_kind={{ kind }}">{{ kind|capfirst }}</button>{% endfor %}</div>
+    </div>
+    {% if permit.kind %}<div class="walk-below has-arrow is-known"><span class="walk-label">{{ permit.kind|capfirst }}</span></div>{% endif %}
+    {% endif %}
+
+    {% with next_box=walk.next_box %}
+    {% if walk.root %}{% include "partials/_permit_box.html" with box=walk.root %}{% endif %}
+    {% if walk.several %}<div class="walk-gap"></div>{% endif %}
+    {% endwith %}
+
+    {% if walk.outcomes %}
+    <div class="walk-end space-y-4" aria-live="polite">
+        {% if walk.several %}<p class="font-serif text-[16px] font-semibold text-ink">One of these texts applies to your permit.</p>{% endif %}
+        {% for outcome in walk.outcomes %}{% include "partials/_permit_outcome.html" with check=outcome.check several=walk.several %}{% endfor %}
+    </div>
+    {% endif %}
+</div>

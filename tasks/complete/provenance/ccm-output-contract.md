@@ -727,12 +727,23 @@ rule. CodeChronicle stores one `TransitionRule` row for each record.
     regulation. `article_ref` is then `null`. OBC 1986 has this form.
 - **`cutoff_date`**, **`as_read_on`**: the day of the change, and the day on
   which the earlier text is read.
-- **`application_deadline`**: the permit application must be made **before**
-  this date, or `null`.
+- **The conditions** are flat keys. An absent key means that the rule does not
+  have the condition. The load stops on an empty condition and on a key that it
+  does not know, so a file with older names cannot load as "no condition".
+  - `permits`: a list of `building`, `demolition`, `plumbing`. Absent: the rule
+    tests no permit.
+  - `permit_issued_before`, `application_before`,
+    `application_drawings_complete_before`: the first day that is too late.
+  - `application_under_earlier_text`: always `true` when present.
+  - `construction_start_months`: the time to start the work after the permit is
+    issued.
+  - `construction_start_by`: the last day in time, inclusive.
+  - The earlier text applies when (the permit was issued in time, or the
+    application meets each `application_*` key) and construction started in
+    time.
+- **`exceptions[]`** (always present): a later article that limits the rule for
+  some provisions (OBC 2006 C 4.1.5.1.(3), glass in guards).
 - **`title`**: `""` when the article that contains the rule has no title.
-- **`period_kind`**: `fixed` (`period_end` has a date) or `indefinite`
-  (`period_end` is `null`).
-- **`construction_start_months`**: the time to start the work, or `null`.
 - **`scope`**: `whole_code`, `provisions`, `amending_regulation` or
   `other_law`.
 - **`prior_kind`**: `same_edition`, `previous_edition` or `other_law`.

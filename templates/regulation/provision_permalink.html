@@ -11,6 +11,9 @@ this page states each string once.
 {% block content_width %}max-w-[1700px]{% endblock %}
 {% block content %}
 <div class="px-4 py-8 sm:px-8">
+    {% comment %} The permit of the reader. static/js/permit.js fills it, because
+       this page is in a shared cache. {% endcomment %}
+    {% include "partials/_permit_bar_slot.html" %}
     {% comment %} Masthead: edition / division / provision. Sits above all three
        columns, but on lg its left edge is indented to align with the central
        (provision) column — 19.5rem = the 18rem nav track + the 1.5rem (gap-6)

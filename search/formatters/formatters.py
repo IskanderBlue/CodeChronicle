@@ -41,8 +41,8 @@ from corpus.lineage.provision_lineage import (
     annotate_lineage_titles,
     resolve_lineage,
 )
+from corpus.permit_check import annotate_permit_lines
 from corpus.provision_levels import CONTAINER_LEVELS
-from corpus.transition_rules import notices_for
 from corpus.verification.verification import base_input, build_rail, consolidations_for
 from data.part_applicability import AREA_UNITS, OCCUPANCY_SHORT
 from search.engine.engine import ref_parts
@@ -1389,26 +1389,6 @@ def _attach_lineage(formatted: List[Dict[str, Any]], user: Any = None) -> None:
         _attach_compare_pair(result)
 
 
-def _attach_transition_rules(
-    formatted: List[Dict[str, Any]], query_date: date | None
-) -> None:
-    """Stamp the transition rules of each version, in one query.
-
-    After ``_attach_lineage``: a rule links to the earlier text, and the
-    predecessors name it when that text is in the previous edition.
-    The page decides later which of them the card states
-    (``corpus.transition_rules.card_rules``).
-    """
-    notices = notices_for(
-        [r["version"] for r in formatted],
-        on_date=query_date,
-        chains={r["provision"].pk: r["amendment_chain"] for r in formatted},
-        predecessors={r["provision"].pk: r["lineage_predecessors"] for r in formatted},
-    )
-    for result in formatted:
-        result["transition_rules"] = notices.get(result["version"].pk, [])
-
-
 def _attach_compare_pair(result: Dict[str, Any]) -> None:
     """Stamp the comparison the "Compare versions" control opens.
 
@@ -1473,7 +1453,7 @@ def format_search_results(
         for result in results
     ]
     _attach_lineage(formatted, user)
-    _attach_transition_rules(formatted, parsed_query_date)
+    annotate_permit_lines([r["version"] for r in formatted], edition_gate(user))
     _attach_cited_by(formatted)
     formatted.sort(key=lambda item: item.get("score", 0), reverse=True)
     grouped = group_formatted_results(formatted, query_date=parsed_query_date)

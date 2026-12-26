@@ -28,9 +28,10 @@
                 else img.addEventListener("load", function () { size(box); });
             });
 
-        var button = document.querySelector("[data-print-button]");
-        if (!button) return;
-        button.addEventListener("click", function () {
+        // On the document: the flowchart page replaces its button on each answer.
+        document.addEventListener("click", function (event) {
+            var button = event.target.closest("[data-print-button]");
+            if (!button) return;
             var pending = Array.prototype.slice.call(document.images)
                 .filter(function (i) { return !i.complete; });
             if (!pending.length) { window.print(); return; }

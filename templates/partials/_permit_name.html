@@ -1,0 +1,15 @@
+{% comment %} The name of a permit, in a small modal. The button that opens it is
+   the element before it, and static/js/permit.js puts "Save" on that button.
+   Context: `name`, the text in the field; `action`; and for a new permit
+   `new_permit`, the corpus.permits.Permit to save. {% endcomment %}
+<dialog class="permit-dialog" aria-label="Name of the permit" data-permit-dialog>
+    <form hx-post="{{ action }}" hx-swap="none" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+        {% if new_permit %}<input type="hidden" name="kind" value="{{ new_permit.kind }}">
+        <input type="hidden" name="a" value="{{ new_permit.write }}">{% endif %}
+        <label>Name <input type="text" name="name" maxlength="120" autocomplete="off" value="{{ name }}"></label>
+        <div class="permit-dialog-row">
+            <button type="button" class="ui-btn-ghost is-small" data-permit-cancel>Cancel</button>
+            <button type="submit" class="ui-btn is-small" data-permit-primary>Save</button>
+        </div>
+    </form>
+</dialog>

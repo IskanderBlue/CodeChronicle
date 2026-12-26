@@ -40,6 +40,26 @@
         color: var(--ink-3);
     }
 
+    /* The header's label/value pairs. A component class, not
+       `grid-cols-[auto_1fr]`: an arbitrary Tailwind utility does not exist
+       until a build rescans this file, and until then the grid silently
+       collapses to one column and every label sits above its value. */
+    .print-facts {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        column-gap: 1rem;
+        row-gap: 0.25rem;
+        margin-top: 0.75rem;
+        font-size: 12px;
+    }
+    .print-facts > dt {
+        font-family: "JetBrains Mono", ui-monospace, monospace;
+        font-size: 10px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: rgb(var(--ink-3));
+    }
+
     .print-hint { break-after: avoid; page-break-after: avoid; }
 
     /* The state marker on the tables toggle: a filled box reads as "on" at a

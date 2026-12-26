@@ -600,8 +600,8 @@ document that changed. Full reasoning:
 
 ## Exports
 
-Four ways to take something out of the product, all shipped at once and all
-instrumented, because we could not guess which one a code consultant reaches
+Five ways to take something out of the product. The first four shipped at once.
+All are instrumented, because we could not guess which one a code consultant reaches
 for. Each records an `EngagementEvent.EventType.EXPORT` with `context.kind`;
 `/insights/` shows the counts (`telemetry.insights.export_counts`), and
 `tasks/b-exports-60-day-review.md` is the promise to read them on 3 October
@@ -613,12 +613,13 @@ for. Each records an `EngagementEvent.EventType.EXPORT` with `context.kind`;
 | `provision_pdf` | `/provision/…/print/` — the `for_print` branch of `provision_permalink` |
 | `results_csv` | `web.views.exports.results_csv` |
 | `comparison_pdf` | `/compare/print/` — the `for_print` branch of `compare_versions` |
+| `flowchart_pdf` | The print button of `/permit-flowchart/` (`permit_flowchart`), the page that the permit check links |
 
-Rules that hold across all four:
+Rules that hold across all five:
 
 - **The gate is the gate** (`accounts/access.py`), on the read path and the write
   path both. A refusal must never also be counted as value delivered.
-- **The citation is open to everybody**; the other three need a free account.
+- **The citation is open to everybody**; the other four need a free account.
   A citation carries our URL into somebody else's document, which is the point
   of it; the rest are work product.
 - **Every export states its retrieval date.**

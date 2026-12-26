@@ -1,0 +1,34 @@
+{% comment %} What the page of the permit flowchart shows, without the frame. A click
+   loads only this again. From web.views.permit_check.permit_flowchart. {% endcomment %}{% load permit_tags %}
+{% url 'web:permit_flowchart' as check_url %}
+<header class="border-b-[3px] border-double border-rule pb-4">
+    <p class="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-3">{{ code_display_name }}{% if provision.division %} &middot; Division {{ provision.division }}{% endif %}</p>
+    <h1 class="mt-2 font-serif text-[26px] leading-tight text-ink">Permit flowchart</h1>
+    <p class="mt-1 font-serif text-[16px] text-ink-2">Which text of <a href="{{ version_path }}" class="ui-link font-mono text-[14px] font-semibold">{{ provision.provision_id }}</a>{% if version.title %} <span class="italic">({{ version.title }})</span>{% endif %} applies to a {% if permit.kind %}{{ permit.kind }} {% endif %}permit</p>
+    <dl class="print-facts">
+        <dt>This text</dt><dd class="text-ink">{{ window_phrase|mono_refs }}</dd>
+        {% if not hide_answers and not permit.is_empty %}
+        {% if saved_name %}<dt>Permit</dt><dd class="text-ink">{{ saved_name }}</dd>{% endif %}
+        <dt>Facts</dt><dd class="text-ink">{% for row in permit.rows %}<p>{% if row.unknown %}Not known: {% endif %}{{ row.text|mono_refs }}</p>{% endfor %}</dd>
+        {% endif %}
+        <dt>Retrieved</dt><dd class="text-ink">{{ retrieved|date:"Y-m-d"|mono_refs }} from <span class="break-all">{{ site_origin }}{{ version_path }}</span></dd>
+    </dl>
+</header>
+
+<div class="mt-6">{% include "partials/_permit_walk.html" %}
+    {% if walk and not walk.root %}<p class="font-serif text-[15px] text-ink">The answers do not change the text that applies.</p>{% endif %}
+</div>
+
+{% comment %} Screen only. A toggle is a link, because it loads the page again. {% endcomment %}
+<div id="print-controls" class="print-hide mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 border border-rule px-4 py-3">
+    {% if answers_toggle_query %}<a data-permit-flowchart href="?{{ answers_toggle_query }}#print-controls" class="ui-link text-[13px]"><span class="print-toggle-mark{% if not hide_answers %} is-on{% endif %}" aria-hidden="true"></span>Show the answers of the permit<span class="sr-only"> ({% if not hide_answers %}on{% else %}off{% endif %})</span></a>{% endif %}
+    {% if walk.rules %}<a data-permit-flowchart href="?{{ rules_toggle_query }}#print-controls" class="ui-link text-[13px]"><span class="print-toggle-mark{% if rules %} is-on{% endif %}" aria-hidden="true"></span>Show the words of the rule{{ walk.rules|length|pluralize }}<span class="sr-only"> ({% if rules %}on{% else %}off{% endif %})</span></a>{% endif %}
+    <button type="button" data-print-button class="ui-btn ml-auto" hx-post="{% url 'web:record_export' %}" hx-swap="none" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}' hx-vals='{"kind": "flowchart_pdf", "v": "{{ version_ref }}"}'>Print or save as PDF</button>
+</div>
+
+{% if walk.rules and rules %}
+<section class="mt-6 border-t border-rule pt-4">
+    <h2 class="font-serif text-[16px] font-semibold text-ink">The words of the rule{{ walk.rules|length|pluralize }}</h2>
+    <div class="mt-3 space-y-4">{% include "partials/_permit_words.html" with rules=walk.rules %}</div>
+</section>
+{% endif %}

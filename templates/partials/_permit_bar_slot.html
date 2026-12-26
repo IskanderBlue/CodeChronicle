@@ -1,0 +1,1 @@
+<div data-permit-bar data-url="{% url 'web:permit_bar' %}" data-lines-url="{% url 'web:permit_lines' %}"{% if user.is_authenticated %} data-signed-in data-save-url="{% url 'web:save_permit' %}" data-select-url="{% url 'web:select_permit' %}"{% endif %}></div>

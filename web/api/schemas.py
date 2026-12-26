@@ -23,6 +23,7 @@ which is the thing a caller can cite, count and loop over.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import date
 from typing import Any
 
@@ -91,15 +92,23 @@ class TransitionRuleOut(Schema):
     cutoff_date: date
     #: The earlier text applies as it read on this day.
     as_read_on: date
-    #: With drawings completed before ``cutoff_date``, the application must be
-    #: made **before** this date. ``null`` when the rule has no such route.
-    application_deadline: date | None
-    #: "fixed" (it ends on ``period_end``) or "indefinite" (it ends with the
-    #: permit, the order or the appeal).
-    period_kind: str
-    period_end: date | None
+    # The conditions. The earlier text applies when the permit was issued in
+    # time, **or** the application meets each ``application_*`` condition,
+    # **and** construction started in time. ``null`` (or ``false``): the rule
+    # does not have the condition. Each ``*_before`` date is the first day that
+    # is too late.
+    #: "building", "demolition", "plumbing". Empty: the rule tests no permit.
+    permits: list[str]
+    permit_issued_before: date | None
+    application_before: date | None
+    #: The drawings must be substantially complete before this date.
+    application_drawings_complete_before: date | None
+    #: The application must be made under the earlier text.
+    application_under_earlier_text: bool
     #: Construction must start within this many months of the permit.
     construction_start_months: int | None
+    #: Construction must start on or before this day.
+    construction_start_by: date | None
     #: "whole_code", "provisions", "amending_regulation" or "other_law".
     scope: str
     #: "same_edition", "previous_edition" or "other_law".
@@ -156,7 +165,7 @@ class ResultOut(Schema):
     matched_terms_indirect: list[str]
     version: VersionOut
     #: The rules in ``transition_rules`` of this response that apply to this
-    #: version on the search date. A rule id is unique in one ``edition``.
+    #: version. A rule id is unique in one ``edition``.
     transition_rule_ids: list[str]
 
 
@@ -193,10 +202,13 @@ def _rule_fields(notice: RuleNotice) -> dict[str, Any]:
         "conditions": notice.conditions,
         "cutoff_date": rule.cutoff_date,
         "as_read_on": rule.as_read_on,
-        "application_deadline": rule.application_deadline,
-        "period_kind": rule.period_kind,
-        "period_end": rule.period_end,
+        "permits": rule.permits,
+        "permit_issued_before": rule.permit_issued_before,
+        "application_before": rule.application_before,
+        "application_drawings_complete_before": rule.application_drawings_complete_before,
+        "application_under_earlier_text": rule.application_under_earlier_text,
         "construction_start_months": rule.construction_start_months,
+        "construction_start_by": rule.construction_start_by,
         "scope": rule.scope,
         "prior_kind": rule.prior_kind,
         "prior_law": rule.prior_law,
@@ -231,7 +243,7 @@ def _version_out(card: dict[str, Any]) -> VersionOut:
     )
 
 
-def result_out(card: dict[str, Any]) -> ResultOut:
+def result_out(card: dict[str, Any], rules: Sequence[RuleNotice] = ()) -> ResultOut:
     """Project one formatted result onto the API's shape.
 
     Reads the formatted card rather than the raw search hit, so the API and the
@@ -260,7 +272,7 @@ def result_out(card: dict[str, Any]) -> ResultOut:
         matched_terms=list(card.get("matched_terms") or []),
         matched_terms_indirect=list(card.get("matched_terms_indirect") or []),
         version=_version_out(card),
-        transition_rule_ids=[n.rule.rule_id for n in card["transition_rules"]],
+        transition_rule_ids=[notice.rule.rule_id for notice in rules],
     )
 
 
@@ -325,8 +337,7 @@ class ProvisionOut(Schema):
     is_container: bool
     tables: list[TableOut]
     version: VersionOut
-    #: The rules that may keep an earlier text in effect: those that apply on
-    #: ``on``, or every rule of the version when the request names a version.
+    #: The rules that may keep an earlier text in effect.
     transition_rules: list[ProvisionTransitionRuleOut]
 
 

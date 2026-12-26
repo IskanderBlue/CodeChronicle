@@ -1,0 +1,6 @@
+{% comment %} "Save" for a permit that is not saved, in the bar and in the panel.
+   Context: `permit`, `may_save`, `user`. {% endcomment %}
+{% if not user.is_authenticated %}<a class="ui-btn is-small" data-permit-login href="{% url 'account_login' %}">Save</a>
+{% elif may_save %}{% url 'web:save_permit' as save_url %}<button type="button" class="ui-btn is-small" data-permit-open="same-spot">Save</button>
+{% include "partials/_permit_name.html" with action=save_url name=permit.default_name new_permit=permit %}
+{% else %}<a class="ui-btn is-small" href="{% url 'web:pricing' %}" title="A free account can save one permit">Save</a>{% endif %}

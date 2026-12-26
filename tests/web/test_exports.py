@@ -150,7 +150,7 @@ class TestTheInsightsTable:
     def test_every_kind_has_a_row_even_at_zero(self, corpus):
         rows = export_counts()
         assert [r["kind"] for r in rows] == [
-            "citation", "provision_pdf", "results_csv", "comparison_pdf",
+            "citation", "provision_pdf", "results_csv", "comparison_pdf", "flowchart_pdf",
         ]
         # A missing line would read as "not built yet", which is the opposite
         # of the finding the table exists to report.

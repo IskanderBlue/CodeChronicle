@@ -54,7 +54,7 @@ from web.views.regulation import locked_edition_response, provenance_result
 CITATION_FORMATS = frozenset({LEGAL, REPORT, REFERENCE})
 
 
-def _version_from_request(request: HttpRequest) -> Any:
+def version_from_request(request: HttpRequest) -> Any:
     """Resolve ``?v=OBC_2006/B/3.2.5.7./v0`` into a version, or ``None``.
 
     One reference parameter rather than four, because it is the same string
@@ -76,7 +76,7 @@ def citation_panel(request: HttpRequest) -> HttpResponse:
 
     Nothing is recorded here: opening a menu is not an export.  The copy is.
     """
-    version = _version_from_request(request)
+    version = version_from_request(request)
     if version is None:
         return HttpResponseBadRequest("Unknown provision version.")
 
@@ -263,7 +263,7 @@ def record_export(request: HttpRequest) -> HttpResponse:
             return HttpResponseBadRequest("Unknown citation format.")
         context["format"] = fmt
 
-    version = _version_from_request(request)
+    version = version_from_request(request)
     object_id = None
     if version is not None:
         provision = version.provision

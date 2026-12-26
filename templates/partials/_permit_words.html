@@ -1,0 +1,8 @@
+{% comment %} The words of each transition rule. Context: `rules`, a list of
+   corpus.transition_rules.RuleNotice. {% endcomment %}
+{% for rule in rules %}
+<section class="border-l-[3px] border-rule pl-3">
+    <p class="font-mono text-[11px]"><a href="{{ rule.source_url }}" class="ui-cite">{{ rule.source_label }}</a>{% if rule.rule.title %} <span class="text-ink-3">&middot; {{ rule.rule.title }}</span>{% endif %}</p>
+    <blockquote class="mt-1 whitespace-pre-line font-serif text-[13px] leading-[1.5] text-ink-2">{{ rule.rule.provision_quote }}</blockquote>
+</section>
+{% endfor %}

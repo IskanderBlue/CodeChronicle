@@ -1,0 +1,3 @@
+{% comment %} What applies at one end of the flowchart. Context: `lines`, a list of
+   corpus.permit_check.EndLine. {% endcomment %}{% load permit_tags %}
+{% for line in lines %}<p>{% if line.url %}<a href="{{ line.url }}" class="ui-link font-ref text-[11px]">{{ line.text|mono_refs }}</a>{% else %}{{ line.text|mono_refs }}{% endif %}{% if line.note %} <span class="text-ink-3">({{ line.note }})</span>{% endif %}</p>{% endfor %}

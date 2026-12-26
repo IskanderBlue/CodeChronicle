@@ -434,7 +434,7 @@ class EngagementEvent(models.Model):
         RATE_LIMIT_BLOCK = "rate_limit_block", "Rate limit block"
         # A reader took something out of the product and put it in their own
         # work.  ``context.kind`` is one of citation / provision_pdf /
-        # results_csv / comparison_pdf, and the citation kind also carries
+        # results_csv / comparison_pdf / flowchart_pdf, and the citation kind also carries
         # ``context.format``.  All four exports were built at once because we
         # could not guess which one a consultant reaches for, and asking
         # produces an opinion rather than a measurement — so the kind is the
@@ -822,6 +822,44 @@ class ApiKey(models.Model):
         if self.revoked_at is None:
             self.revoked_at = timezone.now()
             self.save(update_fields=["revoked_at"])
+
+
+class SavedPermit(models.Model):
+    """A permit that a reader saved, for the check of the transition rules.
+
+    ``facts`` is the string of :class:`corpus.permits.Permit`.  The database
+    does not read it: a new kind of fact needs no migration.
+    """
+
+    # Auto pk, plugin-only — declared for Pyright.
+    id: int
+
+    MAX_NAME = 120
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="saved_permits")
+    #: The words of the reader.  Empty: the page makes a name from the facts, so
+    #: the name follows them.
+    name = models.CharField(max_length=MAX_NAME, blank=True, default="")
+    #: "building", "demolition" or "plumbing".  Empty: not known.
+    kind = models.CharField(max_length=20, blank=True, default="")
+    facts = models.TextField(blank=True, default="")
+    #: The one that every tab and device of the account uses.
+    selected = models.BooleanField(default=False)
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "saved_permits"
+        ordering = ["created_at", "pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user"], condition=models.Q(selected=True),
+                name="one_selected_permit_per_user",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.user.email}: permit {self.pk}"
 
 
 class ProvisionFetch(models.Model):
@@ -1931,10 +1969,6 @@ class TransitionRule(models.Model):
     to each version row, so the quotations would repeat in each row.
     """
 
-    class PeriodKind(models.TextChoices):
-        FIXED = "fixed", "Ends on a calendar date"
-        INDEFINITE = "indefinite", "Ends with the permit, the order or the appeal"
-
     class Scope(models.TextChoices):
         WHOLE_CODE = "whole_code", "The whole code"
         PROVISIONS = "provisions", "Named provisions"
@@ -1966,10 +2000,22 @@ class TransitionRule(models.Model):
     title = models.CharField(max_length=500, blank=True, default="")
     cutoff_date = models.DateField()
     as_read_on = models.DateField()
-    application_deadline = models.DateField(null=True, blank=True)
-    period_kind = models.CharField(max_length=20, choices=PeriodKind.choices)
-    period_end = models.DateField(null=True, blank=True)
+    # The conditions.  An empty field means that the rule does not have the
+    # condition.  The earlier text applies when the permit was issued in time,
+    # or the application meets each ``application_*`` field, and construction
+    # started in time.  Each ``*_before`` date is the first day that is too
+    # late.  ``corpus.permit_check`` asks the questions.
+    #: "building", "demolition", "plumbing".  Empty: the rule tests no permit.
+    permits = models.JSONField(default=list, blank=True)
+    permit_issued_before = models.DateField(null=True, blank=True)
+    application_before = models.DateField(null=True, blank=True)
+    application_drawings_complete_before = models.DateField(null=True, blank=True)
+    application_under_earlier_text = models.BooleanField(default=False)
     construction_start_months = models.PositiveSmallIntegerField(null=True, blank=True)
+    #: The last day in time, not the first day that is too late.
+    construction_start_by = models.DateField(null=True, blank=True)
+    #: Later articles that limit this rule for some provisions, as CCM gives them.
+    exceptions = models.JSONField(default=list, blank=True)
     scope = models.CharField(max_length=30, choices=Scope.choices)
     prior_kind = models.CharField(max_length=20, choices=PriorKind.choices)
     prior_law = models.CharField(max_length=300, blank=True, default="")

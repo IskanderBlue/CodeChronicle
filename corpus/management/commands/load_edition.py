@@ -39,6 +39,7 @@ from core.models import (
 )
 from core.provision_notes import normalize_loaded_notes
 from corpus.cross_refs import assign_occurrences
+from corpus.permits import KINDS
 from data.code_metadata import DISPLAY_NAMES
 
 logger = Logger(__name__)
@@ -63,6 +64,52 @@ _REGULATION_KEYS = (
     "reg_id", "role", "amends", "filed_date", "effective_date", "source_doc",
     "source_url", "source_kind", "reg_clauses", "notes", "commencement",
 )
+
+
+#: The keys of a ``transition_rules[]`` record that each record has.
+_RULE_KEYS = frozenset({
+    "rule_id", "article_ref", "subsection", "title", "cutoff_date", "as_read_on", "scope",
+    "prior_kind", "prior_law", "targets", "exclusions", "exceptions", "provision_quote",
+})
+#: The conditions.  An absent key means that the rule does not have the condition.
+_RULE_CONDITIONS = frozenset({
+    "permits", "permit_issued_before", "application_before",
+    "application_drawings_complete_before", "application_under_earlier_text",
+    "construction_start_months", "construction_start_by",
+})
+#: The other keys that a record can have.
+_RULE_OPTIONAL_KEYS = frozenset({"reg_clause_ref", "amending_regulation", "revoked_only"})
+
+
+def _check_rule_keys(rule_id: str, rule: dict[str, Any]) -> None:
+    """Raise on a key that this loader does not know.
+
+    An absent condition means "no condition".  So a file with an older or a
+    newer name for a condition would load as a rule with fewer conditions, and
+    the product would then give a wrong answer about a permit.
+    """
+    unknown = rule.keys() - _RULE_KEYS - _RULE_CONDITIONS - _RULE_OPTIONAL_KEYS
+    if unknown:
+        raise CommandError(f"Transition rule {rule_id!r} has unknown keys: {sorted(unknown)}.")
+    missing = _RULE_KEYS - rule.keys()
+    if missing:
+        raise CommandError(f"Transition rule {rule_id!r} has no {sorted(missing)}.")
+    empty = [key for key in sorted(_RULE_CONDITIONS & rule.keys()) if not rule[key]]
+    if empty:
+        raise CommandError(
+            f"Transition rule {rule_id!r} has an empty condition {empty}; "
+            "a rule without the condition must not have the key."
+        )
+    permits = set(rule.get("permits", []))
+    if permits - set(KINDS):
+        raise CommandError(
+            f"Transition rule {rule_id!r} has unknown permits: {sorted(permits - set(KINDS))}."
+        )
+    tests_permit = bool({"permit_issued_before", "application_before"} & rule.keys())
+    if bool(permits) != tests_permit:
+        raise CommandError(
+            f"Transition rule {rule_id!r}: permits and the dates of the permit do not agree."
+        )
 
 
 def _check_regulation(reg_data: dict[str, Any]) -> None:
@@ -1160,6 +1207,7 @@ class Command(BaseCommand):
         rows: list[TransitionRule] = []
         for rule in rules:
             rule_id = rule["rule_id"]
+            _check_rule_keys(rule_id, rule)
             article_ref = rule.get("article_ref")
             clause_ref = rule.get("reg_clause_ref")
             if (article_ref is None) == (clause_ref is None):
@@ -1182,7 +1230,6 @@ class Command(BaseCommand):
                     f"{article_ref or clause_ref!r} is not in the edition."
                 )
             for field, choices in (
-                ("period_kind", TransitionRule.PeriodKind),
                 ("scope", TransitionRule.Scope),
                 ("prior_kind", TransitionRule.PriorKind),
             ):
@@ -1198,10 +1245,16 @@ class Command(BaseCommand):
                 title=rule["title"],
                 cutoff_date=_require_date(rule["cutoff_date"], f"{rule_id}.cutoff_date"),
                 as_read_on=_require_date(rule["as_read_on"], f"{rule_id}.as_read_on"),
-                application_deadline=_parse_date(rule["application_deadline"]),
-                period_kind=rule["period_kind"],
-                period_end=_parse_date(rule["period_end"]),
-                construction_start_months=rule["construction_start_months"],
+                permits=rule.get("permits", []),
+                permit_issued_before=_parse_date(rule.get("permit_issued_before")),
+                application_before=_parse_date(rule.get("application_before")),
+                application_drawings_complete_before=_parse_date(
+                    rule.get("application_drawings_complete_before")
+                ),
+                application_under_earlier_text=rule.get("application_under_earlier_text", False),
+                construction_start_months=rule.get("construction_start_months"),
+                construction_start_by=_parse_date(rule.get("construction_start_by")),
+                exceptions=rule["exceptions"],
                 scope=rule["scope"],
                 prior_kind=rule["prior_kind"],
                 prior_law=rule["prior_law"],

@@ -19,6 +19,9 @@ Disallow: /api/
 # navigation, so an indexed one is a dead end for a visitor.
 Disallow: /search-results/
 Disallow: /viewer/
+Disallow: /permit-check/
+Disallow: /permit-flowchart/
+Disallow: /permits/
 
 # The exhibits.  Every provision page links its own print route, so a crawler
 # walking the corpus asks for both.  An anonymous request is redirected to the

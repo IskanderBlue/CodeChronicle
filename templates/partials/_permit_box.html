@@ -1,0 +1,32 @@
+{% comment %} One box of the flowchart, its exits, and then the next box: this
+   partial includes itself. An exit that the permit does not take is on the right.
+   It names the text, or it is a fold that loads more boxes on a click, below the
+   box. The main arrow goes on at the left of them. Context: `box`, a
+   corpus.permit_check.Box; `branch_query`; and in the panel `check_url`,
+   `version_ref`, `permit`, `permit_query`, `saved`, `next_box`. On paper
+   the controls are words. {% endcomment %}{% load permit_tags %}
+<div class="walk-row" data-permit-box>
+    <div class="walk-box{% if box.state %} is-{{ box.state }}{% elif box.exits %} is-next{% endif %}"{% if changed and box.key == next_box.key %} x-data x-init="$el.scrollIntoView({ block: 'nearest' })"{% endif %}>
+        <p>{{ box.text|mono_refs }}</p>
+        {% if box.exits and not permit.is_empty %}<p class="walk-note print-only">{% if box.chosen == "Yes" or box.chosen == "No" %}Your answer: <strong>{{ box.chosen }}</strong>{% elif box.chosen %}Not known{% else %}Not answered{% endif %}</p>{% endif %}
+        {% if box.exits %}<div class="walk-exits print-hide">{% for exit in box.exits %}<button type="button" id="permit-exit-{{ box.number }}-{{ forloop.counter }}" class="ui-btn-ghost" aria-pressed="{% if exit.chosen %}true{% else %}false{% endif %}" hx-get="{{ check_url }}?v={{ version_ref }}&amp;{{ permit_query }}&amp;set={{ exit.fact }}">{{ exit.label }}</button>{% endfor %}</div>{% endif %}
+        {% if box.day %}<div class="print-hide">{% include "partials/_permit_day.html" with day=box.day url=check_url saved=saved %}</div>{% endif %}
+    </div>
+    {% if box.beside %}
+    <div class="walk-sides">
+        {% for side in box.beside %}
+        <div class="walk-side{% if side.state %} is-{{ side.state }}{% endif %}">
+            <span class="walk-out">{{ side.label }}</span>
+            <div class="walk-{% if side.more %}fold{% else %}to{% endif %}">{% if side.more %}<button type="button" class="ui-btn-ghost is-small" aria-expanded="{% if side.opened %}true{% else %}false{% endif %}" data-permit-fold="{{ side.label|lower }}" data-way="{{ side.branch }}"{% if not side.opened %} hx-get="{% url 'web:permit_branch' %}?{{ branch_query }}&amp;b={{ side.branch }}" hx-trigger="click once" hx-target="next [data-permit-branch={{ side.label|lower }}]" hx-swap="innerHTML"{% endif %}><span>{% if side.more > 1 %}Up to {% endif %}{{ side.more }} more question{{ side.more|pluralize }}<span class="print-only is-inline">, not shown</span></span> <span class="ui-caret print-hide" aria-hidden="true"></span></button>{% else %}{% include "partials/_permit_end.html" with lines=side.end %}{% endif %}</div>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+</div>
+<div class="walk-below{% if box.down %} has-arrow{% if box.down.state %} is-{{ box.down.state }}{% endif %}{% endif %}">
+    {% if box.down %}<span class="walk-label">{{ box.down.label }}</span>{% endif %}
+    {% for side in box.beside %}{% if side.more %}<div class="walk-branch" data-permit-branch="{{ side.label|lower }}" data-label="{{ side.label|lower }}"{% if not side.opened %} hidden{% endif %}>{% if side.opened %}{% include "partials/_permit_box.html" with box=side.opened %}{% endif %}</div>{% endif %}{% endfor %}
+    {% for side in box.nested %}<div class="walk-branch is-{{ side.state }}" data-label="{{ side.label|lower }}">{% include "partials/_permit_box.html" with box=side.box %}</div>{% endfor %}
+</div>
+{% if box.down.box %}{% include "partials/_permit_box.html" with box=box.down.box %}
+{% elif box.down.end and box.down.state != "known" or box.down.end and not walk.outcomes %}<div class="walk-to{% if box.down.state %} is-{{ box.down.state }}{% endif %}">{% include "partials/_permit_end.html" with lines=box.down.end %}</div>{% endif %}

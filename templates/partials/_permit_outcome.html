@@ -1,0 +1,40 @@
+{% comment %} One text that can apply to a permit. Context: `outcome`, a
+   corpus.permit_check.Outcome, its `check`, and `several` when the reader does
+   not know enough for one answer. {% endcomment %}{% load permit_tags %}
+<div class="space-y-2{% if several %} border-l-[3px] border-rule pl-3{% endif %}" data-permit-result="{% if check.kept %}earlier{% elif check.changes_without_rule %}no-rule{% else %}this{% endif %}">
+    {% if several %}
+    {% if outcome.otherwise %}<p class="font-serif text-[14px] text-ink-2">In every other case:</p>
+    {% elif outcome.ways %}<p class="font-serif text-[14px] text-ink-2">If {{ outcome.ways|join:"; or if "|mono_refs }}:</p>{% endif %}
+    {% if not check.kept %}<p class="font-serif text-[15px] font-semibold text-ink">{% if print_mode %}This text, from {{ version.effective_date|date:"Y-m-d"|mono_refs }}{% else %}The text on this page{% endif %}</p>{% endif %}
+    {% elif check.kept %}
+    <p class="font-serif text-[16px] font-semibold text-ink">An earlier text applies to {% if check.partial %}a part of this provision{% else %}your permit{% endif %}.</p>
+    {% elif check.changes_without_rule %}
+    <p class="font-serif text-[16px] font-semibold text-ink">No transition rule covers this change.</p>
+    {% else %}
+    <p class="font-serif text-[16px] font-semibold text-ink">This text applies to your permit.</p>
+    {% endif %}
+
+    {% for kept in check.kept %}
+    <div class="space-y-2">
+        {% if kept.because %}<p class="font-serif text-[14px] text-ink-2">Why: {{ kept.because|mono_refs }}.</p>{% endif %}
+        {% if kept.notice.qualifiers %}
+        <p class="font-serif text-[14px] text-ink-2">The rule names only {{ kept.notice.qualifiers|join:", "|mono_refs }}.</p>
+        {% endif %}
+        {% for limit in kept.limits %}<p class="font-serif text-[14px] text-ink-2">{{ limit|mono_refs }}</p>{% endfor %}
+        {% for text in kept.texts %}
+        <div class="border border-rule p-3">
+            <p class="font-mono text-[11px] text-ink">{% if text.locked %}{{ text.label }} &mdash; <a href="{% url 'web:pricing' %}" class="ui-link">Available on Pro</a>{% elif text.url %}<a href="{{ text.url }}" class="ui-link">{{ text.label }}</a>{% else %}{{ text.label }}{% endif %}</p>
+            {% if text.missing %}<p class="mt-1 font-serif text-[13.5px] text-ink-2">{{ text.missing|mono_refs }}</p>{% endif %}
+            {% if text.text_url %}<div class="mt-2" hx-get="{{ text.text_url }}" hx-trigger="load" hx-target="this" hx-swap="innerHTML"><p class="text-[12px] italic text-ink-3">Loading the text&hellip;</p></div>{% endif %}
+        </div>
+        {% endfor %}
+        <p class="font-mono text-[11px] text-ink-3">The rule is {% for notice in kept.through %}<a href="{{ notice.source_url }}" class="ui-cite">{{ notice.source_label }}</a>, and then {% endfor %}<a href="{{ kept.notice.source_url }}" class="ui-cite">{{ kept.notice.source_label }}</a></p>
+    </div>
+    {% endfor %}
+
+    {% if check.partial %}<p class="font-serif text-[14px] text-ink-2">This text applies to the rest.</p>{% endif %}
+
+    {% if check.changes_without_rule %}
+    <p class="border-l-[3px] border-secondary pl-3 font-serif text-[14px] text-ink-2" data-permit-no-rule>The text changed on {% for day in check.changes_without_rule %}{{ day|date:"Y-m-d"|mono_refs }}{% if not forloop.last %}, {% endif %}{% endfor %}, after your permit. No rule says which text applies to an earlier permit. Look for permit dates in the text.</p>
+    {% endif %}
+</div>

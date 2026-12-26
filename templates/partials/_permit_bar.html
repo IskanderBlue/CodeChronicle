@@ -1,0 +1,56 @@
+{% comment %} The permit that the reader uses, from web.views.permits.permit_bar.
+   static/js/permit.js stores each change and loads this again. Each control
+   opens a modal, the <dialog> after it, so the bar never changes its shape. The
+   bar is one row: the script hides the facts that do not fit behind "+2 more". The
+   list is not a <select>: the browser draws that list, with its own colours. {% endcomment %}{% load permit_tags %}
+<div class="permit-bar" role="region" aria-label="Your permit"{% if active or selected %} data-active{% endif %}{% if may_save %} data-may-save{% endif %}{% if user.is_authenticated %} hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'{% endif %} hx-swap="none">
+    <div class="permit-pick">
+        <span>Permit</span>
+        <button type="button" class="ui-btn-ghost is-small" data-permit-open aria-haspopup="dialog"><span>{% if active %}Unsaved permit{% elif selected %}{{ selected_name }}{% else %}None{% endif %}</span> <span class="ui-caret" aria-hidden="true"></span></button>
+        <dialog class="permit-dialog is-list" aria-label="Select a permit" data-permit-dialog>
+            <button type="button" data-permit-select="" aria-pressed="{% if active or selected %}false{% else %}true{% endif %}">None</button>
+            {% if in_browser %}<button type="button" data-permit-select="browser" aria-pressed="{% if active %}true{% else %}false{% endif %}">Unsaved permit</button>{% endif %}
+            {% for row in saved_permits %}<button type="button" data-permit-select="{{ row.pk }}" aria-pressed="{% if row.pk == selected.pk %}true{% else %}false{% endif %}">{{ row.name }}</button>{% endfor %}
+        </dialog>
+    </div>
+
+    {% if active or selected %}
+    {% url 'web:permit_bar' as bar_url %}
+    <ul>
+        {% for row in permit.rows %}
+        <li data-permit-row>
+            <button type="button" class="ui-btn-ghost is-small{% if row.unknown %} is-unknown{% endif %}" data-permit-open aria-haspopup="dialog" title="{% if row.unknown %}Not known: {% endif %}{{ row.text }}">{{ row.short|mono_refs }}</button>
+            {% include "partials/_permit_fact.html" %}
+        </li>
+        {% empty %}
+        <li class="text-ink-3">Click &ldquo;your permit&rdquo; on a provision to add the dates.</li>
+        {% endfor %}
+        {% if permit.rows|length > 1 %}
+        <li data-permit-more hidden>
+            <button type="button" class="ui-btn-ghost is-small" data-permit-open aria-haspopup="dialog"></button>
+            <dialog class="permit-dialog is-list" aria-label="The facts of this permit" data-permit-dialog>
+                {% for row in permit.rows %}<button type="button" data-permit-open aria-haspopup="dialog">{% if row.unknown %}Not known: {% endif %}{{ row.text|mono_refs }}</button>
+                {% include "partials/_permit_fact.html" %}{% endfor %}
+            </dialog>
+        </li>
+        {% endif %}
+    </ul>
+    {% elif not in_browser %}
+    <p class="text-ink-3">Click &ldquo;your permit&rdquo; on a provision to start a new permit.</p>
+    {% endif %}
+
+    <div class="permit-actions">
+        {% if active and permit.rows %}{% include "partials/_permit_save.html" %}{% endif %}
+        {% if selected %}
+        {% url 'web:change_permit' selected.pk as change_url %}
+        <button type="button" class="ui-btn-ghost is-small" data-permit-open="same-spot" aria-haspopup="dialog">Rename</button>
+        {% include "partials/_permit_name.html" with action=change_url name=selected_name %}
+        {% if not in_browser %}
+        {% if may_save %}<button type="button" class="ui-btn-ghost is-small" data-permit-new>New</button>
+        {% else %}<a class="ui-btn-ghost is-small" href="{% url 'web:pricing' %}" title="A free account can save one permit">New</a>{% endif %}
+        {% endif %}
+        {% endif %}
+        {% if active %}<button type="button" class="ui-btn-ghost is-small" data-permit-forget>Delete</button>
+        {% elif selected %}<button type="button" class="ui-btn-ghost is-small" hx-post="{% url 'web:delete_permit' selected.pk %}" hx-confirm="Delete this permit? You cannot undo this.">Delete</button>{% endif %}
+    </div>
+</div>

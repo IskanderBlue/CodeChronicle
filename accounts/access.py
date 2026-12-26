@@ -64,6 +64,15 @@ def api_access_allowed(user: Any) -> bool:
     )
 
 
+#: How many permits a free account can save.
+FREE_SAVED_PERMITS = 1
+
+
+def may_save_permit(user: Any, saved: int) -> bool:
+    """Whether an account that has ``saved`` permits can save one more."""
+    return user_is_unrestricted(user) or saved < FREE_SAVED_PERMITS
+
+
 def free_tier_code_names() -> frozenset[str]:
     """The canonical edition names (``CodeEdition.code_name``) in free scope."""
     return frozenset(settings.FREE_TIER_CODE_NAMES)
