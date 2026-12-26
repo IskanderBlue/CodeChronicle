@@ -196,7 +196,7 @@ def corpus(db: None) -> dict[str, Any]:
         e2012, "C|4.1.3.1.", "2017-01-01", "2016-12-31", **BUILDING,
         application_before=D("2017-01-01"), construction_start_months=6,
     )
-    made["provision"], made["version"] = provision, version
+    made["provision"], made["version"], made["rule"] = provision, version, rule
     return made
 
 
@@ -435,6 +435,26 @@ class TestTheFlowchart:
         rest = walk.outcomes[-1]
         assert rest.otherwise and [line.text for line in rest.end] == [
             "This text, from 2017-01-01"]
+
+    @pytest.mark.parametrize("start", ["yes.start:6", "unknown.start:6"])
+    def test_two_rules_for_one_text_name_the_newest(self, corpus, start) -> None:
+        """OBC 2006 B 3.3.4.7. v1: an older rule needs a date that nobody gave."""
+        newest = corpus["rule"](
+            corpus["e2012"], "C|4.1.4.1.", "2017-01-01", "2016-12-31", **BUILDING,
+            permit_issued_before=D("2017-01-01"), construction_start_months=6)
+        older = corpus["r2017"]
+        older.cutoff_date, older.as_read_on = D("2016-01-01"), D("2015-12-31")
+        older.application_before = D("2016-01-01")
+        older.save()
+        CodeEditionProvisionVersion.objects.filter(pk=corpus["new1"].pk).update(
+            transition_rule_ids=[newest.rule_id, older.rule_id])
+        corpus["new1"].refresh_from_db()
+        walk = self._walk(corpus, f"yes.issued:2017-01-01,no.applied:2014-01-01,{start}", "new1")
+        [kept] = walk.outcomes[0].check.kept
+        assert kept.notice.rule == newest
+        assert kept.texts[0].label.endswith("as it read on 2016-12-31")
+        if not walk.several:
+            assert kept.because.startswith("the permit was issued before 2017-01-01")
 
     def test_a_question_with_no_effect_is_not_asked(self, corpus) -> None:
         """OBC 2012 B 3.2.2.11. v1: the rule and its failure both give v0."""

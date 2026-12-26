@@ -29,4 +29,4 @@
     {% for side in box.nested %}<div class="walk-branch is-{{ side.state }}" data-label="{{ side.label|lower }}">{% include "partials/_permit_box.html" with box=side.box %}</div>{% endfor %}
 </div>
 {% if box.down.box %}{% include "partials/_permit_box.html" with box=box.down.box %}
-{% elif box.down.end and box.down.state != "known" or box.down.end and not walk.outcomes %}<div class="walk-to{% if box.down.state %} is-{{ box.down.state }}{% endif %}">{% include "partials/_permit_end.html" with lines=box.down.end %}</div>{% endif %}
+{% elif box.down.end and box.down.state != "known" or box.down.end and not walk.shows_result %}<div class="walk-to{% if box.down.state %} is-{{ box.down.state }}{% endif %}">{% include "partials/_permit_end.html" with lines=box.down.end %}</div>{% endif %}

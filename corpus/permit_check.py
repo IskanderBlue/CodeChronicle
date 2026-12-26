@@ -1031,8 +1031,8 @@ def _find_ends(
     if len({end.texts for end in ends}) == 1:
         return [replace(_plainest(version, ends), way=())]
     if _ways_to_texts(after_yes) == _ways_to_texts(after_no):
-        # Later questions matter, and this one does not.
-        return after_yes
+        # Later questions matter, and this one does not.  See :func:`_plainest`.
+        return after_no
     return [
         replace(end, way=((step, answer), *end.way))
         for answer, side in ((True, after_yes), (False, after_no)) for end in side
@@ -1044,9 +1044,12 @@ def _plainest(version: CodeEditionProvisionVersion, ends: Sequence[_End]) -> _En
 
     For the text of the page, one without a rule.  For an earlier text, one with
     the rule that keeps it, so that the reader hears about it.
+
+    The last of them answers "no" to what the reader did not say.  Its rule is the
+    newest one, and it needs no fact that nobody gave.
     """
     pick = min if ends[0].texts == {(str(version.pk),)} else max
-    return pick(ends, key=lambda end: len(end.check.kept))
+    return pick(reversed(ends), key=lambda end: len(end.check.kept))
 
 
 def _ways_to_texts(ends: Iterable[_End]) -> set[tuple[Any, ...]]:

@@ -329,6 +329,9 @@ class TestPages:
     def test_construction_that_did_not_start_gets_this_text(self, client, corpus, other_words):
         page = self._page(client, self.PANEL + "&a=on.applied:2013-01-01,no.start:6")
         assert "data-permit-result" not in page and "your permit." not in page
+        # The way of the permit still ends at a text.
+        assert '<div class="walk-to is-known"><p>This text, from 2014-01-01</p></div>' in " ".join(
+            page.split()).replace("> <", "><")
 
     def test_a_locked_edition_leads_to_the_plans(self, client, corpus, settings, other_words):
         settings.FREE_TIER_CODE_NAMES = ["OBC_2012"]
