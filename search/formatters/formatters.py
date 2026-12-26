@@ -9,6 +9,8 @@ from collections.abc import Mapping
 from datetime import date
 from typing import Any, Dict, Iterable, List, Sequence, Tuple
 
+from django.db.models import Prefetch, Q
+
 from accounts.access import edition_gate
 from core.code_names import get_code_display_name
 from core.models import (
@@ -893,6 +895,42 @@ def _in_force_title(
     return in_force.title or fallback_id
 
 
+def _load_group_parents(
+    group_keys: Iterable[tuple[str, str, str]],
+) -> Dict[tuple[str, str, str], CodeEditionProvision]:
+    """The parent of each group, with its children and their titles.
+
+    One batch for all the groups.  A query for each child made about 340 of the
+    457 queries of one search, and each query is a trip to the database host.
+    """
+    wanted = Q()
+    for code_edition, parent_id, division in group_keys:
+        system_code, _, edition_id = code_edition.partition("_")
+        wanted |= Q(
+            edition__code__code=system_code, edition__edition_id=edition_id,
+            provision_id=parent_id, **({"division": division} if division else {}),
+        )
+    if not wanted:
+        return {}
+    # A title needs no text, so the texts stay in the database.
+    titles = CodeEditionProvisionVersion.objects.only(
+        "provision_id", "version", "title", "effective_date", "ineffective_date"
+    )
+    parents: Dict[tuple[str, str, str], CodeEditionProvision] = {}
+    for parent in (
+        CodeEditionProvision.objects.filter(wanted).order_by("pk")
+        .select_related("edition__code")
+        .prefetch_related(
+            Prefetch("versions", titles), "children", Prefetch("children__versions", titles)
+        )
+    ):
+        for division in (parent.division, ""):
+            parents.setdefault(
+                (parent.edition.code_name, parent.provision_id, division), parent
+            )
+    return parents
+
+
 def _load_group_hierarchy(
     formatted_results: Iterable[Dict[str, Any]],
     query_date: date | None = None,
@@ -901,22 +939,10 @@ def _load_group_hierarchy(
         key for result in formatted_results if (key := _build_group_lookup_key(result)) is not None
     }
     hierarchy: Dict[tuple[str, str, str], Dict[str, Any]] = {}
+    parents = _load_group_parents(group_keys)
 
     for code_edition, parent_id, division in group_keys:
-        system_code = code_edition.split("_", 1)[0] if "_" in code_edition else code_edition
-        edition_id = code_edition.split("_", 1)[1] if "_" in code_edition else ""
-
-        prov_filter: Dict[str, Any] = {
-            "edition__code__code": system_code,
-            "edition__edition_id": edition_id,
-        }
-        if division:
-            prov_filter["division"] = division
-
-        parent_prov = (
-            CodeEditionProvision.objects.filter(provision_id=parent_id, **prov_filter)
-            .first()
-        )
+        parent_prov = parents.get((code_edition, parent_id, division))
         # Title the group as the parent read on the query date — not its
         # latest (possibly "Revoked: …") version. See _in_force_title.
         parent_title = parent_id
@@ -928,12 +954,10 @@ def _load_group_hierarchy(
                 log_label=f"{code_edition} {division} {parent_id}".strip(),
             )
 
-        child_provs = CodeEditionProvision.objects.filter(
-            parent=parent_prov, **{
-                k: v for k, v in prov_filter.items()
-                if k not in ("edition__code__code", "edition__edition_id")
-            }
-        ) if parent_prov else CodeEditionProvision.objects.none()
+        child_provs = [
+            child for child in parent_prov.children.all()
+            if not division or child.division == division
+        ] if parent_prov else []
 
         child_nodes = []
         for child in child_provs:
