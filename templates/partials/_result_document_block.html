@@ -176,7 +176,7 @@
     <p class="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 cursor-pointer select-none"
         role="button" tabindex="0" :aria-expanded="open"
         @click="open = !open" @keydown.enter="open = !open" @keydown.space.prevent="open = !open">
-        <span class="shrink-0 text-[10px] text-ink-3" x-text="open ? '▾' : '▸'"></span>
+        <span class="ui-caret text-ink-3" aria-hidden="true"></span>
         {% if table.table_id %}
         <span class="shrink-0 font-mono text-[10px] font-bold uppercase tracking-[0.08em] text-secondary bg-secondary-soft px-1.5 py-0.5">Table {{ table.table_id|cut:"Table-" }}</span>
         {% endif %}
@@ -205,9 +205,9 @@
 {# Appendix notes #}
 {% if result.appendix_notes %}
 <div class="mt-4 border-t border-rule pt-3" x-data="{ showNotes: false }" @expand-appendix.window="showNotes = true">
-    <button type="button" @click.stop="showNotes = !showNotes"
+    <button type="button" @click.stop="showNotes = !showNotes" :aria-expanded="showNotes"
         class="flex cursor-pointer items-center gap-1 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-3 hover:text-ink">
-        <span x-text="showNotes ? '&#9662;' : '&#9656;'" class="text-[10px]"></span>
+        <span class="ui-caret" aria-hidden="true"></span>
         Appendix Notes ({{ result.appendix_notes|length }})
     </button>
     <div x-show="showNotes" x-cloak class="mt-2 space-y-3 border-l border-rule pl-2 accordion-content">

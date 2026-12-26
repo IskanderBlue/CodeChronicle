@@ -38,4 +38,44 @@ non-colour at-rest signal:
   open-fate BYOD feature (`tasks/n-byod-pdf-viewer-fate.md`); move it to
   `.ui-btn-ghost` + an outline-accent variant if that feature ships.
 
+## Fonts, colours and lines
+
+These rules come from the design handoff of May 2026. They apply to each
+surface, not only to clickable text. The values of the tokens are in
+`templates/base.html`.
+
+### Fonts
+
+| Font | Use |
+|---|---|
+| Source Serif 4 | The legal text, headings, titles, questions and results |
+| Inter Tight | Buttons, navigation and other controls |
+| JetBrains Mono | Dates, provision numbers, regulation numbers, edition codes, citations and small uppercase labels |
+
+- Set a date or a code in the mono font also inside a sentence. For plain text
+  from Python, use the `mono_refs` filter (`web/templatetags/permit_tags.py`).
+- Exception: the attestation band sets its dates in the serif font.
+
+### Colours
+
+Name a colour by its role, never by its hue. Use a token, never a literal value.
+
+| Token | Meaning |
+|---|---|
+| `--secondary` | The answer of the system, and the one accent (oxblood, or teal in the dark theme) |
+| `--highlight` | What the reader brought to the search (ink, or amber in the dark theme) |
+| `--strike`, `--insert` | Deleted text and inserted text of an amendment. Only there |
+| `--known`, `--open` | In the permit check: a fact that the reader gave (the accent, because the way leads to the result), and a fact that is not known (a neutral, because this is not a warning) |
+
+- One colour has one meaning. Before you add a colour, compare it with each
+  token above, in both themes. Two similar shades are one colour to a reader.
+- Do not use a colour alone to show a state. A dashed line shows a fact that is not known.
+
+### Lines
+
+- Do not use a shadow. A line shows the edge of a panel, a modal or a popover. A
+  modal also has a dark backdrop.
+- Do not use round corners. A dot is the exception.
+- Use `.ui-caret` for a control that opens something. Do not use a "▾" character.
+
 Origin and migration history: `tasks/complete/interactive-element-taxonomy.md`.

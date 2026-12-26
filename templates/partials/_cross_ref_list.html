@@ -20,9 +20,9 @@
 {% endcomment %}
 {% if entries %}
 <div class="mt-4 border-t border-rule pt-3" x-data="{ open: false }">
-    <button type="button" @click.stop="open = !open"
+    <button type="button" @click.stop="open = !open" :aria-expanded="open"
         class="flex cursor-pointer items-center gap-1 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-3 hover:text-ink">
-        <span x-text="open ? '&#9662;' : '&#9656;'" class="text-[10px]"></span>
+        <span class="ui-caret" aria-hidden="true"></span>
         {{ label }} ({{ entries|length }})
     </button>
     <ul x-show="open" x-cloak class="mt-2 flex flex-wrap gap-x-3 gap-y-1 border-l border-rule pl-2">

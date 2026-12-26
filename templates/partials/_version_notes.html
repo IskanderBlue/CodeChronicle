@@ -58,9 +58,9 @@
        each tagged with its kind so an auditor can scan them. {% endcomment %}
     {% if g.record %}
     <div x-data="{ openNotes: false }">
-        <button type="button" @click.stop="openNotes = !openNotes"
+        <button type="button" @click.stop="openNotes = !openNotes" :aria-expanded="openNotes"
             class="flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-3 hover:text-ink">
-            <span class="text-[9px]" x-text="openNotes ? '▾' : '▸'"></span>
+            <span class="ui-caret" aria-hidden="true"></span>
             Record notes ({{ g.record|length }})
         </button>
         <div x-show="openNotes" x-cloak class="mt-1.5 space-y-1.5 border-l border-rule pl-3">

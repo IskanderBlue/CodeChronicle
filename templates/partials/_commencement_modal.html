@@ -19,7 +19,7 @@
          @keydown.escape.window="{{ state|default:'cmOpen' }} = false"
          role="dialog" aria-modal="true" aria-label="{% if relation == 'end' %}Why this version ends — the next {% if next_version_url %}version's{% else %}edition's{% endif %} commencement{% else %}Commencement provenance{% endif %}">
         <div class="absolute inset-0 bg-black/40" @click="{{ state|default:'cmOpen' }} = false"></div>
-        <div class="relative max-h-[85vh] w-full max-w-md overflow-y-auto border border-rule bg-surface p-5 shadow-xl"
+        <div class="relative max-h-[85vh] w-full max-w-md overflow-y-auto border border-rule bg-surface p-5"
              @click.stop>
             <button type="button" @click="{{ state|default:'cmOpen' }} = false" aria-label="Close"
                 class="absolute right-3 top-3 text-ink-3 hover:text-ink cursor-pointer">

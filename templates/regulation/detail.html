@@ -144,9 +144,9 @@
                    resolve stays as plain mono text. {% endcomment %}
                 {% if row.affected_count %}
                 <div class="mt-1.5" x-data="{ showProvs: false }">
-                    <button type="button" @click.stop="showProvs = !showProvs"
+                    <button type="button" @click.stop="showProvs = !showProvs" :aria-expanded="showProvs"
                         class="flex items-center gap-1 font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-3 hover:text-ink cursor-pointer">
-                        <span x-text="showProvs ? '&#9662;' : '&#9656;'" class="text-[9px]"></span>
+                        <span class="ui-caret" aria-hidden="true"></span>
                         {{ row.affected_count }} provision{{ row.affected_count|pluralize }}
                     </button>
                     {% comment %} One multi-column container that ALL groups flow
@@ -304,8 +304,8 @@
                         {% endfor %}
                     </ul>
                     {% if reg_clause.targets|length > 3 %}
-                    <button type="button" @click.stop="showTargets = !showTargets" class="mt-1 flex items-center gap-1 font-mono text-[10.5px] text-ink-3 hover:text-ink cursor-pointer">
-                        <span x-text="showTargets ? '&#9662;' : '&#9656;'" class="text-[9px]"></span>
+                    <button type="button" @click.stop="showTargets = !showTargets" :aria-expanded="showTargets" class="mt-1 flex items-center gap-1 font-mono text-[10.5px] text-ink-3 hover:text-ink cursor-pointer">
+                        <span class="ui-caret" aria-hidden="true"></span>
                         <span x-show="!showTargets">+{{ reg_clause.targets|length|add:"-3" }} more</span>
                         <span x-show="showTargets" x-cloak>Show fewer</span>
                     </button>
@@ -330,9 +330,9 @@
                 {% endif %}
 
                 {% if reg_clause.page and regulation.source_doc %}
-                <button type="button" @click.stop="showSource = !showSource"
+                <button type="button" @click.stop="showSource = !showSource" :aria-expanded="showSource"
                     class="inline-flex items-center gap-1.5 font-mono text-[10.5px] uppercase tracking-[0.04em] text-ink-3 hover:text-ink cursor-pointer">
-                    <span x-text="showSource ? '&#9662;' : '&#9656;'" class="text-[9px]"></span>
+                    <span class="ui-caret" aria-hidden="true"></span>
                     Source &middot; p.{{ reg_clause.page }}
                 </button>
                 {% endif %}
