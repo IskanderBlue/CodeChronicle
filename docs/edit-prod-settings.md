@@ -135,19 +135,19 @@ replaces the container. You do not run anything by hand for an ordinary deploy.
 The step pulls the new image and runs one `migrate` from it:
 
 ```
-sudo docker run --rm --network host \
+gcloud secrets versions access latest --secret database_url_owner | gcloud compute ssh ... \
+  "sudo docker run --rm --interactive --network host \
   --env-file /home/codechroniclenet/.env \
-  -e DATABASE_URL_SECRET_ID=database_url_owner \
-  <NEW_IMAGE> python manage.py migrate --noinput
+  <NEW_IMAGE> /app/scripts/migrate-as-owner.sh"
 ```
 
 Four things about that command are deliberate.
 
-**It names a secret, not a credential.** `DATABASE_URL_SECRET_ID` tells
-`production.py` which Secret Manager secret holds the connection string. The
-container reads it with the VM's service account, exactly as it reads the app's
-own. So the owner password appears in no workflow file, no ssh argument, no
-shell history and no CI log. Never replace this with a literal `DATABASE_URL`.
+**The credential comes on standard input.** The deploy account of GitHub reads
+the secret and sends it to `scripts/migrate-as-owner.sh`. So the owner password
+appears in no workflow file, no ssh argument, no shell history and no CI log.
+The service account of the VM must not read this secret, because the running app
+uses that account. Never put the string in an argument.
 
 **It runs from the new image.** The migration ships with the new code, so an
 older image does not contain it.
@@ -167,7 +167,7 @@ already run the entrypoint's `migrate` and already failed.
 | Secret | `database_url_owner`, holding the **owner** connection string |
 | Role | `codechroniclenet_app` — Neon's owner role, created with the project |
 | Host | `ep-shiny-boat-aivobvoc.c-4.us-east-1.aws.neon.tech` — the **direct** endpoint |
-| Access | the VM's service account holds `secretmanager.secretAccessor` at project level, so the secret needs no binding of its own |
+| Access | `github-actions-deploy` holds `secretmanager.secretAccessor` on this one secret (`modules/compute/main.tf` in the Terraform repo) |
 
 **The owner uses the direct endpoint, not the pooler.** The app's `cc_app` string names
 the pooler, which is right for many short-lived request connections. A migration is the
@@ -179,10 +179,9 @@ the app used before A3. Build `database_url_owner` by copying that version rathe
 retyping it, which keeps the password off the screen and gets the direct host for free.
 
 🚨 **The secret must exist, or no deploy succeeds.** The step runs on every deploy, not
-only ones carrying a migration. With the secret missing, `_get_secret` returns `""`,
-`production.py` falls through to its non-DSN branch (`localhost:5432` as `postgres`),
-and `migrate` cannot connect. The step fails and the container is never replaced. The
-site stays up on old code — but nothing new ships until the secret is there.
+only ones carrying a migration. With the secret missing, the script gets no input and
+stops. The step fails and the container is never replaced. The site stays up on old
+code, but nothing new ships until the secret is there.
 
 `core/tests/test_production_settings.py` holds the override. Without those
 tests, a broken indirection would connect as `cc_app`, and you would learn it
@@ -190,6 +189,7 @@ from a failed production deploy.
 
 ### Running it by hand
 
-You need this only if you deploy outside the workflow. Same command, with the
-image tag filled in, over `gcloud compute ssh`. Do not paste a connection string
-into it — set `DATABASE_URL_SECRET_ID` and let the container fetch the secret.
+You need this only if you deploy outside the workflow. Copy the two steps from
+`publish.yml`: *Prepare the new image*, then *Apply migrations as the database
+owner*. Use a bash shell, because a PowerShell pipe can change the text. Do not
+paste a connection string into a command.

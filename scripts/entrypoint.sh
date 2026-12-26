@@ -15,7 +15,10 @@ python manage.py collectstatic --noinput --ignore input.css
 # empty corpus; a re-crawl after a restart costs less than stale legal text.
 python manage.py refresh_corpus_currency
 
+# --preload loads the app one time, in the master, where no timeout applies.
+# See code_chronicle/wsgi.py.
 exec gunicorn code_chronicle.wsgi:application \
+  --preload \
   --bind 127.0.0.1:8000 \
   --workers "${GUNICORN_WORKERS:-2}" \
   --access-logfile - \

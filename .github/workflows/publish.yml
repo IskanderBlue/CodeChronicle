@@ -163,16 +163,33 @@ jobs:
       # container keeps serving.  The site stays up on old code, which is the
       # outcome to want when a schema change will not apply.
       #
-      # No credential appears here.  `DATABASE_URL_SECRET_ID` names a secret,
-      # and the container reads it with the VM's service account, the same way
-      # it reads the app's own connection string.
-      - name: Apply migrations as the database owner
+      # The VM cannot read the owner's connection string, because the running app
+      # could then read it too.  The deploy account reads it here and sends it on
+      # standard input, so it is in no argument and no log.
+      #
+      # The first command stays separate.  gcloud makes its SSH key on the first
+      # connection, and a question from it would read the credential as an answer.
+      # It also gives the static files to the user of the image: volumes made
+      # before the image had a `USER` line belong to root.
+      - name: Prepare the new image
         run: |
           gcloud compute ssh "${{ vars.GCP_INSTANCE_NAME }}" \
             --project "${{ vars.GCP_PROJECT_ID }}" \
             --zone "${{ vars.GCP_ZONE }}" \
             --tunnel-through-iap \
-            --command "sudo docker pull ghcr.io/iskanderblue/codechroniclenet:${DEPLOY_TAG} && sudo docker run --rm --network host --env-file /home/codechroniclenet/.env -e DATABASE_URL_SECRET_ID=database_url_owner ghcr.io/iskanderblue/codechroniclenet:${DEPLOY_TAG} python manage.py migrate --noinput"
+            --command "sudo docker pull ghcr.io/iskanderblue/codechroniclenet:${DEPLOY_TAG} && sudo docker run --rm --user 0 --network none -v staticfiles:/app/staticfiles ghcr.io/iskanderblue/codechroniclenet:${DEPLOY_TAG} chown -R app:app /app/staticfiles"
+
+      - name: Apply migrations as the database owner
+        run: |
+          set -o pipefail
+          gcloud secrets versions access latest \
+            --secret database_url_owner \
+            --project "${{ vars.GCP_PROJECT_ID }}" |
+          gcloud compute ssh "${{ vars.GCP_INSTANCE_NAME }}" \
+            --project "${{ vars.GCP_PROJECT_ID }}" \
+            --zone "${{ vars.GCP_ZONE }}" \
+            --tunnel-through-iap \
+            --command "sudo docker run --rm --interactive --network host --env-file /home/codechroniclenet/.env ghcr.io/iskanderblue/codechroniclenet:${DEPLOY_TAG} /app/scripts/migrate-as-owner.sh"
 
       - name: Deploy application container
         run: |
@@ -184,7 +201,8 @@ jobs:
 
       - name: Smoke test production health endpoint
         run: |
-          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+          # The container needs about 2.5 minutes before it answers, so wait 5.
+          for _ in $(seq 30); do
             if curl -fsS https://app.codechronicle.ca/api/health; then
               exit 0
             fi

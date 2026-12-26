@@ -37,13 +37,21 @@ COPY search /app/search
 COPY web /app/web
 COPY templates /app/templates
 COPY static /app/static
-COPY scripts/entrypoint.sh /app/scripts/entrypoint.sh
+COPY scripts/entrypoint.sh scripts/migrate-as-owner.sh /app/scripts/
 
-RUN chmod +x /app/scripts/entrypoint.sh
+RUN chmod +x /app/scripts/entrypoint.sh /app/scripts/migrate-as-owner.sh
 
 ENV DJANGO_SETTINGS_MODULE=code_chronicle.settings.production
 
-RUN mkdir -p /app/staticfiles
+# The app does not run as root.  It writes to three places: its home directory
+# (gunicorn), /tmp, and staticfiles.  Docker gives a new, empty volume the owner
+# of the directory below it.  A volume that exists keeps its owner, so the
+# deploy workflow changes that one.
+RUN useradd --system --create-home --uid 10001 app \
+    && mkdir -p /app/staticfiles \
+    && chown app:app /app/staticfiles
+
+USER app
 
 EXPOSE 8000
 

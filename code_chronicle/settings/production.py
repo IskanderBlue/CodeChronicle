@@ -89,11 +89,10 @@ def _resolve_runtime_setting(env_key, secret_id=None, default=""):
 # A deploy overrides this to `database_url_owner` for one `migrate` run, because
 # only the owner role can alter a table.
 #
-# It names a *secret*, never a credential.  Passing the owner connection string
-# itself would put a password into a workflow file, an ssh argument, the VM's
-# shell history and a CI log — four places it does not belong, to avoid one
-# indirection.  The container already reads Secret Manager with the VM's service
-# account, so this reuses the channel that serves the app.
+# It names a *secret*, never a credential.  The VM's service account cannot read
+# the owner secret, because the running app could then read it too.  So
+# `scripts/migrate-as-owner.sh` takes the string on standard input and exports
+# it as DATABASE_URL_OWNER, which `_get_secret` reads first.
 #
 # An unset value keeps the app's own secret, so a container that starts without
 # it behaves exactly as it did before this existed.
