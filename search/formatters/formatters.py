@@ -1379,11 +1379,11 @@ def _attach_lineage(formatted: List[Dict[str, Any]], user: Any = None) -> None:
     of this provision in this edition"; lineage entries carry their own
     edition/division/id and prebuilt URLs).
     """
-    lineage = resolve_lineage([r["provision"] for r in formatted])
+    lineage = resolve_lineage([r["version"] for r in formatted])
     annotate_lineage_locks(lineage.values(), edition_gate(user))
     annotate_lineage_titles(lineage.values())
     for result in formatted:
-        lin = lineage.get(result["provision"].pk)
+        lin = lineage.get(result["version"].pk)
         result["lineage_predecessors"] = lin.predecessors if lin else None
         result["lineage_successors"] = lin.successors if lin else None
         _attach_compare_pair(result)

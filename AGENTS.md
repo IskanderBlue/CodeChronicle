@@ -39,6 +39,7 @@
 - Typed function signatures.
 - API response: `{"success": bool, "data": {...}, "error": str|null, "meta": {...}}`.
 - Conventional commits (`feat:`, `fix:`, etc.).
+- Fail loudly on invalid or missing upstream data — no silent fallbacks.
 
 ### HTML Pages
 - Each HTML page that we make for this repository outside the app uses the light theme of the app: a report, a review page, or an artifact. The source is the `:root` block in `templates/base.html`.

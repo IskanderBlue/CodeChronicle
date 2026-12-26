@@ -90,10 +90,13 @@
 {# Transition applicability text #}
 {% if result.transition_context.transition_text %}
 <div class="mt-4 border-l-[3px] border-secondary bg-secondary-soft px-4 py-3">
-    <p class="mb-1 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-secondary">Transition provision</p>
+    <p class="mb-1 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-secondary">{% if result.transition_context.same_edition %}Amending clause{% else %}Transition provision{% endif %}</p>
     <div class="prose dark:prose-invert max-w-none font-serif text-sm italic text-ink">
-        {{ result.transition_context.transition_text|safe }}
+        {% if result.transition_context.same_edition %}{{ result.transition_context.transition_text }}{% else %}{{ result.transition_context.transition_text|safe }}{% endif %}
     </div>
+    {% if result.transition_context.transition_reg_url %}
+    <p class="mt-1.5 font-mono text-[11px] text-ink-3">{% if result.transition_context.transition_truncated %}Read full clause in {% else %}Source: {% endif %}<a href="{{ result.transition_context.transition_reg_url }}" class="ui-cite">{{ result.transition_context.transition_reg_label }}</a></p>
+    {% endif %}
 </div>
 {% endif %}
 

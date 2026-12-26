@@ -90,7 +90,7 @@ class TestGroupNotes:
 
     def test_record_items_carry_display_labels(self) -> None:
         g = group_notes([
-            {"kind": "payload-heading-correction", "text": "x"},
+            {"kind": "heading-id-normalised", "text": "x"},
             {"kind": "strike-text-override-title", "text": "y"},
             {"kind": "amend-add-anchor-override", "text": "z"},
         ])

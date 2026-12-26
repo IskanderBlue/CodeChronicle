@@ -54,16 +54,34 @@ def in_words(change: TextChange | None) -> str:
         return ""
     if change == NOTHING:
         return "The text did not change."
-    changed, unknown = _named(change.changed), _named(change.unknown)
-    verb = "is" if change.changed == {TextPart.TITLE} else "are"
-    meaning = " Italics mark a defined term." if TextPart.ITALICS in change.changed else ""
-    if not unknown:
-        return f"Only the {changed} {verb} different.{meaning}"
-    also = f" The {changed} {verb} different.{meaning}" if changed else ""
-    return f"The words are the same.{also} The {unknown} can be different."
+    changed, unknown = change.changed - _TRIVIAL, change.unknown - _TRIVIAL
+    if not change.unknown:
+        if not changed:
+            return f"Only {_TRIVIAL_CHANGES}."
+        also = f", apart from {_TRIVIAL_CHANGES}" if change.changed & _TRIVIAL else ""
+        return f"Only the {_are(changed)} different{also}."
+    notes = ["The words are the same."]
+    if changed:
+        notes.append(f"The {_are(changed)} different.")
+    if unknown:
+        notes.append(f"The {_named(unknown)} can be different.")
+    if change.changed & _TRIVIAL:
+        notes.append(f"There are {_TRIVIAL_CHANGES}.")
+    elif change.unknown & _TRIVIAL:
+        notes.append(f"There can be {_TRIVIAL_CHANGES}.")
+    return " ".join(notes)
+
+
+_TRIVIAL = frozenset({TextPart.TRIVIAL.value})
+_TRIVIAL_CHANGES = (
+    "trivial changes, such as spacing, hyphens, italics, markers or table headers"
+)
 
 
 def _named(parts: frozenset[str]) -> str:
-    """``title, the italics and the tables``, in the order of :class:`TextPart`."""
-    *most, last = [part.value for part in TextPart if part.value in parts] or [""]
-    return " and the ".join(filter(None, (", the ".join(most), last)))
+    """``title and the tables``, in the order of :class:`TextPart`."""
+    return " and the ".join(part.value for part in TextPart if part.value in parts)
+
+
+def _are(parts: frozenset[str]) -> str:
+    return f"{_named(parts)} {'is' if parts == {TextPart.TITLE} else 'are'}"

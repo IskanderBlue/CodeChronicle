@@ -71,7 +71,8 @@ _KIND_TIER: dict[str, str] = {
     "elaws-html-substitution-forced": "sourcing",
     "elaws-defer-difficult-directive": "sourcing",
     # forensic provenance
-    "payload-heading-correction": "record",
+    # heading id printed without its closing period; CCM adds it
+    "heading-id-normalised": "record",
     "elaws-table-header-merge": "record",
     "strike-text-override": "record",
     "strike-text-override-title": "record",
@@ -92,7 +93,7 @@ _KIND_LABEL: dict[str, str] = {
     "elaws-html-substitution": "Sourcing",
     "elaws-html-substitution-forced": "Sourcing (deferred)",
     "elaws-defer-difficult-directive": "Sourcing (deferred)",
-    "payload-heading-correction": "Heading normalised",
+    "heading-id-normalised": "Heading normalised",
     "elaws-table-header-merge": "Table layout",
     "strike-text-override": "Strike override",
     "strike-text-override-title": "Strike override (title)",

@@ -522,6 +522,7 @@ class Command(BaseCommand):
             )
             disposition_count = self._load_provision_dispositions(
                 code,
+                version_lookup,
                 data.get("provision_discontinuations", []),
                 data.get("provision_mappings", []),
             )
@@ -1304,6 +1305,7 @@ class Command(BaseCommand):
         provision_mappings: list[dict[str, Any]],
     ) -> int:
         mappings_to_create: list[ProvisionMapping] = []
+        seen_keys: set[tuple[int, int, int | None]] = set()
 
         for mapping_data in provision_mappings:
             if mapping_data["new_provision_id"] == self.NOT_PROCESSED_SENTINEL:
@@ -1316,6 +1318,7 @@ class Command(BaseCommand):
             new_provision_id = mapping_data["new_provision_id"]
             old_division = mapping_data.get("old_division", "")
             new_division = mapping_data.get("new_division", "")
+            same_edition = old_edition_id == new_edition_id
 
             old_provision = CodeEditionProvision.objects.filter(
                 edition__code=code,
@@ -1331,6 +1334,12 @@ class Command(BaseCommand):
             ).first()
 
             if not old_provision or not new_provision:
+                if same_edition:
+                    raise CommandError(
+                        f"Intra-edition mapping {old_edition_id}/{old_division}/{old_provision_id} "
+                        f"-> {new_edition_id}/{new_division}/{new_provision_id}: "
+                        "provision not found"
+                    )
                 logger.warning(
                     "Skipping mapping %s/%s -> %s/%s: provision not found",
                     old_edition_id, old_provision_id,
@@ -1340,6 +1349,11 @@ class Command(BaseCommand):
 
             introduced_by_version: CodeEditionProvisionVersion | None = None
             intro = mapping_data.get("introduced_by")
+            if same_edition and intro is None:
+                raise CommandError(
+                    f"Intra-edition mapping {old_provision_id} -> {new_provision_id} "
+                    f"in {old_edition_id} is missing introduced_by"
+                )
             if intro is not None:
                 intro_provision_id = intro["provision_id"]
                 intro_division = intro.get("division", "")
@@ -1348,27 +1362,39 @@ class Command(BaseCommand):
                     (intro_provision_id, intro_division, intro_version_num)
                 )
                 if introduced_by_version is None:
-                    logger.warning(
-                        "Mapping %s -> %s: introduced_by version "
-                        "%s/%s/v%d not found; storing without FK",
-                        old_provision_id, new_provision_id,
-                        intro_provision_id, intro_division, intro_version_num,
+                    raise CommandError(
+                        f"Mapping {old_provision_id} -> {new_provision_id}: "
+                        f"introduced_by version {intro_provision_id}/{intro_division}"
+                        f"/v{intro_version_num} not found"
                     )
+
+            key = (
+                old_provision.pk,
+                new_provision.pk,
+                introduced_by_version.pk if introduced_by_version else None,
+            )
+            if key in seen_keys:
+                raise CommandError(
+                    f"Duplicate provision_mappings row for "
+                    f"{old_edition_id}/{old_provision_id} -> "
+                    f"{new_edition_id}/{new_provision_id} "
+                    f"(introduced_by={intro})"
+                )
+            seen_keys.add(key)
 
             mappings_to_create.append(ProvisionMapping(
                 old_provision=old_provision,
                 new_provision=new_provision,
                 mapping_type=mapping_data.get("mapping_type", ""),
                 introduced_by_version=introduced_by_version,
+                what_moved=mapping_data.get("what_moved", ""),
                 notes=mapping_data.get("notes", ""),
                 **_text_change(
                     mapping_data, f"Mapping {old_provision_id} -> {new_provision_id}"),
             ))
 
         if mappings_to_create:
-            ProvisionMapping.objects.bulk_create(
-                mappings_to_create, ignore_conflicts=True
-            )
+            ProvisionMapping.objects.bulk_create(mappings_to_create)
 
         return len(mappings_to_create)
 
@@ -1577,6 +1603,7 @@ class Command(BaseCommand):
     def _load_provision_dispositions(
         self,
         code: Code,
+        version_lookup: dict[tuple[str, str, int], CodeEditionProvisionVersion],
         discontinuations: list[dict[str, Any]],
         provision_mappings: list[dict[str, Any]],
     ) -> int:
@@ -1590,32 +1617,37 @@ class Command(BaseCommand):
         verdict with provenance, and ``not_processed`` marks content whose
         fate lies outside the corpus — including alongside mapping rows,
         where it is the out-of-corpus leg of a split.
+
+        Intra-edition discontinuations (``old_edition == new_edition``) must
+        carry ``introduced_by`` resolving to a version in this edition (the
+        version that starts when the old text ends); missing or unresolved
+        references fail the load loudly.
         """
         # Discontinuations first: an explicit tombstone outranks a sentinel
         # row if both name the same provision.  The last tuple element is
         # the out-of-corpus target reference (e.g. "SB-10") — sentinel rows
         # carry it in ``new_division`` (document abuse of the field, never
         # a real division), explicit entries in ``target_reference``.
-        entries: list[tuple[dict[str, Any], str, str, str]] = [
+        entries: list[tuple[dict[str, Any], str, str, str, bool]] = [
             (row, row.get("status", ProvisionDisposition.Status.DISCONTINUED.value),
-             row.get("reasoning", ""), row.get("target_reference", ""))
+             row.get("reasoning", ""), row.get("target_reference", ""), False)
             for row in discontinuations
         ]
         entries += [
             (row, ProvisionDisposition.Status.NOT_PROCESSED.value,
-             row.get("notes", ""), row.get("new_division", ""))
+             row.get("notes", ""), row.get("new_division", ""), True)
             for row in provision_mappings
             if row["new_provision_id"] == self.NOT_PROCESSED_SENTINEL
         ]
 
-        to_create: dict[tuple[int, int], ProvisionDisposition] = {}
-        for row, status, reasoning, target_reference in entries:
+        to_create: dict[tuple[int, int, int | None], ProvisionDisposition] = {}
+        for row, status, reasoning, target_reference, is_sentinel in entries:
             if status not in ProvisionDisposition.Status.values:
-                logger.warning(
-                    "Skipping disposition %s/%s: unknown status %r",
-                    row["old_edition"], row["old_provision_id"], status,
+                raise CommandError(
+                    f"Disposition {row['old_edition']}/{row['old_provision_id']}: "
+                    f"unknown status {status!r}"
                 )
-                continue
+            same_edition = row["old_edition"] == row["new_edition"]
             provision = CodeEditionProvision.objects.filter(
                 edition__code=code,
                 edition__edition_id=row["old_edition"],
@@ -1626,17 +1658,57 @@ class Command(BaseCommand):
                 code=code, edition_id=row["new_edition"],
             ).first()
             if not provision or not new_edition:
+                if same_edition:
+                    raise CommandError(
+                        f"Intra-edition disposition "
+                        f"{row['old_edition']}/{row.get('old_division', '')}/"
+                        f"{row['old_provision_id']}: provision not found"
+                    )
                 logger.warning(
                     "Skipping disposition %s/%s -> %s: provision or edition not found",
                     row["old_edition"], row["old_provision_id"], row["new_edition"],
                 )
                 continue
-            key = (provision.pk, new_edition.pk)
+
+            introduced_by_version: CodeEditionProvisionVersion | None = None
+            intro = row.get("introduced_by")
+            if same_edition and intro is None:
+                raise CommandError(
+                    f"Intra-edition disposition {row['old_provision_id']} "
+                    f"in {row['old_edition']} is missing introduced_by"
+                )
+            if intro is not None:
+                intro_provision_id = intro["provision_id"]
+                intro_division = intro.get("division", "")
+                intro_version_num = intro["version"]
+                introduced_by_version = version_lookup.get(
+                    (intro_provision_id, intro_division, intro_version_num)
+                )
+                if introduced_by_version is None:
+                    raise CommandError(
+                        f"Disposition {row['old_provision_id']}: introduced_by "
+                        f"version {intro_provision_id}/{intro_division}"
+                        f"/v{intro_version_num} not found"
+                    )
+
+            key = (
+                provision.pk,
+                new_edition.pk,
+                introduced_by_version.pk if introduced_by_version else None,
+            )
             if key in to_create:
-                continue
+                if is_sentinel:
+                    # Explicit tombstone outranks a sentinel row for the same key.
+                    continue
+                raise CommandError(
+                    f"Duplicate provision_discontinuations entry for "
+                    f"{row['old_edition']}/{row['old_provision_id']} -> "
+                    f"{row['new_edition']} (introduced_by={intro})"
+                )
             to_create[key] = ProvisionDisposition(
                 provision=provision,
                 new_edition=new_edition,
+                introduced_by_version=introduced_by_version,
                 status=status,
                 target_reference=target_reference,
                 source=row.get("source", ""),
@@ -1644,9 +1716,7 @@ class Command(BaseCommand):
             )
 
         if to_create:
-            ProvisionDisposition.objects.bulk_create(
-                to_create.values(), ignore_conflicts=True
-            )
+            ProvisionDisposition.objects.bulk_create(to_create.values())
         return len(to_create)
 
     def _load_mapping_coverage(

@@ -487,8 +487,9 @@ version can aggregate clauses of different kinds; see below).
 ### `changed` / `changed_unknown` (proposed 2026-12-26, no file has them yet)
 
 What changed from one text to the next. Both are lists with any of `words`, `title`,
-`italics` and `tables`. They are on `versions[]` (the step from the version before it at
-the same number) and on `provision_mappings[]` (the step between editions, or a move).
+`tables` and `trivial`. `trivial` is a difference of form only: italics, punctuation, spaces,
+hyphens, the labels of a table, and "(1)" on an Article with one Sentence.
+They are on `versions[]` (the step from the version before it at the same number) and on `provision_mappings[]` (the step between editions, or a move).
 
 - `changed: []` with `changed_unknown: []` says that nothing changed.
 - `changed_unknown` names each value that CCM cannot compare, because a source lost it.
@@ -603,6 +604,10 @@ Two term-frequency maps from CCM's tokenizer
   (captions, cell text, notes). Truncated to the 1000 most frequent
   terms. This is what CC's candidate filter keys on
   (`keyword_counts__has_key`).
+  When an editor's note of the version names a print misspelling and its
+  correct word, both words are keywords. The text has one of the two words;
+  the other word gets the same count (in `title_keyword_counts` too, when
+  the title has the word). So a keyword can be absent from the text.
 - **`title_keyword_counts`** — the **title alone**, same tokenizer.
   Always present, `{}` for an untitled version — never absent, so a
   consumer never has to read key-absence as a third state.

@@ -1641,8 +1641,9 @@ class TextPart(models.TextChoices):
 
     WORDS = "words", "Words"
     TITLE = "title", "Title"
-    ITALICS = "italics", "Italics"
     TABLES = "tables", "Tables"
+    #: Spacing, hyphens, punctuation, italics, a dropped "(1)" and the labels of a table.
+    TRIVIAL = "trivial", "Trivial"
 
 
 class CodeEditionProvisionVersion(models.Model):
@@ -2328,6 +2329,7 @@ class ProvisionMapping(models.Model):
     # FK id-shadows, plugin-only — declared for Pyright.
     old_provision_id: int
     new_provision_id: int
+    introduced_by_version_id: int | None
 
     class MappingType(models.TextChoices):
         RENUMBERED = "renumbered", "Renumbered"
@@ -2348,6 +2350,7 @@ class ProvisionMapping(models.Model):
         on_delete=models.SET_NULL,
         related_name="introduced_mappings",
     )
+    what_moved = models.TextField(blank=True, default="")
     notes = models.TextField(blank=True, default="")
     #: What changed from the old text to the new one, as on a version.
     changed = models.JSONField(null=True, blank=True)
@@ -2357,7 +2360,8 @@ class ProvisionMapping(models.Model):
         db_table = "provision_mappings"
         constraints = [
             models.UniqueConstraint(
-                fields=["old_provision", "new_provision"],
+                fields=["old_provision", "new_provision", "introduced_by_version"],
+                nulls_distinct=False,
                 name="provision_mapping_unique",
             ),
         ]
@@ -2394,6 +2398,7 @@ class ProvisionDisposition(models.Model):
     # FK id-shadows, plugin-only — declared for Pyright.
     provision_id: int
     new_edition_id: int
+    introduced_by_version_id: int | None
 
     class Status(models.TextChoices):
         DISCONTINUED = "discontinued", "Discontinued"
@@ -2404,6 +2409,12 @@ class ProvisionDisposition(models.Model):
     )
     new_edition = models.ForeignKey(
         CodeEdition, on_delete=models.CASCADE, related_name="incoming_dispositions",
+    )
+    introduced_by_version = models.ForeignKey(
+        CodeEditionProvisionVersion,
+        null=True, blank=True,
+        on_delete=models.SET_NULL,
+        related_name="introduced_dispositions",
     )
     status = models.CharField(max_length=20, choices=Status.choices)
     #: Where the content went, when known and outside the corpus — a
@@ -2420,7 +2431,8 @@ class ProvisionDisposition(models.Model):
         db_table = "provision_dispositions"
         constraints = [
             models.UniqueConstraint(
-                fields=["provision", "new_edition"],
+                fields=["provision", "new_edition", "introduced_by_version"],
+                nulls_distinct=False,
                 name="provision_disposition_unique",
             ),
         ]

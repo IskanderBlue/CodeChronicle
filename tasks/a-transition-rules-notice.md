@@ -60,8 +60,11 @@ Was the permit issued before 2006-12-31?
   change can have an earlier application.
 - The answer states the date that it used.
 - Glass in guards (`exceptions[]`) is one more step, not a special sentence.
-- A change that no rule covers gives "no rule covers this change". The product
-  does not guess.
+- The check says only what a transition rule does. When no rule applies to the
+  permit, the product shows nothing about the permit. A change with no rule asks
+  nothing: the new version applies from its start.
+- In the flowchart, the end without a rule names the version in force on the date of
+  the application. If the answers do not give that date, it says so in words.
 - A rule with no permit condition (OBC 1997 12.1.2.1. to 12.1.2.3.) shows the
   quotation and asks nothing.
 - An earlier text in a locked edition shows its identity and the link to Pro.
@@ -128,8 +131,8 @@ What this changed for the build (all done):
 - Construction start is a step in the flowchart. With an issue date, the product
   calculates the last day. With only an application date, the product asks.
 - Some provisions give a permit date in their own text (for example OBC 2006 B
-  12.3.2.4.). When no rule covers a change, also tell the reader to look for
-  permit dates in the text.
+  12.3.2.4.). The product does not find them. CodeChronicleMapping has to give
+  them as data.
 
 ## State of 2026-12-25
 
@@ -292,7 +295,7 @@ Check the privacy policy, and `PRIVACY_VERSION`.
 The owner answered its questions on 2026-12-26:
 
 - The check always names the version that applies, also when its words are the
-  same. A note says what changed: nothing, only the title, only the italics, or
+  same. A note says what changed: nothing, only the title, only trivial changes, or
   the editor's note of a republication. This replaces the older rule that a
   line shows only for different words.
 - The line stays above the text. A heading with no text has no line.
@@ -308,9 +311,11 @@ compare the texts itself. The request to CCM is
 - The permit check joins the lists of all the steps between the two texts
   (`corpus/lineage/text_change.py`). A step with no data gives no note.
 - No file has the fields yet. Until CCM sends them and the editions load again, there is
-  no note, and the check takes R.R.O. 1990, Reg. 61 as a change that no rule covers.
+  no note.
 - The warning "may point to a different subject" is off for a step where CCM says that
   the words are the same.
+- `trivial` is, for example, spacing, hyphens, italics, markers and table headers.
+- The steps use only versions that were in force. See `a-moves-inside-an-edition.md`.
 
 **Development database:** `code_chronicle` is at migration `0073` and has the
 five editions with 29 rules (2026-12-25). Use it for the tests by hand.
@@ -318,8 +323,7 @@ five editions with 29 rules (2026-12-25). Use it for the tests by hand.
 **Limits:**
 
 - The results CSV does not contain the rules.
-- The product does not find a permit date in the text of a provision. When no
-  rule covers a change, the panel tells the reader to look for one.
+- The product does not find a permit date in the text of a provision.
 
 **Corrections to the text below:**
 

@@ -218,10 +218,12 @@
             if (turn === asked) wanted.forEach((line) => show(line, answers[line.dataset.permitRef]));
         } catch (e) { /* The line stays as it is. */ }
     }
+    /* An empty answer: no rule applies to the permit, so nothing shows. */
     function show(line, answer) {
+        line.hidden = answer === '';
         line.querySelector('[data-permit-answer]').innerHTML = answer || '';
         line.querySelector('[data-permit-general]').hidden = Boolean(answer);
-        if (!answer) delete line.dataset.permitAsked;
+        if (answer === undefined) delete line.dataset.permitAsked;
     }
 
     // A click in the flowchart of the page already has its answer.

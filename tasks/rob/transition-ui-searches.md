@@ -24,15 +24,15 @@ Ctrl+F5 one time, because the site has a new script.
 | # | Search | As-of date | Click | Result |
 |---|---|---|---|---|
 | 1 | `3.3.4.7.` | 2013-01-01 | "Yes", "No", "Yes" | The questions go from the newest limit to the oldest, and the first "No" ends that. The earlier text applies. The bar shows three facts. The line says "An earlier text applies to your permit". Each of the three parts is a link. Move the pointer to a link to see the name of the text, or the rule and the reason. Your way has the accent colour. |
-| 2 | `3.3.4.7.` | 2013-01-01 | "No" | The next box asks for an application before 2010-04-01. Click "No": this text applies. |
+| 2 | `3.3.4.7.` | 2013-01-01 | "No" | The next box asks for an application before 2010-04-01. Click "No": no rule applies. The panel shows no result, and the line goes away. |
 | 3 | `3.3.4.7.` | 2013-01-01 | "Yes", "No", "I don't know" | Two texts, each with its condition. The box with no answer and its two ways have dashed grey lines. The bar shows "Started within 6 months?". Click it to answer. |
 | 4 | `3.1.20.1.` | 2015-01-01 | "Yes", then the date of application 2010-03-10 and "Use this date" | The next box asks for the issue, before 2012-07-01. |
 | 5 | `8.6.2.2.` | 2018-01-01 | "Yes", "No", "Yes" | The earlier text applies to a part of the provision only |
-| 6 | `3.2.2.11.` | 2023-01-01 | "Yes", "No" | "No transition rule covers this change" |
+| 6 | `3.2.2.11.` | 2023-01-01 | Nothing | The first box asks about the date of a rule, and not about 2022-07-01, which has no rule |
 | 7 | `9.32.4.3.` | 1989-06-01 | "Demolition" | The first box asks for the kind of permit |
 | 8 | `8.6.2.1.` | 1999-01-01 | Nothing | The line says "An earlier law may apply to earlier work". "earlier work" opens the words of the rule. There are no boxes. |
 | 9 | `9.3.2.5.` | 2015-01-01 | Nothing | The line says "An earlier text may apply to your permit. The words are the same." |
-| 10 | `3.4.6.2.` | 2023-01-01 | Nothing | The line says "Only the italics are different. Italics mark a defined term." |
+| 10 | `3.4.6.2.` | 2023-01-01 | Nothing | The line says "Only trivial changes, such as spacing, hyphens, italics, markers or table headers." |
 | 11 | `3.2.2.51.` | 2016-01-01 | Nothing | The line says "Only the title is different." |
 | 12 | `9.8.1.1.` | 1993-01-01 | Point to "earlier text" | The popover says "The text did not change." |
 

@@ -27,6 +27,7 @@ from corpus.lineage.provision_lineage import (
     DISCONTINUED,
     ENDPOINT,
     LINKED,
+    NEVER_IN_FORCE,
     NO_DATA_YET,
     annotate_lineage_locks,
     annotate_lineage_titles,
@@ -391,14 +392,12 @@ class TestRenderFields:
             new_provision=lineage_fixtures["p12_new"],
             mapping_type="replaced",
         )
-        assert (
-            _resolve_one(lineage_fixtures["p06_disc"]).successors.links[0].verb
-            == "replaced by"
-        )
-        assert (
-            _resolve_one(lineage_fixtures["p12_new"]).predecessors.links[0].verb
-            == "replaces"
-        )
+        succ_link = _resolve_one(lineage_fixtures["p06_disc"]).successors.links[0]
+        pred_link = _resolve_one(lineage_fixtures["p12_new"]).predecessors.links[0]
+        assert succ_link.verb == "number reused by"
+        assert pred_link.verb == "reuses number of"
+        assert succ_link.is_replaced is True
+        assert pred_link.is_replaced is True
 
     def test_links_unlocked_for_pro_users(self, lineage_fixtures, settings):
         settings.FREE_TIER_CODE_NAMES = ["OBC_2006"]
@@ -494,3 +493,34 @@ class TestBatching:
         with django_assert_max_num_queries(6):
             lineage = resolve_lineage(provisions)
         assert set(lineage) == {p.pk for p in provisions}
+
+
+@pytest.mark.django_db
+class TestNeverInForce:
+    """A link between editions leads to and from versions that were in force."""
+
+    def _version(
+        self, prov: CodeEditionProvision, number: int, start: str, end: str | None,
+    ) -> CodeEditionProvisionVersion:
+        version, _ = CodeEditionProvisionVersion.objects.update_or_create(
+            provision=prov, version=number,
+            defaults={
+                "effective_date": date.fromisoformat(start),
+                "ineffective_date": date.fromisoformat(end) if end else None,
+            },
+        )
+        return version
+
+    def test_the_links_skip_a_version_that_applied_to_nobody(self, lineage_fixtures):
+        old, new = lineage_fixtures["p06_renum_old"], lineage_fixtures["p12_renum_new"]
+        CodeEditionProvisionVersion.objects.filter(provision__in=[old, new]).delete()
+        applied = self._version(old, 0, "2006-12-31", "2014-01-01")
+        self._version(old, 1, "2016-01-01", "2014-01-01")
+        as_filed = self._version(new, 0, "2014-01-01", "2014-01-01")
+        first = self._version(new, 1, "2014-01-01", None)
+
+        lineage = resolve_lineage([applied, as_filed, first])
+        assert [li.version for li in lineage[applied.pk].successors.links] == [1]
+        assert [li.version for li in lineage[first.pk].predecessors.links] == [0]
+        for direction in (lineage[as_filed.pk].predecessors, lineage[as_filed.pk].successors):
+            assert (direction.state, direction.links) == (NEVER_IN_FORCE, [])

@@ -17,7 +17,7 @@
     {% if walk.several %}<div class="walk-gap"></div>{% endif %}
     {% endwith %}
 
-    {% if walk.outcomes %}
+    {% if walk.shows_result %}
     <div class="walk-end space-y-4" aria-live="polite">
         {% if walk.several %}<p class="font-serif text-[16px] font-semibold text-ink">One of these texts applies to your permit.</p>{% endif %}
         {% for outcome in walk.outcomes %}{% include "partials/_permit_outcome.html" with check=outcome.check several=walk.several %}{% endfor %}

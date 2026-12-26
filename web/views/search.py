@@ -255,6 +255,8 @@ def _lineage_nav_direction(direction: LineageDirection) -> dict[str, Any]:
             "same_id": link.same_id,
             "same_edition": link.same_edition,
             "locked": link.locked,
+            "what_moved": link.what_moved,
+            "is_replaced": link.is_replaced,
             "edition_label": f"{link.edition.code.code} {link.edition.edition_id}",
             "id": target.provision_id,
             "title": link.title or target.provision_id,
@@ -274,6 +276,9 @@ def _lineage_nav_direction(direction: LineageDirection) -> dict[str, Any]:
         "links": links,
         "outside_corpus": direction.outside_corpus,
         "outside_reference": direction.outside_reference,
+        "same_edition_discontinued": direction.same_edition_discontinued,
+        "discontinued_by_label": direction.discontinued_by_label,
+        "discontinued_by_url": direction.discontinued_by_url,
     }
 
 
@@ -402,7 +407,27 @@ def viewer_edition_nav(request: HttpRequest):
     predecessors = None
     successors = None
     if matched is not None:
-        lineage = resolve_lineage([matched])[matched.pk]
+        target_ver = None
+        if query_date:
+            try:
+                parsed_day = date.fromisoformat(query_date)
+                target_ver = next(
+                    (
+                        v for v in matched.versions.select_related("provision__edition__code").order_by("version")
+                        if v.in_force_on(parsed_day)
+                    ),
+                    None,
+                )
+            except ValueError:
+                target_ver = None
+        if target_ver is None:
+            target_ver = (
+                matched.versions.select_related("provision__edition__code")
+                .order_by("-version")
+                .first()
+            )
+        lineage_target = target_ver if target_ver is not None else matched
+        lineage = resolve_lineage([lineage_target])[lineage_target.pk]
         annotate_lineage_locks([lineage], edition_gate(request.user))
         # Titles come from the annotator, which reads each link's *own*
         # version rather than the target's latest.  This view used to take

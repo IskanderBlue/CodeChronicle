@@ -446,7 +446,7 @@ class TestLoadEdition:
 
     @pytest.mark.parametrize("fields", [
         {}, {"changed": [], "changed_unknown": []},
-        {"changed": ["title"], "changed_unknown": ["italics", "tables"]},
+        {"changed": ["title"], "changed_unknown": ["tables", "trivial"]},
     ])
     def test_stores_what_changed(self, edition_json: Path, tmp_path: Path, fields) -> None:
         """No key is not an empty list: nobody compared the texts."""

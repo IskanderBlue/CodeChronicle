@@ -1,17 +1,13 @@
 {% comment %} One text that can apply to a permit. Context: `outcome`, a
    corpus.permit_check.Outcome, its `check`, and `several` when the reader does
    not know enough for one answer. {% endcomment %}{% load permit_tags %}
-<div class="space-y-2{% if several %} border-l-[3px] border-rule pl-3{% endif %}" data-permit-result="{% if check.kept %}earlier{% elif check.changes_without_rule %}no-rule{% else %}this{% endif %}">
+<div class="space-y-2{% if several %} border-l-[3px] border-rule pl-3{% endif %}" data-permit-result="{% if check.kept %}earlier{% else %}this{% endif %}">
     {% if several %}
     {% if outcome.otherwise %}<p class="font-serif text-[14px] text-ink-2">In every other case:</p>
     {% elif outcome.ways %}<p class="font-serif text-[14px] text-ink-2">If {{ outcome.ways|join:"; or if "|mono_refs }}:</p>{% endif %}
-    {% if not check.kept %}<p class="font-serif text-[15px] font-semibold text-ink">{% if print_mode %}This text, from {{ version.effective_date|date:"Y-m-d"|mono_refs }}{% else %}The text on this page{% endif %}</p>{% endif %}
-    {% elif check.kept %}
-    <p class="font-serif text-[16px] font-semibold text-ink">An earlier text applies to {% if check.partial %}a part of this provision{% else %}your permit{% endif %}.</p>
-    {% elif check.changes_without_rule %}
-    <p class="font-serif text-[16px] font-semibold text-ink">No transition rule covers this change.</p>
+    {% if not check.kept %}<div class="font-serif text-[15px] font-semibold text-ink">{% include "partials/_permit_end.html" with lines=outcome.end %}</div>{% endif %}
     {% else %}
-    <p class="font-serif text-[16px] font-semibold text-ink">This text applies to your permit.</p>
+    <p class="font-serif text-[16px] font-semibold text-ink">An earlier text applies to {% if check.partial %}a part of this provision{% else %}your permit{% endif %}.</p>
     {% endif %}
 
     {% for kept in check.kept %}
@@ -23,7 +19,7 @@
         {% for limit in kept.limits %}<p class="font-serif text-[14px] text-ink-2">{{ limit|mono_refs }}</p>{% endfor %}
         {% for text in kept.texts %}
         <div class="border border-rule p-3">
-            <p class="font-mono text-[11px] text-ink">{% if text.locked %}{{ text.label }} &mdash; <a href="{% url 'web:pricing' %}" class="ui-link">Available on Pro</a>{% elif text.url %}<a href="{{ text.url }}" class="ui-link">{{ text.label }}</a>{% else %}{{ text.label }}{% endif %}</p>
+            <p class="font-mono text-[11px] text-ink">{% if text.locked %}{{ text.label }} &mdash; <a href="{% url 'web:pricing' %}" class="ui-link">Available on Pro</a>{% elif text.url %}<a href="{{ text.url }}" class="{% if text.unreliable %}border-b border-dashed border-ink-3 text-ink-3 hover:text-ink{% else %}ui-link{% endif %}"{% if text.unreliable %} data-permit-pop{% endif %}>{{ text.label }}</a>{% if text.unreliable %}<span popover class="permit-pop"><span>Same-number match &mdash; earlier intra-edition transitions for this edition are not loaded yet, so this link may point to a different subject.</span></span>{% endif %}{% else %}{{ text.label }}{% endif %}</p>
             {% if text.difference %}<p class="mt-1 font-serif text-[13.5px] text-ink-2">{{ text.difference|mono_refs }}</p>{% endif %}
             {% if text.missing %}<p class="mt-1 font-serif text-[13.5px] text-ink-2">{{ text.missing|mono_refs }}</p>{% endif %}
             {% if text.text_url %}<div class="mt-2" hx-get="{{ text.text_url }}" hx-trigger="load" hx-target="this" hx-swap="innerHTML"><p class="text-[12px] italic text-ink-3">Loading the text&hellip;</p></div>{% endif %}
@@ -34,8 +30,4 @@
     {% endfor %}
 
     {% if check.partial %}<p class="font-serif text-[14px] text-ink-2">This text applies to the rest.</p>{% endif %}
-
-    {% if check.changes_without_rule %}
-    <p class="border-l-[3px] border-secondary pl-3 font-serif text-[14px] text-ink-2" data-permit-no-rule>The text changed on {% for day in check.changes_without_rule %}{{ day|date:"Y-m-d"|mono_refs }}{% if not forloop.last %}, {% endif %}{% endfor %}, after your permit. No rule says which text applies to an earlier permit. Look for permit dates in the text.</p>
-    {% endif %}
 </div>

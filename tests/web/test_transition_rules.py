@@ -216,7 +216,7 @@ class TestPages:
 
     def test_the_same_text_has_a_line_that_says_so(self, client, corpus):
         """9.10.18.7. has the same words in OBC 2006 and in OBC 2012."""
-        ProvisionMapping.objects.update(changed=[], changed_unknown=["italics"])
+        ProvisionMapping.objects.update(changed=[], changed_unknown=["trivial"])
         page = self._page(client, "/provision/OBC_2012/B/9.10.18.7./v0/")
         assert "data-permit-line" in page and "The words are the same." in page
 
@@ -256,7 +256,7 @@ class TestPages:
         assert page.count("I don&#x27;t know") == 1
         assert "Did construction start" not in page and "data-permit-result" not in page
         # "No" leads to a text, and "Yes" to a fold.
-        assert "This text, from 2014-01-01" in page and ">Up to 2 more questions<" in page
+        assert "The version in force on the date of the application" in page and ">1 more question<" in page
         # There is one kind of permit, so the panel does not ask which.
         assert "Which permit do you have?" not in page
         assert "Clear" not in page
@@ -268,7 +268,7 @@ class TestPages:
         assert json.loads(response["HX-Trigger"]) == {"permit-told": {
             "kind": "building", "a": "yes.applied:2014-01-01", "url": ""}}
         page = without_mono(response.content.decode())
-        assert "Was the permit applied for before 2006-12-31?" in page
+        assert "Did construction start within 6 months" in page
         # The exact day, on the correct side of the limit.
         assert 'value="2013-12-31" max="2013-12-31"' in page
         assert "HX-Trigger" not in client.get(self.PANEL + "&a=yes.applied:2014-01-01")
@@ -328,7 +328,7 @@ class TestPages:
 
     def test_construction_that_did_not_start_gets_this_text(self, client, corpus, other_words):
         page = self._page(client, self.PANEL + "&a=on.applied:2013-01-01,no.start:6")
-        assert 'data-permit-result="this"' in page
+        assert "data-permit-result" not in page and "your permit." not in page
 
     def test_a_locked_edition_leads_to_the_plans(self, client, corpus, settings, other_words):
         settings.FREE_TIER_CODE_NAMES = ["OBC_2012"]
@@ -342,22 +342,14 @@ class TestPages:
         assert response.status_code == 200 and "HX-Trigger" not in response
         assert "<b>" not in response.content.decode()
 
-    def test_a_change_with_no_rule_gives_no_answer(self, client, corpus):
-        """The product does not guess: OBC 2012 B 3.2.2.11., changed on 2022-07-01."""
-        _version(corpus["v1"].provision, 2, date(2022, 7, 1), None, [NARROW], "<p>New.</p>")
-        page = self._page(
-            client, "/permit-check/?v=OBC_2012/B/9.10.18.7./v2&a=on.applied:2022-03-01")
-
-        assert 'data-permit-result="no-rule"' in page
-        assert "This text applies to your permit" not in page
-
     def test_the_lines_get_their_answers_in_one_request(self, client, corpus, other_words):
         refs = ["OBC_2012/B/9.10.18.7./v0", "OBC_2012/B/9.10.18.7./v1", "nothing"]
         body = {"kind": "building", "a": "on.applied:2015-01-01", "v": refs}
         answers = client.post("/permit-check/lines/", body).json()
 
         assert set(answers) == set(refs[:2])
-        assert "This text applies to <button" in answers[refs[0]]
+        # No rule applies, so the page hides this line.
+        assert answers[refs[0]] == ""
         # A link to the earlier text, the rule, and the reason.
         earlier = answers[refs[1]]
         assert '<a href="/provision/OBC_2012/B/9.10.18.7./v0/"' in earlier
@@ -456,7 +448,7 @@ class TestPages:
             headers={"HX-Request": "true"})
         # Only the inside of the page, and the address follows the answer.
         page = without_mono(response.content.decode())
-        assert "<html" not in page and "This text applies to your permit." in page
+        assert "<html" not in page and "Permit flowchart" in page
         address = response["HX-Replace-Url"]
         assert "no.start:6" in address and "rules=off" in address and "set=" not in address
         assert json.loads(response["HX-Trigger"])["permit-told"]["a"].startswith("no.start:6")

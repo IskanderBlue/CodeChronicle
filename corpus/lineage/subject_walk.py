@@ -28,6 +28,18 @@ class WalkHit:
     change: TextChange | None = None
 
 
+def in_force(
+    chain: Sequence[CodeEditionProvisionVersion],
+) -> list[CodeEditionProvisionVersion]:
+    """The versions of ``chain`` that applied to somebody.
+
+    A version that never governed a day is no step of the history: the text as
+    filed, replaced on the first day of the edition, or an amendment that was
+    cancelled before its date.  CCM compares and maps the versions without it.
+    """
+    return [version for version in chain if not version.never_in_force]
+
+
 def version_before_move(
     chain: Sequence[CodeEditionProvisionVersion],
     move_date: date,
@@ -68,12 +80,14 @@ def walk_back_to_day(
        before the move.
     4. If the only incoming row at this version is ``replaced``, or the version
        before has no text (absent or revoked), stop this branch.
-    5. Otherwise step to the previous version at the same provision number.
+    5. Otherwise step to the previous version at the same provision number that
+       was in force.
        If this edition has no intra-edition coverage, mark the branch
        ``unreliable``, unless CCM says that the words are the same.
-    6. At the first version of an edition, cross to the previous edition via
-       non-``replaced`` cross-edition mappings (joining the last version of the
-       old provision to the first version of the new one).
+    6. At the first version in force of an edition, cross to the previous edition
+       via non-``replaced`` cross-edition mappings (joining the last version in
+       force of the old provision to it).  A ``start`` from before that version
+       has no earlier text.
     7. Repeat steps 2–6 for each branch.
 
     Each step adds what CCM says about it to ``WalkHit.change``.
@@ -121,10 +135,24 @@ def walk_back_to_day(
                     stack.append((prev_v, unreliable, join(change_of(mapping), change)))
             continue
 
-        chain = chains.get(cur.provision_id, ())
-        idx = next((i for i, v in enumerate(chain) if v.pk == cur.pk), -1)
-        if idx > 0:
-            prev_v = chain[idx - 1]
+        before = [
+            v for v in in_force(chains.get(cur.provision_id, ())) if v.version < cur.version
+        ]
+        # Two regulations can act on one day.  The first version is then never in
+        # force, but the subject can have come to the number with it.
+        after = before[-1].version if before else -1
+        arrival = next(
+            (
+                v for v in reversed(chains.get(cur.provision_id, ()))
+                if after < v.version < cur.version and v.pk in incoming_intra
+            ),
+            None,
+        )
+        if arrival is not None:
+            stack.append((arrival, unreliable, None))
+            continue
+        if before:
+            prev_v = before[-1]
             if not prev_v.revoked:
                 edition_id = cur.provision.edition_id
                 step = change_of(cur)
@@ -135,14 +163,16 @@ def walk_back_to_day(
                 stack.append((prev_v, next_unreliable, join(step, change)))
             continue
 
-        # First version of this edition: follow cross-edition mappings.
+        if cur.pk == start.pk and cur.never_in_force:
+            continue
+        # First version in force of this edition: follow cross-edition mappings.
         cross = incoming_cross.get(cur.provision_id, ())
         real_cross = [
             m for m in cross
             if m.mapping_type != ProvisionMapping.MappingType.REPLACED
         ]
         for mapping in reversed(real_cross):
-            old_chain = chains.get(mapping.old_provision_id, ())
+            old_chain = in_force(chains.get(mapping.old_provision_id, ()))
             if not old_chain:
                 continue
             prev_v = old_chain[-1]

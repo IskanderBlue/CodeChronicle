@@ -26,6 +26,7 @@ from corpus.permit_check import (
     LineAnswer,
     PermitWalk,
     RuleLoader,
+    _ends,
     annotate_permit_lines,
     answer_lines,
     branch_for,
@@ -39,6 +40,7 @@ from corpus.permits import Facts, Permit
 
 D = date.fromisoformat
 BUILDING = {"permits": ["building"]}
+TRIVIAL = "trivial changes, such as spacing, hyphens, italics, markers or table headers"
 
 
 def drawings_rule(cutoff: str, application: str) -> dict[str, Any]:
@@ -274,9 +276,9 @@ class TestTheWalk:
         ProvisionMapping.objects.update(changed=["title"], changed_unknown=[])
         assert _difference() == ""
         CodeEditionProvisionVersion.objects.filter(pk=corpus["old1"].pk).update(
-            changed=["italics"], changed_unknown=[])
+            changed=["trivial"], changed_unknown=[])
         assert _difference() == (
-            "Only the title and the italics are different. Italics mark a defined term.")
+            f"Only the title is different, apart from {TRIVIAL}.")
 
     def test_the_field_for_the_day_is_on_the_last_box_about_it(self, corpus) -> None:
         walk = self._walk(corpus["new1"], "yes.applied:2017-01-01")
@@ -300,14 +302,13 @@ class TestTheWalk:
 
 
 def _answer(line: LineAnswer) -> str:
-    word = "earlier" if line.check.kept else (
-        "no rule" if line.check.changes_without_rule else "this")
+    word = "earlier" if line.check.kept else "this"
     return f"{word}, unless before {line.older}" if line.older else word
 
 
 class TestLineAnswers:
     def _lines(self, facts: str, *versions: CodeEditionProvisionVersion) -> list[str]:
-        """``this``, ``earlier`` or ``no rule``, and the limit that the line names."""
+        """``this`` or ``earlier``, and the limit that the line names."""
         found = answer_lines(versions, told(facts), every)
         return [_answer(found[v.pk]) if v.pk in found else "" for v in versions]
 
@@ -346,11 +347,14 @@ class TestLineAnswers:
         assert self._lines("on.issued:2012-06-20,yes.start:6", corpus["new0"]) == [
             "earlier, unless before 2010-04-01"]
 
-    def test_a_change_with_no_rule(self, corpus) -> None:
+    def test_a_change_with_no_rule_asks_nothing(self, corpus) -> None:
+        """No rule names its day, so the dates of the versions decide."""
         version = corpus["version"](
             corpus["new1"].provision, 2, "2022-07-01", None, "<p>fifth</p>",
             corpus["new1"].transition_rule_ids)
-        assert self._lines("on.applied:2020-01-01", version) == ["no rule"]
+        asked = {step.day for end in _ends(version, Facts(), reading(version))
+                 for step, _ in end.way if step.kind == "applied"}
+        assert asked == {D("2017-01-01"), D("2014-01-01"), D("2010-04-01")}
 
     def test_the_kind_must_be_known_when_there_are_two(self, corpus) -> None:
         corpus["r2014"].permits = ["building", "demolition"]
@@ -363,6 +367,7 @@ class TestTheFlowchart:
     """One flowchart: the boxes of the permit, and each other way as an exit."""
 
     THIS = "This text, from 2014-01-01"
+    ON_THE_DAY = "The version in force on the date of the application"
     EARLIER = "OBC 2006, Division B, 3.1.1.1., as it read on 2013-12-31"
 
     def _walk(self, corpus, facts: str, version: str = "new0") -> PermitWalk:
@@ -378,12 +383,12 @@ class TestTheFlowchart:
 
     def test_before_an_answer_each_exit_says_where_it_leads(self, corpus) -> None:
         walk = self._walk(corpus, "")
-        assert self._sides(walk.root) == [("Yes", "", "4"), ("No", "", self.THIS)]
+        assert self._sides(walk.root) == [("Yes", "", "3"), ("No", "", self.ON_THE_DAY)]
         assert walk.root and walk.root.down is None and walk.next_box is walk.root
 
     def test_the_way_of_the_permit(self, corpus) -> None:
         walk = self._walk(corpus, "on.applied:2013-06-01,yes.start:6")
-        assert self._sides(walk.root) == [("Yes", KNOWN, "box"), ("No", "", self.THIS)]
+        assert self._sides(walk.root) == [("Yes", KNOWN, "box"), ("No", "", self.ON_THE_DAY)]
         assert [box.chosen for box in walk.boxes] == ["Yes", "No", "Yes"]
         assert self._sides(walk.boxes[-1]) == [
             ("Yes", KNOWN, self.EARLIER), ("No", "", self.THIS)]
@@ -393,10 +398,67 @@ class TestTheFlowchart:
         walk = self._walk(
             corpus, "unknown.applied:2014-01-01,no.applied:2010-04-01,yes.start:6")
         assert walk.root and walk.root.state == OPEN
-        assert self._sides(walk.root) == [("Yes", OPEN, "box"), ("No", OPEN, self.THIS)]
+        assert self._sides(walk.root) == [("Yes", OPEN, "box"), ("No", OPEN, self.ON_THE_DAY)]
         # The answer is known, but not if the permit gets to this box.
         start = walk.boxes[-1]
         assert start.state == KNOWN and self._sides(start)[0] == ("Yes", OPEN, self.EARLIER)
+
+    @pytest.mark.parametrize(("facts", "end"), [
+        ("on.applied:2020-01-01", "OBC 2012, Division B, 3.1.1.1., as it read on 2020-01-01"),
+        ("on.applied:2023-01-01", "This text, from 2022-07-01"),
+        # The rule gives the new text of its own date, and not the one of the application.
+        ("on.applied:2016-06-01,no.start:6",
+         "OBC 2012, Division B, 3.1.1.1., as it read on 2017-01-01"),
+        ("no.applied:2017-01-01", ON_THE_DAY),
+        ("no.applied:2017-01-01,no.applied:2022-07-01", "This text, from 2022-07-01"),
+    ])
+    def test_no_rule_leads_to_the_version_in_force(self, corpus, facts, end) -> None:
+        """OBC 2012 B 3.2.2.11. v1 started after the date of the newest rule."""
+        versions = CodeEditionProvisionVersion.objects.filter(pk=corpus["new1"].pk)
+        versions.update(ineffective_date=D("2022-07-01"))
+        corpus["later"] = corpus["version"](
+            corpus["new1"].provision, 2, "2022-07-01", None, "<p>fifth</p>",
+            corpus["new1"].transition_rule_ids)
+        walk = self._walk(corpus, facts, "later")
+        [outcome] = walk.outcomes
+        assert [line.text for line in outcome.end] == [end]
+        last = walk.boxes[-1]
+        assert last.chosen == "No" and self._sides(last)[1][2] == end
+        assert not walk.shows_result
+
+    def test_the_result_says_what_the_open_way_says(self, corpus) -> None:
+        """"I don't know": the box and "In every other case" name the same version."""
+        walk = self._walk(corpus, "unknown.applied:2017-01-01,no.applied:2014-01-01,yes.start:6",
+                          "new1")
+        assert walk.root and self._sides(walk.root)[1] == (
+            "No", OPEN, "This text, from 2017-01-01")
+        rest = walk.outcomes[-1]
+        assert rest.otherwise and [line.text for line in rest.end] == [
+            "This text, from 2017-01-01"]
+
+    def test_a_question_with_no_effect_is_not_asked(self, corpus) -> None:
+        """OBC 2012 B 3.2.2.11. v1: the rule and its failure both give v0."""
+        rule = corpus["r2017"]
+        rule.cutoff_date, rule.as_read_on = D("2018-01-01"), D("2017-12-31")
+        rule.application_before = D("2018-01-01")
+        rule.save()
+        CodeEditionProvisionVersion.objects.filter(pk=corpus["new1"].pk).update(
+            ineffective_date=D("2022-07-01"))
+        corpus["later"] = corpus["version"](
+            corpus["new1"].provision, 2, "2022-07-01", None, "<p>fifth</p>",
+            corpus["new1"].transition_rule_ids)
+        walk = self._walk(corpus, "on.applied:2017-06-01", "later")
+        assert [box.key for box in walk.boxes if box.key.startswith("start")] == []
+        [outcome] = walk.outcomes
+        assert texts(outcome.check) == [corpus["new1"]] and walk.shows_result
+        # The box names the text by the same rule as the result.
+        [text] = outcome.check.kept[0].texts
+        assert text.label.endswith("as it read on 2017-12-31")
+        assert text.label in [
+            line.text for box in walk.boxes for side in box.sides for line in side.end]
+        # The line gives its answer too, without the start of construction.
+        line = answer_lines([corpus["later"]], told("on.applied:2017-06-01"), every)
+        assert _answer(line[corpus["later"].pk]) == "earlier"
 
     def test_a_fold_opens_down_to_the_texts(self, corpus) -> None:
         walk = self._walk(corpus, "")
@@ -408,7 +470,8 @@ class TestTheFlowchart:
         while box.down and box.down.box:
             box = box.down.box
         assert box.text == TestTheWalk.START
-        assert self._sides(box) == [("Yes", "", self.EARLIER), ("No", "", self.THIS)]
+        older = "OBC 2006, Division B, 3.1.1.1., as it read on 2010-03-31"
+        assert self._sides(box) == [("Yes", "", older), ("No", "", self.THIS)]
 
     def test_every_fold_ends_at_a_text(self, corpus) -> None:
         """With the rules of every edition, one fold can hold another."""
@@ -419,8 +482,7 @@ class TestTheFlowchart:
                 texts |= {line.text for side in box.sides for line in side.end}
                 waiting += [side.branch for side in box.sides if side.more]
                 box = box.down.box if box.down else None
-        assert "No rule covers the change of 2006-12-31" in texts
-        assert {text[-10:] for text in texts if "No rule" not in text} == {
+        assert {text[-10:] for text in texts} == {
             "2010-03-31", "2013-12-31", "2016-12-31", "2017-01-01"}
 
     def test_the_rules_are_newest_first(self, corpus) -> None:
@@ -433,7 +495,6 @@ class TestCheck:
     def test_a_permit_after_every_change_uses_this_text(self, corpus) -> None:
         check = check_permit(corpus["new1"], applied("2017-01-01"), reading(corpus["new1"]))
         assert check.kept == [] and check.open_step is None
-        assert check.changes_without_rule == []
 
     def test_the_newest_rule_keeps_the_text_before_the_change(self, corpus) -> None:
         check = check_permit(corpus["new1"], applied("2016-06-01"), reading(corpus["new1"]))
@@ -477,31 +538,6 @@ class TestCheck:
         [text] = check_permit(version, applied("2013-06-01"), reading(version)).kept[0].texts
         assert text.version is None
         assert text.missing == "This provision was not in the earlier text."
-
-    def test_a_change_with_no_rule_is_reported(self, corpus) -> None:
-        version = corpus["version"](
-            corpus["new1"].provision, 2, "2022-07-01", None, "<p>fifth</p>",
-            corpus["new1"].transition_rule_ids)
-        check = check_permit(version, applied("2020-01-01"), reading(version))
-        assert check.kept == []
-        assert check.changes_without_rule == [D("2022-07-01")]
-
-    def test_a_republication_is_no_change(self, corpus) -> None:
-        """R.R.O. 1990, Reg. 61: a new version with the same text, and no rule for the day."""
-        versions = CodeEditionProvisionVersion.objects.filter(pk=corpus["old1"].pk)
-        versions.update(transition_rule_ids=[])
-        [old1] = versions.select_related("provision__edition__code")
-
-        def _asked_and_reported() -> tuple[list[str], list[date]]:
-            asked = [box.key for box in walk_permit(old1, told(""), reading(old1)).boxes]
-            check = check_permit(old1, applied("2009-06-01"), reading(old1))
-            return asked, check.changes_without_rule
-
-        assert _asked_and_reported() == (["applied:2010-04-01"], [D("2010-04-01")])
-        versions.update(changed=[], changed_unknown=["italics"])
-        assert _asked_and_reported()[0] == ["applied:2010-04-01"]
-        versions.update(changed=[], changed_unknown=[])
-        assert _asked_and_reported() == ([], [])
 
     def test_a_rule_for_a_part_leaves_the_rest(self, corpus) -> None:
         rule = corpus["r2017"]
@@ -577,9 +613,12 @@ class TestTheLine:
     @pytest.mark.parametrize(("changed", "unknown", "note"), [
         ([], [], "The text did not change."),
         (["title"], [], "Only the title is different."),
-        (["italics"], [], "Only the italics are different. Italics mark a defined term."),
+        (["trivial"], [], f"Only {TRIVIAL}."),
+        (["tables"], [], "Only the tables are different."),
         (["tables", "title"], [], "Only the title and the tables are different."),
-        ([], ["italics"], "The words are the same. The italics can be different."),
+        ([], ["trivial"], f"The words are the same. There can be {TRIVIAL}."),
+        (["trivial"], ["tables"],
+         f"The words are the same. The tables can be different. There are {TRIVIAL}."),
         (["title"], ["tables"],
          "The words are the same. The title is different. The tables can be different."),
         (["words", "title"], [], ""),
@@ -619,6 +658,41 @@ class TestTheLine:
             old_provision=corpus["new0"].provision, new_provision=moved.provision,
             mapping_type="renumbered", introduced_by_version=moved)
         assert [text.version for text in self._line(moved).texts] == [corpus["old1"]]
+
+    def test_a_version_that_was_never_in_force_is_no_step(self, corpus) -> None:
+        """At the start, in the middle and at the end of an edition."""
+        old, new = corpus["old1"].provision, corpus["new1"].provision
+        versions = CodeEditionProvisionVersion.objects
+        # The text as filed ended on the first day: OBC 2012 has 183 of these.
+        versions.filter(pk=corpus["new0"].pk).update(ineffective_date=D("2014-01-01"))
+        # An amendment that was cancelled before its date: C 3.1.1.1. v2.
+        corpus["version"](new, 2, "2018-01-01", "2018-01-01", "<p>cancelled</p>", [])
+        last = corpus["version"](new, 3, "2018-01-01", None, "<p>fifth</p>", ["C|4.1.1.1."])
+        # An amendment that was due after the end of the edition: C 1.10.2.3. v1.
+        corpus["version"](old, 2, "2016-01-01", "2014-01-01", "<p>never</p>", [])
+        versions.filter(pk__in=[corpus["new1"].pk, last.pk]).update(
+            changed=["title"], changed_unknown=[])
+        ProvisionMapping.objects.update(changed=["trivial"], changed_unknown=[])
+
+        [text] = self._line(last).texts
+        assert text.version == corpus["old1"]
+        assert text.difference == (
+            f"Only the title is different, apart from {TRIVIAL}.")
+
+    def test_a_move_with_the_first_of_two_versions_of_one_day(self, corpus) -> None:
+        """Another regulation changed the text again on the day that it arrived."""
+        new = corpus["new1"].provision
+        other = corpus["version"](
+            corpus["provision"](corpus["e2012"], "3.1.1.2."), 0, "2014-01-01", "2018-01-01",
+            "<p>moved</p>", [])
+        CodeEditionProvisionVersion.objects.filter(pk=corpus["new1"].pk).update(
+            ineffective_date=D("2018-01-01"))
+        arrived = corpus["version"](new, 2, "2018-01-01", "2018-01-01", "<p>moved</p>", [])
+        last = corpus["version"](new, 3, "2018-01-01", None, "<p>again</p>", ["C|4.1.3.1."])
+        ProvisionMapping.objects.create(
+            old_provision=other.provision, new_provision=new, mapping_type="renumbered",
+            introduced_by_version=arrived)
+        assert [text.version for text in self._line(last).texts] == [other]
 
     def test_a_heading_has_no_line(self, corpus) -> None:
         CodeEditionProvisionVersion.objects.filter(

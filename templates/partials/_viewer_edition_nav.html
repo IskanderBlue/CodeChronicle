@@ -17,32 +17,10 @@
     data-edition-nav
     data-nav-query-date="{{ query_date }}"
     data-nav-query-code="{{ query_code }}">
-    {% if predecessors %}
+    {% if predecessors and predecessors.state != 'never_in_force' %}
     {% if predecessors.state == 'linked' %}
     {% for link in predecessors.links %}
-    {% if link.locked %}
-    {% comment %} rel="nofollow": the whole chip is the click target, so the
-       provision title sits inside an anchor whose target is the pricing page.
-       The title describes the provision, not that page, and nofollow stops the
-       link text being read as a claim about it. The rail's locked row solves
-       the same problem by leaving only "— Pro" inside the anchor; here the
-       chip must stay clickable end to end. {% endcomment %}
-    <a href="{% url 'web:pricing' %}" rel="nofollow"
-        class="ui-btn-ghost is-stacked w-full min-w-0 px-3 py-2 text-ink-3">
-        <span class="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.06em]">
-            <svg class="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
-            {{ link.edition_label }} &middot; {{ link.id }} &mdash; Pro
-        </span>
-        {% if link.title != link.id %}<span class="w-full truncate text-[12px] italic">{{ link.title }}</span>{% endif %}
-    </a>
-    {% else %}
-    <button type="button"
-        data-edition-result='{"id":"{{ link.id|escapejs }}","title":"{{ link.title|escapejs }}","code":"{{ link.code|escapejs }}","code_display_name":"{{ link.code_display_name|escapejs }}","division":"{{ link.division|escapejs }}"}'
-        class="ui-btn-ghost is-stacked w-full min-w-0 px-3 py-2">
-        <span class="font-mono text-[11px] uppercase tracking-[0.06em]"><span class="text-ink-3">{% if link.same_edition %}This edition{% else %}{{ link.edition_label }}{% endif %} &middot;</span> {{ link.verb }} {{ link.id }}</span>
-        {% if link.title != link.id %}<span class="w-full truncate text-[12px] italic">{{ link.title }}</span>{% endif %}
-    </button>
-    {% endif %}
+    {% include "partials/_viewer_lineage_link.html" %}
     {% endfor %}
     {% if predecessors.outside_corpus %}
     <p class="text-sm italic text-ink-3">Some content came from {% if predecessors.outside_reference %}{{ predecessors.outside_reference }}, not yet covered{% else %}a document not yet covered{% endif %}</p>
@@ -56,38 +34,23 @@
     {% endif %}
     {% endif %}
 
-    {% if successors %}
+    {% if successors and successors.state != 'never_in_force' %}
     {% if successors.state == 'linked' %}
     {% for link in successors.links %}
-    {% if link.locked %}
-    {% comment %} rel="nofollow": the whole chip is the click target, so the
-       provision title sits inside an anchor whose target is the pricing page.
-       The title describes the provision, not that page, and nofollow stops the
-       link text being read as a claim about it. The rail's locked row solves
-       the same problem by leaving only "— Pro" inside the anchor; here the
-       chip must stay clickable end to end. {% endcomment %}
-    <a href="{% url 'web:pricing' %}" rel="nofollow"
-        class="ui-btn-ghost is-stacked w-full min-w-0 px-3 py-2 text-ink-3">
-        <span class="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.06em]">
-            <svg class="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
-            {{ link.edition_label }} &middot; {{ link.id }} &mdash; Pro
-        </span>
-        {% if link.title != link.id %}<span class="w-full truncate text-[12px] italic">{{ link.title }}</span>{% endif %}
-    </a>
-    {% else %}
-    <button type="button"
-        data-edition-result='{"id":"{{ link.id|escapejs }}","title":"{{ link.title|escapejs }}","code":"{{ link.code|escapejs }}","code_display_name":"{{ link.code_display_name|escapejs }}","division":"{{ link.division|escapejs }}"}'
-        class="ui-btn-ghost is-stacked w-full min-w-0 px-3 py-2">
-        <span class="font-mono text-[11px] uppercase tracking-[0.06em]"><span class="text-ink-3">{% if link.same_edition %}This edition{% else %}{{ link.edition_label }}{% endif %} &middot;</span> {{ link.verb }} {{ link.id }}</span>
-        {% if link.title != link.id %}<span class="w-full truncate text-[12px] italic">{{ link.title }}</span>{% endif %}
-    </button>
-    {% endif %}
+    {% include "partials/_viewer_lineage_link.html" %}
     {% endfor %}
     {% if successors.outside_corpus %}
     <p class="text-sm italic text-ink-3">Some content moved to {% if successors.outside_reference %}{{ successors.outside_reference }}, not yet covered{% else %}a document not yet covered{% endif %}</p>
     {% endif %}
     {% elif successors.state == 'discontinued' %}
+    {% if successors.same_edition_discontinued %}
+    <p class="text-sm italic text-ink-3">Discontinued{% if successors.discontinued_by_label %} by {% if successors.discontinued_by_url %}<a href="{{ successors.discontinued_by_url }}" class="ui-cite not-italic">{{ successors.discontinued_by_label }}</a>{% else %}{{ successors.discontinued_by_label }}{% endif %}{% endif %}</p>
+    {% for link in successors.links %}
+    {% include "partials/_viewer_lineage_link.html" %}
+    {% endfor %}
+    {% else %}
     <p class="text-sm italic text-ink-3">Discontinued &mdash; no {{ successors.edition_label }} successor</p>
+    {% endif %}
     {% elif successors.state == 'endpoint' %}
     <p class="text-sm italic text-ink-3">Current edition</p>
     {% else %}

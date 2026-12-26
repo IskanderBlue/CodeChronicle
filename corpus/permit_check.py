@@ -30,7 +30,7 @@ from core.models import (
 )
 from corpus.lineage.compare import version_ref
 from corpus.lineage.subject_walk import WalkHit, walk_back_to_day
-from corpus.lineage.text_change import NOTHING, TextChange, change_of, in_words, join
+from corpus.lineage.text_change import TextChange, in_words, join
 from corpus.permalinks import provision_permalink_url
 from corpus.permits import (
     APPLIED,
@@ -345,10 +345,8 @@ class Check:
 
     #: Empty: the present text applies, or the answer is open.
     kept: list[Kept] = field(default_factory=list)
-    #: The first step of a rule, or of a change, that the facts do not settle.
+    #: The first step of a rule that the facts do not settle.
     open_step: Step | None = None
-    #: Days on which the text changed after the permit, with no rule for them.
-    changes_without_rule: list[date] = field(default_factory=list)
     #: The kept rules name only parts of the provision, so the present text
     #: applies to the rest.
     partial: bool = False
@@ -394,6 +392,7 @@ class RuleLoader:
         self._notices: dict[tuple[int, int], RuleNotice] = {}
         self._steps: dict[tuple[int, int, str], list[Step]] = {}
         self._texts: dict[tuple[int, int], list[EarlierText]] = {}
+        self._on_day: dict[tuple[int, date], list[EarlierText]] = {}
         #: The answers of :func:`_ends`, by version and by what the facts say.
         self.ends: dict[tuple[int, Hashable], list[_End]] = {}
 
@@ -441,6 +440,16 @@ class RuleLoader:
         if key not in self._texts:
             self._texts[key] = _kept_texts(rule, version, self._may_read, self)
         return self._texts[key]
+
+    def on_day(self, version: CodeEditionProvisionVersion, day: date) -> list[EarlierText]:
+        """The text of the provision that was in force on ``day``."""
+        key = (version.pk, day)
+        if key not in self._on_day:
+            self._on_day[key] = [
+                _earlier_text(hit, day, self._may_read)
+                for hit in self._sources.on_day(version, day)
+            ]
+        return self._on_day[key]
 
     def has_previous(self, edition_pk: int) -> bool:
         """Whether we have the edition before this one."""
@@ -496,16 +505,11 @@ def check_permit(
             same_edition = rule.prior_kind == TransitionRule.PriorKind.SAME_EDITION
             if text.version is None or same_edition or _depth >= _MAX_EDITIONS:
                 texts.append(text)
-                if text.version is not None and not _note_change(
-                    check, text.version, facts, loader
-                ):
-                    return check
                 continue
             older = check_permit(text.version, facts, loader, _depth + 1)
             if older.open_step is not None:
                 check.open_step = older.open_step
                 return check
-            check.changes_without_rule += older.changes_without_rule
             for item in older.kept:
                 item.uses.insert(0, use)
                 # An older text is more steps away from the page.
@@ -523,9 +527,6 @@ def check_permit(
             break
         parts |= set(notice.qualifiers)
     check.partial = bool(check.kept) and not whole
-    if not whole:
-        _note_change(check, version, facts, loader)
-    check.changes_without_rule = sorted(set(check.changes_without_rule))
     return check
 
 
@@ -622,6 +623,8 @@ class Outcome:
     ways: list[str] = field(default_factory=list)
     #: This is the outcome of every way that the others do not name.
     otherwise: bool = False
+    #: Without an earlier text: what applies.
+    end: list[EndLine] = field(default_factory=list)
 
 
 @dataclass
@@ -639,6 +642,11 @@ class PermitWalk:
     @property
     def several(self) -> bool:
         return len(self.outcomes) > 1
+
+    @property
+    def shows_result(self) -> bool:
+        """``False`` when no rule applies: there is then nothing to say about the permit."""
+        return self.several or any(outcome.check.kept for outcome in self.outcomes)
 
     @property
     def boxes(self) -> list[Box]:
@@ -737,7 +745,9 @@ class _Drawing:
             if taken and self._permit is not None:
                 side.state = KNOWN if sure and settled else OPEN
             if not size[given]:
-                side.end = _end_lines(found[given][0].check, self._version)
+                there = self._with_told(after[given])
+                side.end = _end_lines(
+                    self.ends(there)[0].check, self._version, there, self._loader)
             elif taken and (given is down or self._count < _MOST_BOXES):
                 side.box = self.box(after[given], found[given], sure and settled)
             else:
@@ -745,6 +755,13 @@ class _Drawing:
                 side.branch = Permit(answers=after[given].answers).write()
         box.sides = [sides[True], sides[False]]
         return box
+
+    def _with_told(self, facts: Facts) -> Facts:
+        """``facts`` with all that the reader said, on a way that agrees with it."""
+        told = self._told
+        if any(told.knows(key) not in (None, value) for key, value in facts.answers.items()):
+            return facts
+        return replace(told, answers={**told.answers, **facts.answers})
 
     def _step(self, facts: Facts, ends: Sequence[_End]) -> Step | None:
         """The next question that matters to the reader, who said more than ``facts``."""
@@ -812,7 +829,7 @@ def walk_permit(
     _add_day_fields(walk.boxes, permit)
     if walk.next_box is None:
         ends = drawing.ends(told)
-        walk.outcomes = _outcomes(ends)
+        walk.outcomes = _outcomes(ends, version, told, loader)
         if not walk.several:
             _say_why(ends[0].check, told)
     return walk
@@ -892,7 +909,49 @@ def _because(kept: Kept, told: Facts) -> str:
     )
 
 
-def _end_lines(check: Check, version: CodeEditionProvisionVersion) -> list[EndLine]:
+def _in_force(
+    version: CodeEditionProvisionVersion, facts: Facts, loader: RuleLoader
+) -> tuple[frozenset[tuple[str, ...]], list[EndLine]]:
+    """The text for a permit that no rule keeps on an earlier text, and its words.
+
+    The version of the page can be the wrong one: it can start after the date of
+    the newest rule, and after the application.  An application from before that
+    date gets the text that the rule made way for.  The facts do not always give
+    the day, and then the words name no version.
+    """
+    page = frozenset({(str(version.pk),)})
+    this = page, [EndLine(f"This text, from {version.effective_date}")]
+    changed = max(
+        (rule.cutoff_date for rule in loader.rules(version) if facts.permit in rule.permits),
+        default=version.effective_date,
+    )
+    if facts.applied_on:
+        day = max(facts.applied_on, changed)
+    elif facts.knows(f"{APPLIED}:{changed}"):
+        day = changed
+    else:
+        after = facts.knows(f"{APPLIED}:{version.effective_date}") is False
+        end = version.ineffective_date
+        if after and (end is None or facts.knows(f"{APPLIED}:{end}")):
+            return this
+        return page, [EndLine("The version in force on the date of the application")]
+    if version.in_force_on(day):
+        return this
+    texts = loader.on_day(version, day)
+    if not texts:
+        return frozenset({(str(day),)}), [EndLine(f"The version in force on {day}")]
+    return (
+        frozenset((str(text.version.pk),) for text in texts if text.version),
+        [
+            EndLine(text.label, text.url, "Available on Pro." if text.locked else "")
+            for text in texts
+        ],
+    )
+
+
+def _end_lines(
+    check: Check, version: CodeEditionProvisionVersion, facts: Facts, loader: RuleLoader
+) -> list[EndLine]:
     """What applies at one end of the flowchart."""
     lines = []
     for kept in check.kept:
@@ -900,9 +959,8 @@ def _end_lines(check: Check, version: CodeEditionProvisionVersion) -> list[EndLi
         lines += [
             EndLine(
                 f"For {parts}: {text.label}" if parts else text.label, text.url,
-                "; ".join(filter(None, (
-                    "Available on Pro" if text.locked else text.missing,
-                    text.difference.rstrip("."),
+                " ".join(filter(None, (
+                    "Available on Pro." if text.locked else text.missing, text.difference,
                 ))),
             )
             for text in kept.texts
@@ -910,10 +968,7 @@ def _end_lines(check: Check, version: CodeEditionProvisionVersion) -> list[EndLi
         lines += [EndLine(limit) for limit in kept.limits]
     if check.partial:
         lines.append(EndLine("For the rest: this text"))
-    lines += [
-        EndLine(f"No rule covers the change of {day}") for day in check.changes_without_rule
-    ]
-    return lines or [EndLine(f"This text, from {version.effective_date}")]
+    return lines or _in_force(version, facts, loader)[1]
 
 
 def _add_day_fields(boxes: Sequence[Box], permit: Permit) -> None:
@@ -967,15 +1022,14 @@ def _find_ends(
     check = check_permit(version, facts, loader)
     step = check.question
     if step is None:
-        return [_End(check, _texts_that_apply(version, check), ())]
+        return [_End(check, _texts_that_apply(version, check, facts, loader), ())]
     after_yes, after_no = (
         _ends(version, replace(facts, answers={**facts.answers, step.key: answer}), loader)
         for answer in (True, False)
     )
     ends = [*after_yes, *after_no]
     if len({end.texts for end in ends}) == 1:
-        # The text of the page is the plain answer, if it is one.
-        return [replace(min(ends, key=lambda end: len(end.check.kept)), way=())]
+        return [replace(_plainest(version, ends), way=())]
     if _ways_to_texts(after_yes) == _ways_to_texts(after_no):
         # Later questions matter, and this one does not.
         return after_yes
@@ -985,12 +1039,22 @@ def _find_ends(
     ]
 
 
+def _plainest(version: CodeEditionProvisionVersion, ends: Sequence[_End]) -> _End:
+    """One of the ends that lead to the same texts.
+
+    For the text of the page, one without a rule.  For an earlier text, one with
+    the rule that keeps it, so that the reader hears about it.
+    """
+    pick = min if ends[0].texts == {(str(version.pk),)} else max
+    return pick(ends, key=lambda end: len(end.check.kept))
+
+
 def _ways_to_texts(ends: Iterable[_End]) -> set[tuple[Any, ...]]:
     return {(tuple((step.key, yes) for step, yes in end.way), end.texts) for end in ends}
 
 
 def _texts_that_apply(
-    version: CodeEditionProvisionVersion, check: Check
+    version: CodeEditionProvisionVersion, check: Check, facts: Facts, loader: RuleLoader
 ) -> frozenset[tuple[str, ...]]:
     """What the reader has to follow, in a form that two answers can compare.
 
@@ -1004,25 +1068,48 @@ def _texts_that_apply(
         )
         for kept in check.kept for text in kept.texts
     }
-    if not check.kept or check.partial:
+    if not check.kept:
+        return _in_force(version, facts, loader)[0]
+    if check.partial:
         found.add((str(version.pk),))
-    found |= {("changed", str(day)) for day in check.changes_without_rule}
     return frozenset(found)
 
 
-def _outcomes(ends: Sequence[_End]) -> list[Outcome]:
+def _outcomes(
+    ends: Sequence[_End],
+    version: CodeEditionProvisionVersion,
+    told: Facts,
+    loader: RuleLoader,
+) -> list[Outcome]:
     """The texts that can apply, each with its conditions where they are few."""
     groups: dict[frozenset[tuple[str, ...]], list[_End]] = {}
     for end in ends:
         groups.setdefault(end.texts, []).append(end)
+    checks = {texts: _plainest(version, group).check for texts, group in groups.items()}
+
+    def _outcome(texts: frozenset[tuple[str, ...]], **how: Any) -> Outcome:
+        check, lines = checks[texts], []
+        if not check.kept:
+            # Each way adds its own answers.  They can name the version together.
+            named = [
+                _in_force(
+                    version,
+                    replace(told, answers={
+                        **told.answers, **{step.key: answer for step, answer in end.way}}),
+                    loader,
+                )[1]
+                for end in groups[texts]
+            ]
+            same = all(one == named[0] for one in named)
+            lines = named[0] if same else _in_force(version, told, loader)[1]
+        return Outcome(check, end=lines, **how)
+
     if len(groups) == 1:
-        return [Outcome(ends[0].check)]
-    # The text of the page is what remains when no rule holds.
-    rest = min(
-        groups, key=lambda texts: (len(groups[texts][0].check.kept), -len(groups[texts]))
-    )
+        return [_outcome(ends[0].texts)]
+    # What remains when no rule holds.
+    rest = min(groups, key=lambda texts: (len(checks[texts].kept), -len(groups[texts])))
     outcomes = [
-        Outcome(group[0].check, [
+        _outcome(texts, ways=[
             ", and ".join(step.condition if answer else step.denial for step, answer in end.way)
             for end in group
         ] if len(group) <= _MOST_WAYS else [])
@@ -1030,7 +1117,7 @@ def _outcomes(ends: Sequence[_End]) -> list[Outcome]:
     ]
     # "In every other case" is clear only when the others say their case.
     clear = all(outcome.ways for outcome in outcomes)
-    return [*outcomes, Outcome(groups[rest][0].check, otherwise=clear)]
+    return [*outcomes, _outcome(rest, otherwise=clear)]
 
 
 def _same_rules_together(items: Iterable[Kept]) -> list[Kept]:
@@ -1047,36 +1134,6 @@ def _same_rules_together(items: Iterable[Kept]) -> list[Kept]:
         else:
             grouped[key] = item
     return list(grouped.values())
-
-
-def _note_change(
-    check: Check,
-    version: CodeEditionProvisionVersion,
-    facts: Facts,
-    loader: RuleLoader,
-) -> bool:
-    """Look at a change of the text that no rule covers.
-
-    The product cannot say which text applies to a permit from before such a
-    change.  ``False``: the facts do not say if the permit is one, and
-    ``check.open_step`` asks for it.
-    """
-    started = version.effective_date
-    if any(rule.cutoff_date == started for rule in loader.rules(version)):
-        return True
-    if change_of(loader.entry(version)) == NOTHING:
-        return True  # a republication: the text did not change on that day
-    key = f"{APPLIED}:{started}"
-    step = Step(
-        key, _applied_question(started), "", "", "", *fact_words(key),
-    )
-    before = facts.knows(step.key)
-    if before is None:
-        check.open_step = step
-        return False
-    if before:
-        check.changes_without_rule.append(started)
-    return True
 
 
 # ── The earlier text ─────────────────────────────────────────────────────
@@ -1110,10 +1167,21 @@ class _Sources:
             TransitionRule.PriorKind.PREVIOUS_EDITION,
         ):
             return []
-        start = self.entry(version)
+        return self._back_to(version, rule.as_read_on)
+
+    def on_day(self, version: CodeEditionProvisionVersion, day: date) -> list[WalkHit]:
+        """The version in force on ``day``: at the same number, or before a move."""
+        if day < version.effective_date:
+            return self._back_to(version, day)
+        return [
+            WalkHit(entry) for entry in self.chains[version.provision_id]
+            if entry.in_force_on(day) and not entry.revoked
+        ]
+
+    def _back_to(self, version: CodeEditionProvisionVersion, day: date) -> list[WalkHit]:
         return walk_back_to_day(
-            start,
-            rule.as_read_on,
+            self.entry(version),
+            day,
             chains=self.chains,
             incoming_intra=self.incoming_intra,
             incoming_cross=self.incoming_cross,
@@ -1194,6 +1262,22 @@ def _load_sources(
     return _Sources(chains, incoming_intra, incoming_cross, intra_covered)
 
 
+def _earlier_text(hit: WalkHit, day: date, may_read: Callable[[str], bool]) -> EarlierText:
+    provision = hit.version.provision
+    code_name = provision.edition.code_name
+    locked = not may_read(code_name)
+    return EarlierText(
+        label=f"{provision_label(provision.edition, provision)}, as it read on {day}",
+        url="" if locked else provision_permalink_url(
+            code_name, provision.division, provision.provision_id, hit.version.version
+        ),
+        version=hit.version,
+        locked=locked,
+        unreliable=hit.unreliable,
+        change=hit.change,
+    )
+
+
 def _kept_texts(
     rule: TransitionRule,
     version: CodeEditionProvisionVersion,
@@ -1205,25 +1289,10 @@ def _kept_texts(
             label=kept_law(rule),
             missing="We do not have the text of this law.",
         )]
-    texts = []
-    for hit in loader.earlier_hits(rule, version):
-        entry = hit.version
-        provision = entry.provision
-        code_name = provision.edition.code_name
-        locked = not may_read(code_name)
-        texts.append(EarlierText(
-            label=(
-                f"{provision_label(provision.edition, provision)}, "
-                f"as it read on {rule.as_read_on.isoformat()}"
-            ),
-            url="" if locked else provision_permalink_url(
-                code_name, provision.division, provision.provision_id, entry.version
-            ),
-            version=entry,
-            locked=locked,
-            unreliable=hit.unreliable,
-            change=hit.change,
-        ))
+    texts = [
+        _earlier_text(hit, rule.as_read_on, may_read)
+        for hit in loader.earlier_hits(rule, version)
+    ]
     return texts or [EarlierText(
         label=(
             f"{rule.prior_law or 'The earlier text'}, "
@@ -1319,6 +1388,10 @@ class LineAnswer:
     older: date | None = None
 
     @property
+    def no_rule_applies(self) -> bool:
+        return not self.check.kept and self.older is None
+
+    @property
     def texts(self) -> list[EarlierText]:
         return [text for kept in self.check.kept for text in kept.texts]
 
@@ -1379,7 +1452,7 @@ def _one_text(version: CodeEditionProvisionVersion, facts: Facts, loader: RuleLo
         check = check_permit(version, facts, loader)
         step = check.question
         if step is None:
-            yield _texts_that_apply(version, check)
+            yield _texts_that_apply(version, check, facts, loader)
             return
         for answer in (True, False):
             yield from _texts(replace(facts, answers={**facts.answers, step.key: answer}))
@@ -1406,7 +1479,7 @@ def _limits(
     version: CodeEditionProvisionVersion, loader: RuleLoader, depth: int = 0
 ) -> set[date]:
     """Each day that can decide, for this text and for the ones before it."""
-    days = {version.effective_date}
+    days: set[date] = set()
     for rule in loader.rules(version):
         days |= {day for day in (rule.permit_issued_before, rule.application_before) if day}
         for text in loader.kept_texts(rule, version):

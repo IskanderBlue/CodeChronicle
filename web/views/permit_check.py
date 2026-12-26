@@ -229,6 +229,9 @@ def _add_text_urls(walk: PermitWalk) -> None:
 def permit_lines(request: HttpRequest) -> JsonResponse:
     """The answer for each line of a page: ``{version reference: HTML}``.
 
+    Empty HTML: no rule applies to the permit, so the page hides the line.  A
+    version that is not here keeps its line, because a rule can still apply.
+
     A POST because the list of a full page of results is too long for a URL.
     It changes nothing, so it needs no CSRF token, and an anonymous reader gets
     no cookie.
@@ -245,6 +248,8 @@ def permit_lines(request: HttpRequest) -> JsonResponse:
     }
     answers = answer_lines(list(versions.values()), permit, may_read)
     return JsonResponse({
-        value: render_to_string("partials/_permit_answer.html", {"answer": answers[version.pk]})
-        for value, version in versions.items() if version.pk in answers
+        value: "" if answer.no_rule_applies
+        else render_to_string("partials/_permit_answer.html", {"answer": answer})
+        for value, version in versions.items()
+        if (answer := answers.get(version.pk)) and (answer.check.kept or answer.no_rule_applies)
     })

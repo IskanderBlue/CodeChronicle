@@ -368,6 +368,15 @@ def test_transition_compare_card_renders_transition_text():
     assert "grid-column: 1 / span 2" in html  # center spans list+center width
 
 
+def test_the_amending_clause_of_a_move_is_escaped():
+    html = render_to_string("partials/_result_expanded.html", {"result": {
+        "id": "3.2.6.4.", "result_type": "transition_compare", "has_renderable_content": True,
+        "versions": [], "transition_context": {
+            "is_primary": True, "same_edition": True, "transition_text": "Table <A> & B"},
+    }})
+    assert "Amending clause" in html and "Table &lt;A&gt; &amp; B" in html
+
+
 def test_transition_compare_renders_per_version_band_and_provenance():
     """Regression: a transition card has two in-force windows, so its in-force
     band + provenance must render *per version* — not once from the composite

@@ -20,7 +20,7 @@ Data contract (confirmed):
   across editions, so links come from mapping rows ONLY — there is no
   same-id fallback, on covered or uncovered transitions alike.
 
-Per provision, per direction, exactly one of four states:
+Per provision, per direction, exactly one of five states:
 
 - ``linked`` — mapping row(s).  Multiple links only for split/merged.
   A ``not_processed`` disposition coexisting with forward rows is NOT a
@@ -38,14 +38,19 @@ Per provision, per direction, exactly one of four states:
 - ``endpoint`` — no neighbouring edition exists in reality: first edition
   ever (``Code.first_edition_date``) / still-current edition (newest loaded
   edition open-ended, the same distinction ``CorpusCurrency.refresh`` draws).
+- ``never_in_force`` — the version ended before the first one of its provision
+  that was in force.  A mapping row leads to and from versions that were in
+  force, so it says nothing about this one, and the templates show no row.
 """
 
 from collections import defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from datetime import date, timedelta
 from typing import TypeAlias
 
-from django.db.models import Max, Min, Q
+from django.db.models import Q
+from django.urls import reverse
 
 from core.models import (
     CodeEdition,
@@ -55,6 +60,8 @@ from core.models import (
     ProvisionDisposition,
     ProvisionMapping,
 )
+from core.regulation_citation import regulation_citation
+from corpus.lineage.subject_walk import in_force, version_before_move
 from corpus.permalinks import provision_permalink_url
 
 # Direction states (template-comparable strings).
@@ -62,6 +69,7 @@ LINKED = "linked"
 DISCONTINUED = "discontinued"
 NO_DATA_YET = "no_data_yet"
 ENDPOINT = "endpoint"
+NEVER_IN_FORCE = "never_in_force"
 
 # Disposition status → direction state.  ``not_processed`` means the
 # content's fate is outside our corpus, which is exactly what the
@@ -79,14 +87,14 @@ _FORWARD_VERBS: dict[str, str] = {
     ProvisionMapping.MappingType.RENUMBERED: "renumbered to",
     ProvisionMapping.MappingType.SPLIT: "split into",
     ProvisionMapping.MappingType.MERGED: "merged into",
-    ProvisionMapping.MappingType.REPLACED: "replaced by",
+    ProvisionMapping.MappingType.REPLACED: "number reused by",
     "": "continues as",
 }
 _BACKWARD_VERBS: dict[str, str] = {
     ProvisionMapping.MappingType.RENUMBERED: "renumbered from",
     ProvisionMapping.MappingType.SPLIT: "split from",
     ProvisionMapping.MappingType.MERGED: "merged from",
-    ProvisionMapping.MappingType.REPLACED: "replaces",
+    ProvisionMapping.MappingType.REPLACED: "reuses number of",
     "": "continues from",
 }
 
@@ -98,8 +106,8 @@ class LineageLink:
     provision: CodeEditionProvision
     edition: CodeEdition
     url: str
-    #: Version the URL points at — successor → its v0 (birth in the new
-    #: edition); predecessor → its last version (the one that handed off);
+    #: Version the URL points at — successor → its first version in force;
+    #: predecessor → its last version in force (the one that handed off);
     #: intra-edition renumber successor → ``introduced_by_version``.
     version: int
     #: ``ProvisionMapping.MappingType`` value; ``""`` for a same-id
@@ -133,6 +141,16 @@ class LineageLink:
     #: version *number*.  Empty for an untitled version; every render site
     #: falls back to the id on its own.
     title: str = ""
+    #: Free-text summary from CCM describing what part of the rule moved (on
+    #: ``split`` and ``merged`` rows).  Rendered in a popover on the link.
+    what_moved: str = ""
+    #: ``True`` for a ``replaced`` mapping row — the number was reused for a
+    #: different subject and is NOT a continuation.  Still rendered as a
+    #: clickable link so the reader can inspect the other subject, with
+    #: distinct styling and a popover stating it is not a continuation.
+    is_replaced: bool = False
+    #: The day of a move inside the edition; ``None`` for a link to another one.
+    moved_on: date | None = None
 
 
 @dataclass
@@ -155,6 +173,17 @@ class LineageDirection:
     #: can read "…moved to SB-10, not yet covered" instead of the generic
     #: wording.
     outside_reference: str = ""
+    #: ``True`` when the rule was discontinued *inside* the current edition
+    #: (an intra-edition ``ProvisionDisposition``), rather than at the next
+    #: edition boundary.
+    same_edition_discontinued: bool = False
+    #: Citation of the amending regulation/clause that discontinued this rule
+    #: inside the edition (e.g. ``"O. Reg. 205/08, s. 12"``), when known.
+    discontinued_by_label: str = ""
+    #: Link to the amending regulation detail page, when known.
+    discontinued_by_url: str = ""
+    #: Effective date of the intra-edition discontinuation, when known.
+    discontinued_on: date | None = None
 
 
 @dataclass
@@ -164,25 +193,60 @@ class Lineage:
 
 
 #: Per-direction resolution plan from the first pass:
-#: (state, mapping rows, adjacent edition).
-_Plan: TypeAlias = tuple[str, list[ProvisionMapping], CodeEdition | None]
+#: (state, mapping rows, adjacent edition, intra-edition disposition if any).
+_Plan: TypeAlias = tuple[
+    str, list[ProvisionMapping], CodeEdition | None, ProvisionDisposition | None
+]
+
+
+def _amendment_citation(
+    version: CodeEditionProvisionVersion | None,
+) -> tuple[str, str, date | None]:
+    """Return ``(label, url, effective_date)`` for the amendment introducing ``version``."""
+    if version is None:
+        return "", "", None
+    reg_clause = version.source_reg_clause
+    reg = version.source_regulation
+    if reg is None:
+        return "", "", version.effective_date
+    label = regulation_citation(reg.reg_id)
+    if reg_clause is not None and reg_clause.reg_clause_id:
+        label = f"{label}, s. {reg_clause.reg_clause_id}"
+    url = reverse("web:regulation_detail", args=[reg.pk])
+    return label, url, version.effective_date
 
 
 def resolve_lineage(
-    provisions: Iterable[CodeEditionProvision],
+    targets: Iterable[CodeEditionProvisionVersion | CodeEditionProvision],
 ) -> dict[int, Lineage]:
-    """Resolve lineage for a batch of provisions in a fixed number of queries.
+    """Resolve lineage for a batch of versions (or provisions) in a fixed number of queries.
 
-    Returns ``{provision_pk: Lineage}``.  Batched like
-    ``_merge_provision_mapping_transitions`` so a page of search results
-    doesn't go N+1: editions, coverage, mappings, dispositions, and
-    version bounds are each one query for the whole batch.
+    Returns ``{target.pk: Lineage}``.  When given ``CodeEditionProvisionVersion``
+    instances, each version is scoped to its subject's stay at that provision
+    number: backward links show the intra-edition move that brought the subject
+    to this number (or the cross-edition predecessor if it started at v0);
+    forward links show the intra-edition move or discontinuation that ended its
+    stay (or the cross-edition successor if it lasted to the end of the edition).
+
+    When given bare ``CodeEditionProvision`` instances (legacy callers/tests),
+    each provision is resolved at its latest version.
     """
-    by_pk: dict[int, CodeEditionProvision] = {p.pk: p for p in provisions}
-    if not by_pk:
+    target_list = list(targets)
+    if not target_list:
         return {}
 
-    edition_pks = {p.edition_id for p in by_pk.values()}
+    version_targets: dict[int, CodeEditionProvisionVersion] = {}
+    prov_only_pks: set[int] = set()
+    provisions_by_pk: dict[int, CodeEditionProvision] = {}
+    for item in target_list:
+        if isinstance(item, CodeEditionProvisionVersion):
+            version_targets[item.pk] = item
+            provisions_by_pk[item.provision_id] = item.provision
+        else:
+            prov_only_pks.add(item.pk)
+            provisions_by_pk[item.pk] = item
+
+    edition_pks = {p.edition_id for p in provisions_by_pk.values()}
     code_ids = set(
         CodeEdition.objects.filter(pk__in=edition_pks).values_list("code_id", flat=True)
     )
@@ -190,11 +254,7 @@ def resolve_lineage(
     # All real editions of the involved codes, in chain order — adjacency is
     # position in this list.  Restricted to editions that actually carry
     # provisions: the shared code_editions table also holds search-metadata-
-    # only editions (OBC_2012_v05, OBC_2024, …) with no provision data — the
-    # same trap CorpusCurrency.refresh dodges with its regulation-count
-    # filter.  A provision-less edition can't take part in provision lineage,
-    # and treating one as "adjacent" would wreck neighbour detection and the
-    # endpoint logic alike.
+    # only editions (OBC_2012_v05, OBC_2024, …) with no provision data.
     editions_by_code: dict[int, list[CodeEdition]] = defaultdict(list)
     editions_by_pk: dict[int, CodeEdition] = {}
     for edition in (
@@ -219,82 +279,175 @@ def resolve_lineage(
         ).values_list("old_edition_id", "new_edition_id")
     )
 
-    pred_rows: dict[int, list[ProvisionMapping]] = defaultdict(list)
-    succ_rows: dict[int, list[ProvisionMapping]] = defaultdict(list)
+    pred_intra: dict[int, list[ProvisionMapping]] = defaultdict(list)
+    pred_cross: dict[int, list[ProvisionMapping]] = defaultdict(list)
+    succ_intra: dict[int, list[ProvisionMapping]] = defaultdict(list)
+    succ_cross: dict[int, list[ProvisionMapping]] = defaultdict(list)
+    related_prov_pks: set[int] = set(provisions_by_pk)
     for mapping in (
         ProvisionMapping.objects.filter(
-            Q(old_provision_id__in=by_pk) | Q(new_provision_id__in=by_pk)
+            Q(old_provision_id__in=provisions_by_pk)
+            | Q(new_provision_id__in=provisions_by_pk)
         )
         .select_related("old_provision", "new_provision", "introduced_by_version")
     ):
-        if mapping.old_provision_id in by_pk:
-            succ_rows[mapping.old_provision_id].append(mapping)
-        if mapping.new_provision_id in by_pk:
-            pred_rows[mapping.new_provision_id].append(mapping)
+        same_ed = mapping.old_provision.edition_id == mapping.new_provision.edition_id
+        if mapping.old_provision_id in provisions_by_pk:
+            (succ_intra if same_ed else succ_cross)[mapping.old_provision_id].append(mapping)
+            related_prov_pks.add(mapping.new_provision_id)
+        if mapping.new_provision_id in provisions_by_pk:
+            (pred_intra if same_ed else pred_cross)[mapping.new_provision_id].append(mapping)
+            related_prov_pks.add(mapping.old_provision_id)
 
-    # First pass: settle each direction's state.
-    plans: dict[int, tuple[_Plan, _Plan]] = {}
+    # Dispositions (both cross-edition and intra-edition), one query for the batch.
+    cross_dispositions: dict[tuple[int, int], tuple[str, str]] = {}
+    intra_dispositions: dict[int, list[ProvisionDisposition]] = defaultdict(list)
+    for disp in (
+        ProvisionDisposition.objects.filter(provision_id__in=set(provisions_by_pk))
+        .select_related(
+            "provision",
+            "introduced_by_version",
+        )
+        .prefetch_related(
+            "introduced_by_version__contributing_reg_clauses__regulation",
+        )
+    ):
+        if disp.provision.edition_id == disp.new_edition_id:
+            intra_dispositions[disp.provision_id].append(disp)
+        else:
+            cross_dispositions[(disp.provision_id, disp.new_edition_id)] = (
+                disp.status,
+                disp.target_reference,
+            )
 
-    def _plan_direction(
+    # Version chains for every involved provision (targets + link endpoints), one query.
+    chains: dict[int, list[CodeEditionProvisionVersion]] = defaultdict(list)
+    for ver in (
+        CodeEditionProvisionVersion.objects.filter(provision_id__in=related_prov_pks)
+        .only("id", "provision_id", "version", "effective_date", "ineffective_date", "revoked")
+        .order_by("version")
+    ):
+        chains[ver.provision_id].append(ver)
+
+    def _cross_plan(
         prov: CodeEditionProvision, rows: list[ProvisionMapping], *, forward: bool
     ) -> _Plan:
         edition = editions_by_pk[prov.edition_id]
         prev_ed, next_ed = neighbours[edition.pk]
         adjacent = next_ed if forward else prev_ed
         if rows:
-            return (LINKED, rows, adjacent)
+            return (LINKED, rows, adjacent, None)
         if adjacent is None:
             if forward:
-                # Newest loaded edition: open-ended = still the current
-                # edition (true endpoint); closed = a real successor exists
-                # that we haven't mapped.
                 state = ENDPOINT if edition.ineffective_date is None else NO_DATA_YET
             else:
-                # Earliest loaded edition: only the seeded first-edition fact
-                # can prove nothing came before; unseeded defaults to the
-                # honest "no data yet".
                 first = edition.code.first_edition_date
                 state = ENDPOINT if first and edition.effective_date == first else NO_DATA_YET
-            return (state, [], None)
+            return (state, [], None, None)
         key = (edition.pk, adjacent.pk) if forward else (adjacent.pk, edition.pk)
         if key not in covered:
-            return (NO_DATA_YET, [], adjacent)
-        # Covered + no row: discontinued (forward) / new in this edition
-        # (backward).  CCM accounts for every provision on a covered
-        # transition, and number equality proves nothing — never guess a
-        # same-id link.
-        return (DISCONTINUED, [], adjacent)
+            return (NO_DATA_YET, [], adjacent, None)
+        return (DISCONTINUED, [], adjacent, None)
 
-    for pk, prov in by_pk.items():
-        plans[pk] = (
-            _plan_direction(prov, pred_rows.get(pk, []), forward=False),
-            _plan_direction(prov, succ_rows.get(pk, []), forward=True),
+    def _applied_to_nobody(
+        prov: CodeEditionProvision, version: CodeEditionProvisionVersion | None
+    ) -> bool:
+        """The version ended before the first one of its provision in force."""
+        governed = in_force(chains.get(prov.pk, ()))
+        return bool(version and governed and version.version < governed[0].version)
+
+    def _ended_here(
+        prov: CodeEditionProvision, version: CodeEditionProvisionVersion
+    ) -> bool:
+        """The version only records that the text ended, or left this number.
+
+        It starts on the day of that event, and not before it.  A row that comes
+        in with the version says that the number has a new subject.
+        """
+        return version.revoked or (
+            any(
+                d.introduced_by_version_id == version.pk
+                for d in intra_dispositions.get(prov.pk, ())
+            )
+            and not any(
+                r.introduced_by_version_id == version.pk for r in pred_intra.get(prov.pk, ())
+            )
         )
 
-    # Forward disposition markers, one query for the batch: a tombstone
-    # keeps the discontinued marker; ``not_processed`` reads as "not yet
-    # covered".  (Backward needs none — dispositions are keyed on the OLD
-    # provision, and a covered transition with no incoming row already
-    # reads "new in this edition".)
-    dispositions: dict[tuple[int, int], tuple[str, str]] = {
-        (prov_pk, edition_pk): (status, reference)
-        for prov_pk, edition_pk, status, reference in ProvisionDisposition.objects.filter(
-            provision_id__in=set(by_pk)
-        ).values_list("provision_id", "new_edition_id", "status", "target_reference")
-    }
+    def _plan_backward(
+        prov: CodeEditionProvision, version: CodeEditionProvisionVersion | None
+    ) -> _Plan:
+        edition = editions_by_pk[prov.edition_id]
+        if _applied_to_nobody(prov, version):
+            return (NEVER_IN_FORCE, [], None, None)
+        intra_rows = [
+            r for r in pred_intra.get(prov.pk, ())
+            if r.introduced_by_version is not None
+            and (version is None or r.introduced_by_version.version <= version.version)
+        ]
+        if intra_rows:
+            arr_version = max(r.introduced_by_version.version for r in intra_rows)  # type: ignore[union-attr]
+            at_arr = [
+                r for r in intra_rows
+                if r.introduced_by_version is not None
+                and r.introduced_by_version.version == arr_version
+            ]
+            return (LINKED, at_arr, edition, None)
+        return _cross_plan(prov, pred_cross.get(prov.pk, []), forward=False)
 
-    # Version bounds for every link target (v0 / last version), one query.
-    target_pks: set[int] = set()
-    for pred_plan, succ_plan in plans.values():
-        for plan, forward in ((pred_plan, False), (succ_plan, True)):
-            for row in plan[1]:
-                target_pks.add(row.old_provision_id if not forward else row.new_provision_id)
-    bounds: dict[int, tuple[int, int]] = {
-        row["provision_id"]: (row["vmin"], row["vmax"])
-        for row in CodeEditionProvisionVersion.objects.filter(provision_id__in=target_pks)
-        .values("provision_id")
-        .annotate(vmin=Min("version"), vmax=Max("version"))
-    }
+    def _plan_forward(
+        prov: CodeEditionProvision, version: CodeEditionProvisionVersion | None
+    ) -> _Plan:
+        edition = editions_by_pk[prov.edition_id]
+        if _applied_to_nobody(prov, version):
+            return (NEVER_IN_FORCE, [], None, None)
+        if version is not None:
+            since = version.effective_date
+            if _ended_here(prov, version):
+                since -= timedelta(days=1)
+            out_maps = [
+                r for r in succ_intra.get(prov.pk, ())
+                if r.introduced_by_version is not None
+                and r.introduced_by_version.effective_date > since
+            ]
+            out_disps = [
+                d for d in intra_dispositions.get(prov.pk, ())
+                if d.introduced_by_version is not None
+                and d.introduced_by_version.effective_date > since
+            ]
+        else:
+            out_maps = [
+                r for r in succ_intra.get(prov.pk, ())
+                if r.introduced_by_version is not None
+            ]
+            out_disps = [
+                d for d in intra_dispositions.get(prov.pk, ())
+                if d.introduced_by_version is not None
+            ]
+
+        event_dates = [
+            r.introduced_by_version.effective_date  # type: ignore[union-attr]
+            for r in out_maps
+        ] + [
+            d.introduced_by_version.effective_date  # type: ignore[union-attr]
+            for d in out_disps
+        ]
+        if event_dates:
+            earliest = min(event_dates)
+            maps_at = [
+                r for r in out_maps
+                if r.introduced_by_version is not None
+                and r.introduced_by_version.effective_date == earliest
+            ]
+            disps_at = [
+                d for d in out_disps
+                if d.introduced_by_version is not None
+                and d.introduced_by_version.effective_date == earliest
+            ]
+            if disps_at:
+                return (DISCONTINUED, maps_at, edition, disps_at[0])
+            return (LINKED, maps_at, edition, None)
+        return _cross_plan(prov, succ_cross.get(prov.pk, []), forward=True)
 
     def _link(
         target: CodeEditionProvision,
@@ -303,26 +456,32 @@ def resolve_lineage(
         mapping: ProvisionMapping | None,
     ) -> LineageLink:
         edition = editions_by_pk[target.edition_id]
-        vmin, vmax = bounds.get(target.pk, (0, 0))
+        target_chain = chains.get(target.pk, ())
+        governed = in_force(target_chain) or target_chain
+        first = governed[0].version if governed else 0
+        last = governed[-1].version if governed else 0
         same_edition = bool(
             mapping and mapping.old_provision.edition_id == mapping.new_provision.edition_id
         )
         if not forward:
-            version = vmax  # the version that handed off
+            if same_edition and mapping and mapping.introduced_by_version is not None:
+                prev_v = version_before_move(
+                    target_chain, mapping.introduced_by_version.effective_date
+                )
+                version = prev_v.version if prev_v is not None else last
+            else:
+                version = last
         elif same_edition and mapping and mapping.introduced_by_version is not None:
             version = mapping.introduced_by_version.version
         else:
-            version = vmin  # birth in the new edition
+            version = first
         mapping_type = mapping.mapping_type if mapping else ""
         same_id = mapping is None or (
             mapping.old_provision.provision_id == mapping.new_provision.provision_id
         )
+        is_replaced = mapping_type == ProvisionMapping.MappingType.REPLACED
         verbs = _FORWARD_VERBS if forward else _BACKWARD_VERBS
         verb = verbs.get(mapping_type, verbs[""])
-        # CCM emits a *total* cross-edition mapping and types identity
-        # carries "renumbered" (the contract's identity-carry example): a
-        # row whose endpoints share the number is a continuation, not a
-        # renumber — word it as one.
         if same_id and mapping_type == ProvisionMapping.MappingType.RENUMBERED:
             verb = verbs[""]
         return LineageLink(
@@ -336,30 +495,45 @@ def resolve_lineage(
             same_id=same_id,
             same_edition=same_edition,
             verb=verb,
+            what_moved=mapping.what_moved if mapping else "",
+            is_replaced=is_replaced,
+            moved_on=(
+                mapping.introduced_by_version.effective_date
+                if same_edition and mapping and mapping.introduced_by_version else None
+            ),
         )
 
     def _build_direction(
         prov: CodeEditionProvision, plan: _Plan, *, forward: bool
     ) -> LineageDirection:
-        state, rows, adjacent = plan
-        if rows:
-            links = [
-                _link(
-                    row.new_provision if forward else row.old_provision,
-                    forward=forward,
-                    mapping=row,
-                )
-                for row in rows
-            ]
-            links.sort(key=lambda li: (li.provision.division, li.provision.provision_id))
-            # A coexisting ``not_processed`` disposition is the verdict's
-            # out-of-corpus leg (one split, two successors — one of them in
-            # a document we don't carry), not a producer contradiction the
-            # way row+tombstone is.  Merges can have the mirror-image leg,
-            # but CCM has no backward emission shape for it yet.
+        state, rows, adjacent, intra_disp = plan
+        links = [
+            _link(
+                row.new_provision if forward else row.old_provision,
+                forward=forward,
+                mapping=row,
+            )
+            for row in rows
+        ]
+        # Non-replaced links first, then replaced links, sorted by division/id.
+        links.sort(key=lambda li: (li.is_replaced, li.provision.division, li.provision.provision_id))
+
+        if intra_disp is not None:
+            label, url, disc_date = _amendment_citation(intra_disp.introduced_by_version)
+            return LineageDirection(
+                state=DISCONTINUED,
+                links=links,
+                edition=adjacent,
+                same_edition_discontinued=True,
+                discontinued_by_label=label,
+                discontinued_by_url=url,
+                discontinued_on=disc_date,
+            )
+
+        if links:
             disposition = (
-                dispositions.get((prov.pk, adjacent.pk))
-                if forward and adjacent is not None
+                cross_dispositions.get((prov.pk, adjacent.pk))
+                if forward and adjacent is not None and adjacent.pk != prov.edition_id
                 else None
             )
             outside_corpus = bool(
@@ -373,9 +547,10 @@ def resolve_lineage(
                 outside_corpus=outside_corpus,
                 outside_reference=disposition[1] if outside_corpus and disposition else "",
             )
+
         outside_reference = ""
         if forward and state == DISCONTINUED and adjacent is not None:
-            disposition = dispositions.get((prov.pk, adjacent.pk))
+            disposition = cross_dispositions.get((prov.pk, adjacent.pk))
             if disposition is not None:
                 status, reference = disposition
                 state = _DISPOSITION_STATE.get(status, NO_DATA_YET)
@@ -385,13 +560,26 @@ def resolve_lineage(
             state=state, edition=adjacent, outside_reference=outside_reference
         )
 
-    return {
-        pk: Lineage(
-            predecessors=_build_direction(prov, plans[pk][0], forward=False),
-            successors=_build_direction(prov, plans[pk][1], forward=True),
+    result: dict[int, Lineage] = {}
+    for pk, ver in version_targets.items():
+        prov = ver.provision
+        pred_plan = _plan_backward(prov, ver)
+        succ_plan = _plan_forward(prov, ver)
+        result[pk] = Lineage(
+            predecessors=_build_direction(prov, pred_plan, forward=False),
+            successors=_build_direction(prov, succ_plan, forward=True),
         )
-        for pk, prov in by_pk.items()
-    }
+    for pk in prov_only_pks:
+        prov = provisions_by_pk[pk]
+        prov_chain = chains.get(pk, ())
+        latest = prov_chain[-1] if prov_chain else None
+        pred_plan = _plan_backward(prov, latest)
+        succ_plan = _plan_forward(prov, latest)
+        result[pk] = Lineage(
+            predecessors=_build_direction(prov, pred_plan, forward=False),
+            successors=_build_direction(prov, succ_plan, forward=True),
+        )
+    return result
 
 
 def annotate_lineage_locks(

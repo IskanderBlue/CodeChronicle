@@ -23,7 +23,7 @@
            edition's timeline. Links/verbs/locks are prebuilt in Python
            (corpus.lineage.provision_lineage); a locked link upsells to pricing
            instead of 403ing after click-through. {% endcomment %}
-        {% if result.lineage_predecessors %}
+        {% if result.lineage_predecessors and result.lineage_predecessors.state != 'never_in_force' %}
         {% with lineage=result.lineage_predecessors %}
         <div class="space-y-1 border-b border-rule pb-1.5">
             {% if lineage.state == 'linked' %}
@@ -140,14 +140,19 @@
            rule, because it follows this edition's timeline. A successor
            endpoint (still the current edition) renders nothing rather than
            stamping "current edition" on every result. {% endcomment %}
-        {% if result.lineage_successors and result.lineage_successors.state != 'endpoint' %}
+        {% if result.lineage_successors and result.lineage_successors.state != 'endpoint' and result.lineage_successors.state != 'never_in_force' %}
         {% with lineage=result.lineage_successors %}
         <div class="space-y-1 border-t border-rule pt-1.5">
             {% if lineage.state == 'linked' %}
             {% for link in lineage.links %}{% include "partials/_lineage_link_row.html" %}{% endfor %}
             {% if lineage.outside_corpus %}<p class="italic text-ink-3">Some content moved to {% if lineage.outside_reference %}{{ lineage.outside_reference }}, not yet covered{% else %}a document not yet covered{% endif %}</p>{% endif %}
             {% elif lineage.state == 'discontinued' %}
+            {% if lineage.same_edition_discontinued %}
+            <p class="italic text-ink-3">Discontinued{% if lineage.discontinued_by_label %} by {% if lineage.discontinued_by_url %}<a href="{{ lineage.discontinued_by_url }}" @click.stop class="ui-cite not-italic">{{ lineage.discontinued_by_label }}</a>{% else %}{{ lineage.discontinued_by_label }}{% endif %}{% endif %}</p>
+            {% for link in lineage.links %}{% include "partials/_lineage_link_row.html" %}{% endfor %}
+            {% else %}
             <p class="italic text-ink-3">Discontinued &mdash; no {{ lineage.edition.code.code }} {{ lineage.edition.edition_id }} successor</p>
+            {% endif %}
             {% else %}
             <p class="italic text-ink-3">{% if lineage.outside_reference %}Content moved to {{ lineage.outside_reference }}, not yet covered{% elif lineage.edition %}Transition to {{ lineage.edition.code.code }} {{ lineage.edition.edition_id }} not yet mapped{% else %}Later editions not yet mapped{% endif %}</p>
             {% endif %}

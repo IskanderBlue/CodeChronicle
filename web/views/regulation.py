@@ -389,7 +389,7 @@ def provenance_result(
         is_added=is_added,
     )
     next_reg_clause = next_version.source_reg_clause if next_version else None
-    lineage = resolve_lineage([matched])[matched.pk]
+    lineage = resolve_lineage([target_version])[target_version.pk]
     annotate_lineage_locks([lineage], edition_gate(user))
     annotate_lineage_titles([lineage])
     # Commencement proof for both band edges, mirroring

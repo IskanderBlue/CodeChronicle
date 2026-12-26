@@ -26,10 +26,10 @@ import re
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 
-from django.db.models import Q
+from django.db.models import F, Q
 from django.urls import reverse
 
-from core.models import CodeEditionProvisionVersion
+from core.models import CodeEditionProvisionVersion, ProvisionMapping
 from corpus.lineage.provision_lineage import LineageDirection, LineageLink, resolve_lineage
 
 #: A redline of two texts that share less than this fraction of their words is
@@ -202,7 +202,8 @@ def prepared_pair(
        local history reaches across the boundary by itself, which is exactly
        the provision whose interesting comparison is cross-edition.
     3. **The next version in this edition**, for a reader sitting on v0 of a
-       provision that was amended later.
+       provision that was amended later.  Not when the subject left the number,
+       or ended, after this version: the next one is about something else.
     4. **A mapped successor.**
 
     Steps 3 and 4 put ``version`` on the *earlier* side, because a comparison
@@ -211,18 +212,40 @@ def prepared_pair(
     here = version_ref(version)
     numbers = {v.version for v in chain}
 
-    if version.version - 1 in numbers:
+    pred_links = [
+        link for link in (predecessors.links if predecessors is not None else ())
+        if not link.is_replaced
+    ]
+    succ_links = [
+        link for link in (successors.links if successors is not None else ())
+        if not link.is_replaced
+    ]
+    # A later version keeps the link to the move that brought its subject here,
+    # so the day says whether the subject came with this version.
+    arrived_here = predecessors is not None and any(
+        link.moved_on == version.effective_date for link in predecessors.links
+    )
+    ends_here = successors is not None and version.ineffective_date is not None and (
+        successors.discontinued_on == version.ineffective_date
+        or any(link.moved_on == version.ineffective_date for link in successors.links)
+    )
+    # A part of a split can stay at the number, and a merge can keep it.
+    goes_on = not ends_here or any(
+        link.same_edition and link.provision.pk == version.provision_id for link in succ_links
+    )
+
+    if version.version - 1 in numbers and not arrived_here:
         return PreparedPair(_at_version(here, version.version - 1), here)
 
-    if predecessors is not None and predecessors.links:
-        link = predecessors.links[0]
+    if pred_links:
+        link = pred_links[0]
         return PreparedPair(_link_ref(link), here, locked=link.locked)
 
-    if version.version + 1 in numbers:
+    if version.version + 1 in numbers and goes_on:
         return PreparedPair(here, _at_version(here, version.version + 1))
 
-    if successors is not None and successors.links:
-        link = successors.links[0]
+    if succ_links:
+        link = succ_links[0]
         return PreparedPair(here, _link_ref(link), locked=link.locked)
 
     return None
@@ -290,7 +313,7 @@ def annotate_lineage_comparisons(
         if direction is None:
             continue
         for link in direction.links:
-            if link.locked:
+            if link.locked or link.is_replaced:
                 continue
             there = _link_ref(link)
             pair = (
@@ -410,6 +433,39 @@ class VersionTimeline:
         return self.version_count > 2
 
 
+def _subject_breaks(provision_pks: Iterable[int]) -> dict[int, set[int]]:
+    """``{provision pk: the versions that start another subject at that number}``.
+
+    A move inside an edition brought the subject, and nothing of the text that
+    was at the number before it stayed.
+    """
+    arrivals: dict[tuple[int, int], list[ProvisionMapping]] = {}
+    for row in ProvisionMapping.objects.filter(
+        new_provision__in=provision_pks,
+        new_provision__edition=F("old_provision__edition"),
+        introduced_by_version__isnull=False,
+    ).select_related("introduced_by_version"):
+        assert row.introduced_by_version is not None
+        arrivals.setdefault(
+            (row.new_provision_id, row.introduced_by_version.version), []
+        ).append(row)
+    breaks: dict[int, set[int]] = {}
+    for (provision_pk, number), rows in arrivals.items():
+        if not any(
+            row.old_provision_id == provision_pk
+            and row.mapping_type != ProvisionMapping.MappingType.REPLACED
+            for row in rows
+        ):
+            breaks.setdefault(provision_pk, set()).add(number)
+    return breaks
+
+
+def _is_between(breaks: Iterable[int], one: int, other: int) -> bool:
+    """Whether a break separates two versions of one provision."""
+    low, high = sorted((one, other))
+    return any(low < number <= high for number in breaks)
+
+
 def version_timeline(
     earlier: CodeEditionProvisionVersion,
     later: CodeEditionProvisionVersion,
@@ -433,12 +489,13 @@ def version_timeline(
     """
     provisions = {earlier.provision.pk: earlier.provision,
                   later.provision.pk: later.provision}
-    for lineage in resolve_lineage([earlier.provision, later.provision]).values():
+    for lineage in resolve_lineage([earlier, later]).values():
         for direction in (lineage.predecessors, lineage.successors):
             for link in direction.links:
-                provisions.setdefault(link.provision.pk, link.provision)
+                if not link.is_replaced:
+                    provisions.setdefault(link.provision.pk, link.provision)
 
-    versions = [
+    all_versions = [
         version
         for version in (
             CodeEditionProvisionVersion.objects
@@ -448,6 +505,21 @@ def version_timeline(
         )
         if may_read(version.provision.edition.code_name)
     ]
+    # Keep each pinned provision's timeline scoped to the subject being
+    # compared (do not mix versions across a reused-number subject break).
+    pinned_by_prov: dict[int, list[CodeEditionProvisionVersion]] = {}
+    for pinned in (earlier, later):
+        pinned_by_prov.setdefault(pinned.provision_id, []).append(pinned)
+    break_versions = _subject_breaks(pinned_by_prov)
+
+    def _same_subject_as_pinned(v: CodeEditionProvisionVersion) -> bool:
+        pinned_list = pinned_by_prov.get(v.provision_id)
+        if not pinned_list:
+            return True
+        breaks = break_versions.get(v.provision_id, set())
+        return any(not _is_between(breaks, v.version, p.version) for p in pinned_list)
+
+    versions = [v for v in all_versions if _same_subject_as_pinned(v)]
     if not versions:
         return VersionTimeline(rows=[], editions=[])
 
@@ -639,17 +711,26 @@ def pairing_basis(
     about the same mapping row.
     """
     if earlier.provision_id == later.provision_id:
+        breaks = _subject_breaks([earlier.provision_id]).get(earlier.provision_id, set())
+        if _is_between(breaks, earlier.version, later.version):
+            return PairingBasis("unmapped")
         return PairingBasis("same_provision")
 
     for source, target, is_reversed in (
         (earlier, later, False),
         (later, earlier, True),
     ):
-        lineage = resolve_lineage([source.provision]).get(source.provision.pk)
+        lineage = resolve_lineage([source]).get(source.pk)
         if lineage is None:
             continue
         for link in lineage.successors.links:
+            if link.is_replaced:
+                continue
             if link.provision.pk == target.provision.pk:
+                # The number can have another subject by the version that is shown.
+                breaks = _subject_breaks([target.provision_id]).get(target.provision_id, set())
+                if _is_between(breaks, link.version, target.version):
+                    continue
                 return PairingBasis("mapped", verb=link.verb, reversed_=is_reversed)
 
     return PairingBasis("unmapped")

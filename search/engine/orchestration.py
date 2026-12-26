@@ -2,12 +2,15 @@
 Search orchestration: query provision versions in force, score, group transitions.
 """
 
+import re
 from collections import defaultdict
-from datetime import date
+from datetime import date, timedelta
+from html import unescape
 from typing import Any
 
 from django.db import models
 from django.db.models import Prefetch, Q
+from django.urls import reverse
 
 from core.models import (
     CodeEditionProvisionVersion,
@@ -16,6 +19,7 @@ from core.models import (
     ProvisionMapping,
     RegClause,
 )
+from core.regulation_citation import regulation_citation
 from data.part_applicability import (
     PART_BOOST,
     PART_DEMOTE,
@@ -35,6 +39,7 @@ from search.engine.engine import (
     compute_corpus_stats,
     score_versions,
 )
+from shared.html import HTML_TAG_RE
 
 
 def _reg_clause_through_prefetch() -> Prefetch:
@@ -491,6 +496,33 @@ def _group_transitions(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return output
 
 
+_TRANSITION_CLAUSE_TRUNCATE = 320
+
+#: The end of a block separates two words; the end of an inline tag does not.
+_BLOCK_END_RE = re.compile(r"</(?:p|div|td|th|tr|li|h\d)>", re.IGNORECASE)
+
+
+def _truncate_clause_text(
+    text: str, limit: int = _TRANSITION_CLAUSE_TRUNCATE, *, is_html: bool = True
+) -> tuple[str, bool]:
+    """The words of an amending clause, cut at a word boundary when they are long.
+
+    A clause from e-Laws is HTML, and a cut inside a tag breaks the page.  So the
+    result is plain text, and the template escapes it.  Plain-text fallbacks
+    (``what_moved``) pass ``is_html=False`` so angle brackets such as ``< 600 m²``
+    are kept verbatim.
+    """
+    if is_html:
+        spaced = _BLOCK_END_RE.sub(" ", text)
+        stripped = " ".join(unescape(HTML_TAG_RE.sub("", spaced)).split())
+    else:
+        stripped = " ".join(text.split())
+    if len(stripped) <= limit:
+        return stripped, False
+    cut = stripped[:limit].rsplit(" ", 1)[0].rstrip(" ,;:")
+    return f"{cut}\u2026", True
+
+
 def _merge_provision_mapping_transitions(
     results: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
@@ -498,18 +530,16 @@ def _merge_provision_mapping_transitions(
 
     If provision A maps to provision B, and both appear in results
     (without an existing transition_context), group them as a transition
-    pair.  The pair may straddle editions (cross-edition mapping) or sit
-    inside a single edition (intra-edition renumber); we surface both
-    through the same transition_context, with ``same_edition`` letting
-    the UI render them distinctly.
+    pair.  ``replaced`` rows are never paired (different subjects), and
+    intra-edition rows only pair when the two results are actually the two
+    sides of that move (``new_version == introduced_by_version`` and
+    ``old_version`` was in force on the day before the move).
 
     For intra-edition pairs the transition prose comes from the gazette
-    clause that triggered the renumber — found among the
-    ``introduced_by_version``'s ``contributing_reg_clauses`` as the one
-    whose action is ``renumber``.  For cross-edition pairs no such
-    clause exists; we fall back to the new version's
-    ``transition_provision`` (a Division C / Part 12 entry on the
-    receiving edition).
+    clause that triggered the move — preferring an ``action == "renumber"``
+    clause when present, and otherwise the ``introduced_by_version``'s
+    amending clause (truncated when long, with a click-through link to the
+    full regulation).
     """
     # Build lookup: provision PK -> result (only ungrouped results)
     ungrouped = [r for r in results if not r.get("transition_context")]
@@ -524,6 +554,8 @@ def _merge_provision_mapping_transitions(
 
     mappings = ProvisionMapping.objects.filter(
         Q(old_provision_id__in=provision_pks) | Q(new_provision_id__in=provision_pks)
+    ).exclude(
+        mapping_type=ProvisionMapping.MappingType.REPLACED,
     ).select_related(
         "old_provision__edition",
         "new_provision__edition",
@@ -555,21 +587,53 @@ def _merge_provision_mapping_transitions(
         same_edition = (
             mapping.old_provision.edition_id == mapping.new_provision.edition_id
         )
+        old_version = old_result.get("version")
+        new_version = new_result.get("version")
+
+        if same_edition:
+            intro = mapping.introduced_by_version
+            if intro is None or old_version is None or new_version is None:
+                continue
+            if new_version.pk != intro.pk:
+                continue
+            day_before = intro.effective_date - timedelta(days=1)
+            if not old_version.in_force_on(day_before):
+                continue
 
         transition_text = ""
+        transition_truncated = False
+        transition_reg_url = ""
+        transition_reg_label = ""
         if same_edition and mapping.introduced_by_version is not None:
-            # The contract pins introduced_by to the new-id version whose
-            # contributing clauses include the renumber gazette directive.
-            # Find that clause among the version's contributing clauses.
-            renumber_reg_clause = (
-                mapping.introduced_by_version.contributing_reg_clauses
-                .filter(action=RegClause.Action.RENUMBER)
-                .first()
+            clauses = list(
+                mapping.introduced_by_version.contributing_reg_clauses.all()
             )
-            if renumber_reg_clause is not None:
-                transition_text = renumber_reg_clause.reg_clause_text
+            chosen_clause = next(
+                (c for c in clauses if c.action == RegClause.Action.RENUMBER),
+                clauses[0] if clauses else None,
+            )
+            if chosen_clause is not None:
+                if chosen_clause.reg_clause_text:
+                    transition_text, transition_truncated = _truncate_clause_text(
+                        chosen_clause.reg_clause_text, is_html=True
+                    )
+                elif mapping.what_moved:
+                    transition_text, transition_truncated = _truncate_clause_text(
+                        mapping.what_moved, is_html=False
+                    )
+                if chosen_clause.regulation_id:
+                    reg_label = regulation_citation(chosen_clause.regulation.reg_id)
+                    if chosen_clause.reg_clause_id:
+                        reg_label = f"{reg_label}, s. {chosen_clause.reg_clause_id}"
+                    transition_reg_label = reg_label
+                    transition_reg_url = reverse(
+                        "web:regulation_detail", args=[chosen_clause.regulation_id]
+                    )
+            elif mapping.what_moved:
+                transition_text, transition_truncated = _truncate_clause_text(
+                    mapping.what_moved, is_html=False
+                )
         else:
-            new_version = new_result.get("version")
             if new_version and hasattr(new_version, "transition_provision"):
                 tp = new_version.transition_provision
                 if tp:
@@ -579,20 +643,17 @@ def _merge_provision_mapping_transitions(
         # so the formatter re-unites them even across a renumber (different
         # provision ids) or within one edition (same_edition).
         pair_key = f"map:{mapping.pk}"
-        new_result["transition_context"] = {
+        shared_ctx = {
             "pair_key": pair_key,
-            "is_primary": True,
             "transition_text": transition_text,
+            "transition_truncated": transition_truncated,
+            "transition_reg_url": transition_reg_url,
+            "transition_reg_label": transition_reg_label,
             "same_edition": same_edition,
             "mapping_type": mapping.mapping_type,
         }
-        old_result["transition_context"] = {
-            "pair_key": pair_key,
-            "is_primary": False,
-            "transition_text": transition_text,
-            "same_edition": same_edition,
-            "mapping_type": mapping.mapping_type,
-        }
+        new_result["transition_context"] = {**shared_ctx, "is_primary": True}
+        old_result["transition_context"] = {**shared_ctx, "is_primary": False}
         paired_pks.add(old_pk)
         paired_pks.add(new_pk)
 
