@@ -5,9 +5,10 @@ saw it, yet it can cost a language-model parse.  Nonsense, or a date outside the
 coverage, was therefore free to repeat without end.
 
 The count lives in the cache, not the database: it matters for one day only, and
-the workers share the cache in production.  Counters and per-question
-deduplication markers use atomic ``cache.add()`` / ``cache.incr()`` operations
-so concurrent worker processes cannot lose updates under ``FileBasedCache``.
+the workers share the cache in production.  Updates go through
+``shared.cache_lock`` so concurrent ``FileBasedCache`` workers cannot lose
+increments and the 24-hour expiry is preserved on every write (unlike
+``FileBasedCache.incr()``, which resets expiry to 300 seconds).
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from typing import Any
 from django.core.cache import cache
 from django.utils import timezone
 
+from shared.cache_lock import cache_add_atomic, cache_increment_with_ttl
 from shared.ip import visitor_range
 
 _DAY_SECONDS = 86400
@@ -51,12 +53,6 @@ def record_outcome(ip: str | None, query: str, day: str, result: dict[str, Any])
     if not ip or result.get("search_history_id") or result.get("not_charged"):
         return
     if result.get("parsed_params"):
-        if not cache.add(_question_key(ip, query, day), 1, _DAY_SECONDS):
+        if not cache_add_atomic(_question_key(ip, query, day), 1, _DAY_SECONDS):
             return
-    key = _count_key(ip)
-    if not cache.add(key, 1, _DAY_SECONDS):
-        try:
-            cache.incr(key)
-        except ValueError:
-            if not cache.add(key, 1, _DAY_SECONDS):
-                cache.incr(key)
+    cache_increment_with_ttl(_count_key(ip), _DAY_SECONDS)

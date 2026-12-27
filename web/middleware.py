@@ -5,7 +5,6 @@ Rate limiting middleware for search API, security headers, and the re-acceptance
 import secrets
 
 from django.conf import settings
-from django.core.cache import cache
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -14,6 +13,7 @@ from django.utils.http import urlencode
 
 from accounts.reacceptance import needs_reacceptance
 from core.models import EngagementEvent, SearchHistory, question_keys
+from shared.cache_lock import cache_add_atomic, cache_delete_if_equal
 from shared.ip import extract_client_ip, visitor_range
 from telemetry.events import record_event
 from web.failed_searches import failed_searches_today
@@ -58,7 +58,9 @@ class RateLimitMiddleware:
             inflight_key = self._inflight_key_for_request(request)
             if inflight_key is not None:
                 token = secrets.token_hex(8)
-                if not cache.add(inflight_key, token, timeout=self.INFLIGHT_TIMEOUT_SECONDS):
+                if not cache_add_atomic(
+                    inflight_key, token, timeout=self.INFLIGHT_TIMEOUT_SECONDS
+                ):
                     return self._build_rate_limit_response(
                         request,
                         {
@@ -77,8 +79,7 @@ class RateLimitMiddleware:
                         return error_response
                     return self.get_response(request)
                 finally:
-                    if cache.get(inflight_key) == token:
-                        cache.delete(inflight_key)
+                    cache_delete_if_equal(inflight_key, token)
 
             error_response = self.check_rate_limit(request)
             if error_response:

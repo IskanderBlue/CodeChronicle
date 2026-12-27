@@ -343,9 +343,9 @@ class SearchHistory(models.Model):
 
     user = models.ForeignKey(
         User,
-        on_delete=models.SET_NULL,
+        on_delete=models.CASCADE,
         related_name="searches",
-        null=True,  # Allow anonymous searches and preserve history on user deletion
+        null=True,  # Allow anonymous searches
         blank=True,
     )
     ip_address = models.GenericIPAddressField(null=True, blank=True)
@@ -895,11 +895,12 @@ class ProvisionFetch(models.Model):
     refuses a request.
 
     **Retention policy (``on_delete=CASCADE``):** intentionally cascades on
-    account deletion for GDPR/erasure compliance.  Unlike ``SearchHistory``,
-    ``EngagementEvent``, and ``ApiKey`` (which preserve anonymized audit rows
-    via ``SET_NULL``), ``ProvisionFetch`` is a per-account reading-coverage
-    ledger enforced by ``UniqueConstraint(fields=["user", ...])`` whose rows
-    have no meaning once the account is erased.
+    account deletion for GDPR/erasure compliance.  Unlike ``EngagementEvent``
+    and ``ApiKey`` (which preserve anonymized audit rows via ``SET_NULL``),
+    ``ProvisionFetch`` is a per-account reading-coverage ledger enforced by
+    ``UniqueConstraint(fields=["user", ...])`` whose rows have no meaning once
+    the account is erased; ``SearchHistory`` likewise cascades so a deleted
+    account's query text is erased and not miscounted as anonymous searches.
     """
 
     # Auto pk + FK id-shadow, plugin-only — declared for Pyright.

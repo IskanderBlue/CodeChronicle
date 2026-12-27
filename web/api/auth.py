@@ -18,12 +18,12 @@ from datetime import timedelta
 from typing import cast
 
 from coloured_logger import Logger
-from django.core.cache import cache
 from django.http import HttpRequest, HttpResponse
 from django.utils import timezone
 
 from accounts.access import api_access_allowed
 from core.models import ApiKey, SearchHistory, User
+from shared.cache_lock import cache_add_atomic
 from telemetry.throttle_notice import notify_api_throttle
 
 logger = Logger(__name__)
@@ -228,7 +228,7 @@ def apply_search_throttle(request: HttpRequest, response: HttpResponse):
         # Atomically reserve the pacing slot before SearchHistory is written so
         # concurrent requests from the same account cannot slip past the gap.
         pace_key = f"api-search-pace:{user.pk}"
-        if cache.add(pace_key, 1, timeout=pace_seconds):
+        if cache_add_atomic(pace_key, 1, timeout=pace_seconds):
             return None
         wait = pace_seconds
     else:
