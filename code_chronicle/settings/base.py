@@ -222,7 +222,7 @@ ACCOUNT_ADAPTER = "accounts.adapters.AccountAdapter"
 # new agreement.
 ACCOUNT_SIGNUP_FORM_CLASS = "accounts.forms.CustomSignupForm"
 TERMS_VERSION = "2026-08-21"
-PRIVACY_VERSION = "2026-09-24"
+PRIVACY_VERSION = "2026-12-27"
 
 # The earliest version that still counts as accepted.  A reader whose latest
 # TermsAcceptance is older than one of these meets the re-acceptance wall; see

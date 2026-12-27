@@ -49,15 +49,11 @@ def version_before_move(
     Iterates newest-first so minimal fixtures without ``ineffective_date`` still
     pick the latest version whose ``effective_date <= day_before``.
 
-    A move on the first day of an edition has no day before it in that edition.
-    The text that moved is then the version that ended on the day of the move,
-    without one day in force (OBC 1997 9.23.9.6.).
+    A move on the first day of an edition does not come here: CCM puts it in the
+    mappings between the editions (OBC 1997 9.23.9.6.).
     """
     day_before = move_date - timedelta(days=1)
-    for version in reversed(chain):
-        if version.in_force_on(day_before):
-            return version
-    return next((v for v in reversed(chain) if v.ineffective_date == move_date), None)
+    return next((v for v in reversed(chain) if v.in_force_on(day_before)), None)
 
 
 def walk_back_to_day(

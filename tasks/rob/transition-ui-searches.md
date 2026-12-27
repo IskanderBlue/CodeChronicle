@@ -31,14 +31,14 @@ Ctrl+F5 one time, because the site has a new script.
 | 6 | `3.2.2.11.` | 2023-01-01 | Nothing | The first box asks about the date of a rule, and not about 2022-07-01, which has no rule |
 | 7 | `9.32.4.3.` | 1989-06-01 | "Demolition" | The first box asks for the kind of permit |
 | 8 | `8.6.2.1.` | 1999-01-01 | Nothing | The line says "An earlier law may apply to earlier work". "earlier work" opens the words of the rule. There are no boxes. |
-| 9 | `9.3.2.5.` | 2015-01-01 | Nothing | The line says "An earlier text may apply to your permit. The words are the same." |
+| 9 | `9.3.2.5.` | 2015-01-01 | Nothing | The line says "An earlier text may apply to your permit. The text did not change." |
 | 10 | `3.4.6.2.` | 2023-01-01 | Nothing | The line says "Only trivial changes, such as spacing, hyphens, italics, markers or table headers." |
-| 11 | `3.2.2.51.` | 2016-01-01 | Nothing | The line says "Only the title is different." |
-| 12 | `9.8.1.1.` | 1993-01-01 | Point to "earlier text" | The popover says "The text did not change." |
+| 11 | `3.2.2.51.` | 2016-01-01 | Nothing | The line says "The words are the same." Two earlier texts can apply. The OBC 2012 text has only a different title. The OBC 2006 text also has trivial changes. |
+| 12 | `9.8.1.1.` | 1993-01-01 | Point to "earlier text" | The popover does not say what changed yet. The OBC 1990 file does not have that data. |
 
-**Searches 9 to 12:** the line shows now. The sentence about what changed shows only after
-CodeChronicleMapping sends the fields `changed` and `changed_unknown`, and the editions
-load again.
+**Searches 9 to 11:** the sentence about what changed shows now (load of 2026-12-27).
+**Search 12:** it shows after CodeChronicleMapping sends the fields `changed` and
+`changed_unknown` for OBC 1990.
 
 ## The permit bar
 

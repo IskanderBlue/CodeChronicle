@@ -667,18 +667,6 @@ class TestTheLine:
         [text] = self._line(corpus["old1"]).texts
         assert text.difference == "Only the title is different." and not text.unreliable
 
-    def test_a_move_on_the_first_day_of_an_edition(self, corpus) -> None:
-        """OBC 1997 9.23.9.6. to 9.23.9.7.: the moved version had no day in force."""
-        CodeEditionProvisionVersion.objects.filter(pk=corpus["new0"].pk).update(
-            ineffective_date=D("2014-01-01"))
-        moved = corpus["version"](
-            corpus["provision"](corpus["e2012"], "3.1.1.2."), 0, "2014-01-01", None,
-            "<p>third</p>", ["C|4.1.1.1."])
-        ProvisionMapping.objects.create(
-            old_provision=corpus["new0"].provision, new_provision=moved.provision,
-            mapping_type="renumbered", introduced_by_version=moved)
-        assert [text.version for text in self._line(moved).texts] == [corpus["old1"]]
-
     def test_a_version_that_was_never_in_force_is_no_step(self, corpus) -> None:
         """At the start, in the middle and at the end of an edition."""
         old, new = corpus["old1"].provision, corpus["new1"].provision

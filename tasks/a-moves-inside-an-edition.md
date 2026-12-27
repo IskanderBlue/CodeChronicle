@@ -1,15 +1,23 @@
 # Follow a rule that moved inside an edition
 
-Status (2026-12-26): **parts 1 and 2 are built, and the moves are not loaded yet.** The
+Status (2026-12-27): **parts 1 and 2 are built, and the moves of OBC 1997, 2006 and 2012
+are loaded in the development database.** They are not in production. The
 CCM session `task-cleanup` wrote the card from a read of the code.
 Upstream CCM cards: `CodeChronicleMapping/tasks/a-transition-rule-conditions.md` (the
 data) and `CodeChronicleMapping/tasks/a-llm-page-read.md` (how the moves are found).
 
-**Next step:** commit the work, then load the first edition with its moves ("Order",
-step 4). The CCM format is final (see "What CCM sends").
+**Next step:** the release. Load the three editions in production with the code. Without
+the moves, the link to the earlier text can open a rule about another subject.
 
-**Do not release the link to the earlier text before part 2 is done and the moves are
-loaded.** Until then, the link can open a rule about another subject.
+**The check of the load (2026-12-27):**
+
+- 175 moves loaded: 35 in OBC 1997, 24 in OBC 2006 and 116 in OBC 2012.
+- The table below and the table in "Tests" are correct on the real data.
+- Each move has a version in force on the day before it. The second rule of
+  `version_before_move` is deleted, because no file needs it.
+- In 27 moves, all in OBC 2012 on 2015-01-01, two regulations act on the same day. Each link opens
+  the correct subject.
+- The OBC 1986 and 1990 files do not have the fields `changed` and `changed_unknown` yet.
 
 ## Moves on the first day of an edition (2026-12-26, built)
 
@@ -31,9 +39,6 @@ of an edition. The history links and the permit check use `in_force` in `corpus/
 
 **"Compare" does not follow this rule (owner, 2026-12-26).** It can compare any two texts, also one that was never in
 force.
-
-**When the new files are loaded:** check the table below on the real data. Then delete the second rule of
-`version_before_move` (a version that ended on the day of the move), if no file needs it.
 
 **What changed here:**
 
