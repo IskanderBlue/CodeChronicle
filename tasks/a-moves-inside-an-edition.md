@@ -1,13 +1,13 @@
 # Follow a rule that moved inside an edition
 
 Status (2026-12-27): **parts 1 and 2 are built, and the moves of OBC 1997, 2006 and 2012
-are loaded in the development database.** They are not in production. The
+are loaded in the development database and in production.** The
 CCM session `task-cleanup` wrote the card from a read of the code.
 Upstream CCM cards: `CodeChronicleMapping/tasks/a-transition-rule-conditions.md` (the
 data) and `CodeChronicleMapping/tasks/a-llm-page-read.md` (how the moves are found).
 
-**Next step:** the release. Load the three editions in production with the code. Without
-the moves, the link to the earlier text can open a rule about another subject.
+**Next step:** when CCM builds OBC 1986 and 1990 again, load all the editions with `--all`.
+A load of OBC 1997 alone deletes the rows between OBC 1997 and OBC 2006.
 
 **The check of the load (2026-12-27):**
 

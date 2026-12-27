@@ -392,7 +392,6 @@ class RuleLoader:
         self._notices: dict[tuple[int, int], RuleNotice] = {}
         self._steps: dict[tuple[int, int, str], list[Step]] = {}
         self._texts: dict[tuple[int, int], list[EarlierText]] = {}
-        self._on_day: dict[tuple[int, date], list[EarlierText]] = {}
         #: The answers of :func:`_ends`, by version and by what the facts say.
         self.ends: dict[tuple[int, Hashable], list[_End]] = {}
 
@@ -440,16 +439,6 @@ class RuleLoader:
         if key not in self._texts:
             self._texts[key] = _kept_texts(rule, version, self._may_read, self)
         return self._texts[key]
-
-    def on_day(self, version: CodeEditionProvisionVersion, day: date) -> list[EarlierText]:
-        """The text of the provision that was in force on ``day``."""
-        key = (version.pk, day)
-        if key not in self._on_day:
-            self._on_day[key] = [
-                _earlier_text(hit, day, self._may_read)
-                for hit in self._sources.on_day(version, day)
-            ]
-        return self._on_day[key]
 
     def has_previous(self, edition_pk: int) -> bool:
         """Whether we have the edition before this one."""
@@ -623,8 +612,6 @@ class Outcome:
     ways: list[str] = field(default_factory=list)
     #: This is the outcome of every way that the others do not name.
     otherwise: bool = False
-    #: Without an earlier text: what applies.
-    end: list[EndLine] = field(default_factory=list)
 
 
 @dataclass
@@ -647,6 +634,11 @@ class PermitWalk:
     def shows_result(self) -> bool:
         """``False`` when no rule applies: there is then nothing to say about the permit."""
         return self.several or any(outcome.check.kept for outcome in self.outcomes)
+
+    @property
+    def always_kept(self) -> bool:
+        """Whether a rule keeps an earlier text on every way."""
+        return all(outcome.check.kept for outcome in self.outcomes)
 
     @property
     def boxes(self) -> list[Box]:
@@ -745,9 +737,7 @@ class _Drawing:
             if taken and self._permit is not None:
                 side.state = KNOWN if sure and settled else OPEN
             if not size[given]:
-                there = self._with_told(after[given])
-                side.end = _end_lines(
-                    self.ends(there)[0].check, self._version, there, self._loader)
+                side.end = _end_lines(self.ends(self._with_told(after[given]))[0].check)
             elif taken and (given is down or self._count < _MOST_BOXES):
                 side.box = self.box(after[given], found[given], sure and settled)
             else:
@@ -829,7 +819,7 @@ def walk_permit(
     _add_day_fields(walk.boxes, permit)
     if walk.next_box is None:
         ends = drawing.ends(told)
-        walk.outcomes = _outcomes(ends, version, told, loader)
+        walk.outcomes = _outcomes(ends, version)
         if not walk.several:
             _say_why(ends[0].check, told)
     return walk
@@ -909,50 +899,12 @@ def _because(kept: Kept, told: Facts) -> str:
     )
 
 
-def _in_force(
-    version: CodeEditionProvisionVersion, facts: Facts, loader: RuleLoader
-) -> tuple[frozenset[tuple[str, ...]], list[EndLine]]:
-    """The text for a permit that no rule keeps on an earlier text, and its words.
+def _end_lines(check: Check) -> list[EndLine]:
+    """What applies at one end of the flowchart.
 
-    The version of the page can be the wrong one: it can start after the date of
-    the newest rule, and after the application.  An application from before that
-    date gets the text that the rule made way for.  The facts do not always give
-    the day, and then the words name no version.
+    Without a rule, it names no text and no day: the date of the search decides,
+    and the permit has no part in it.
     """
-    page = frozenset({(str(version.pk),)})
-    this = page, [EndLine(f"This text, from {version.effective_date}")]
-    changed = max(
-        (rule.cutoff_date for rule in loader.rules(version) if facts.permit in rule.permits),
-        default=version.effective_date,
-    )
-    if facts.applied_on:
-        day = max(facts.applied_on, changed)
-    elif facts.knows(f"{APPLIED}:{changed}"):
-        day = changed
-    else:
-        after = facts.knows(f"{APPLIED}:{version.effective_date}") is False
-        end = version.ineffective_date
-        if after and (end is None or facts.knows(f"{APPLIED}:{end}")):
-            return this
-        return page, [EndLine("The version in force on the date of the application")]
-    if version.in_force_on(day):
-        return this
-    texts = loader.on_day(version, day)
-    if not texts:
-        return frozenset({(str(day),)}), [EndLine(f"The version in force on {day}")]
-    return (
-        frozenset((str(text.version.pk),) for text in texts if text.version),
-        [
-            EndLine(text.label, text.url, "Available on Pro." if text.locked else "")
-            for text in texts
-        ],
-    )
-
-
-def _end_lines(
-    check: Check, version: CodeEditionProvisionVersion, facts: Facts, loader: RuleLoader
-) -> list[EndLine]:
-    """What applies at one end of the flowchart."""
     lines = []
     for kept in check.kept:
         parts = ", ".join(kept.notice.qualifiers)
@@ -968,7 +920,7 @@ def _end_lines(
         lines += [EndLine(limit) for limit in kept.limits]
     if check.partial:
         lines.append(EndLine("For the rest: this text"))
-    return lines or _in_force(version, facts, loader)[1]
+    return lines or [EndLine("No transition rule applies")]
 
 
 def _add_day_fields(boxes: Sequence[Box], permit: Permit) -> None:
@@ -1022,7 +974,7 @@ def _find_ends(
     check = check_permit(version, facts, loader)
     step = check.question
     if step is None:
-        return [_End(check, _texts_that_apply(version, check, facts, loader), ())]
+        return [_End(check, _texts_that_apply(version, check), ())]
     after_yes, after_no = (
         _ends(version, replace(facts, answers={**facts.answers, step.key: answer}), loader)
         for answer in (True, False)
@@ -1057,9 +1009,11 @@ def _ways_to_texts(ends: Iterable[_End]) -> set[tuple[Any, ...]]:
 
 
 def _texts_that_apply(
-    version: CodeEditionProvisionVersion, check: Check, facts: Facts, loader: RuleLoader
+    version: CodeEditionProvisionVersion, check: Check
 ) -> frozenset[tuple[str, ...]]:
     """What the reader has to follow, in a form that two answers can compare.
+
+    Without a rule, that is the version that the reader opened.
 
     Two versions are two texts, also when their words are the same: the reader
     must see the version that applies to the permit.
@@ -1071,18 +1025,13 @@ def _texts_that_apply(
         )
         for kept in check.kept for text in kept.texts
     }
-    if not check.kept:
-        return _in_force(version, facts, loader)[0]
-    if check.partial:
+    if check.partial or not check.kept:
         found.add((str(version.pk),))
     return frozenset(found)
 
 
 def _outcomes(
-    ends: Sequence[_End],
-    version: CodeEditionProvisionVersion,
-    told: Facts,
-    loader: RuleLoader,
+    ends: Sequence[_End], version: CodeEditionProvisionVersion
 ) -> list[Outcome]:
     """The texts that can apply, each with its conditions where they are few."""
     groups: dict[frozenset[tuple[str, ...]], list[_End]] = {}
@@ -1090,29 +1039,12 @@ def _outcomes(
         groups.setdefault(end.texts, []).append(end)
     checks = {texts: _plainest(version, group).check for texts, group in groups.items()}
 
-    def _outcome(texts: frozenset[tuple[str, ...]], **how: Any) -> Outcome:
-        check, lines = checks[texts], []
-        if not check.kept:
-            # Each way adds its own answers.  They can name the version together.
-            named = [
-                _in_force(
-                    version,
-                    replace(told, answers={
-                        **told.answers, **{step.key: answer for step, answer in end.way}}),
-                    loader,
-                )[1]
-                for end in groups[texts]
-            ]
-            same = all(one == named[0] for one in named)
-            lines = named[0] if same else _in_force(version, told, loader)[1]
-        return Outcome(check, end=lines, **how)
-
     if len(groups) == 1:
-        return [_outcome(ends[0].texts)]
+        return [Outcome(checks[ends[0].texts])]
     # What remains when no rule holds.
     rest = min(groups, key=lambda texts: (len(checks[texts].kept), -len(groups[texts])))
     outcomes = [
-        _outcome(texts, ways=[
+        Outcome(checks[texts], ways=[
             ", and ".join(step.condition if answer else step.denial for step, answer in end.way)
             for end in group
         ] if len(group) <= _MOST_WAYS else [])
@@ -1120,7 +1052,7 @@ def _outcomes(
     ]
     # "In every other case" is clear only when the others say their case.
     clear = all(outcome.ways for outcome in outcomes)
-    return [*outcomes, _outcome(rest, otherwise=clear)]
+    return [*outcomes, Outcome(checks[rest], otherwise=clear)]
 
 
 def _same_rules_together(items: Iterable[Kept]) -> list[Kept]:
@@ -1170,21 +1102,9 @@ class _Sources:
             TransitionRule.PriorKind.PREVIOUS_EDITION,
         ):
             return []
-        return self._back_to(version, rule.as_read_on)
-
-    def on_day(self, version: CodeEditionProvisionVersion, day: date) -> list[WalkHit]:
-        """The version in force on ``day``: at the same number, or before a move."""
-        if day < version.effective_date:
-            return self._back_to(version, day)
-        return [
-            WalkHit(entry) for entry in self.chains[version.provision_id]
-            if entry.in_force_on(day) and not entry.revoked
-        ]
-
-    def _back_to(self, version: CodeEditionProvisionVersion, day: date) -> list[WalkHit]:
         return walk_back_to_day(
             self.entry(version),
-            day,
+            rule.as_read_on,
             chains=self.chains,
             incoming_intra=self.incoming_intra,
             incoming_cross=self.incoming_cross,
@@ -1455,7 +1375,7 @@ def _one_text(version: CodeEditionProvisionVersion, facts: Facts, loader: RuleLo
         check = check_permit(version, facts, loader)
         step = check.question
         if step is None:
-            yield _texts_that_apply(version, check, facts, loader)
+            yield _texts_that_apply(version, check)
             return
         for answer in (True, False):
             yield from _texts(replace(facts, answers={**facts.answers, step.key: answer}))

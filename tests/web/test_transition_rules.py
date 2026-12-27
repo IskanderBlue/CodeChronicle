@@ -255,8 +255,9 @@ class TestPages:
         assert "Was the building permit applied for before 2014-01-01?" in page
         assert page.count("I don&#x27;t know") == 1
         assert "Did construction start" not in page and "data-permit-result" not in page
-        # "No" leads to a text, and "Yes" to a fold.
-        assert "The version in force on the date of the application" in page and ">1 more question<" in page
+        # "No" leads to an end, and "Yes" to a fold.
+        assert "No transition rule applies" in page and "date of the application" not in page
+        assert ">1 more question<" in page
         # There is one kind of permit, so the panel does not ask which.
         assert "Which permit do you have?" not in page
         assert "Clear" not in page
@@ -322,15 +323,15 @@ class TestPages:
     def test_i_do_not_know_shows_both_texts(self, client, corpus, other_words):
         page = self._page(client, self.PANEL + "&a=on.applied:2013-01-01,unknown.start:6")
 
-        assert "One of these texts applies to your permit." in page
+        assert "An earlier text can apply to your permit." in page
         assert 'class="walk-box is-open"' in page
         assert 'data-permit-result="earlier"' in page and 'data-permit-result="this"' in page
 
     def test_construction_that_did_not_start_gets_this_text(self, client, corpus, other_words):
         page = self._page(client, self.PANEL + "&a=on.applied:2013-01-01,no.start:6")
         assert "data-permit-result" not in page and "your permit." not in page
-        # The way of the permit still ends at a text.
-        assert '<div class="walk-to is-known"><p>This text, from 2014-01-01</p></div>' in " ".join(
+        # The way of the permit still has an end.
+        assert '<div class="walk-to is-known"><p>No transition rule applies</p></div>' in " ".join(
             page.split()).replace("> <", "><")
 
     def test_a_locked_edition_leads_to_the_plans(self, client, corpus, settings, other_words):

@@ -63,8 +63,8 @@ Was the permit issued before 2006-12-31?
 - The check says only what a transition rule does. When no rule applies to the
   permit, the product shows nothing about the permit. A change with no rule asks
   nothing: the new version applies from its start.
-- In the flowchart, the end without a rule names the version in force on the date of
-  the application. If the answers do not give that date, it says so in words.
+- In the flowchart, the end without a rule says "No transition rule applies" (owner,
+  2026-12-27). It names no version and no date. The date of the search gives the text.
 - A rule with no permit condition (OBC 1997 12.1.2.1. to 12.1.2.3.) shows the
   quotation and asks nothing.
 - An earlier text in a locked edition shows its identity and the link to Pro.

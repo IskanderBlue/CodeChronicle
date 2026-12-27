@@ -5,7 +5,7 @@
     {% if several %}
     {% if outcome.otherwise %}<p class="font-serif text-[14px] text-ink-2">In every other case:</p>
     {% elif outcome.ways %}<p class="font-serif text-[14px] text-ink-2">If {{ outcome.ways|join:"; or if "|mono_refs }}:</p>{% endif %}
-    {% if not check.kept %}<div class="font-serif text-[15px] font-semibold text-ink">{% include "partials/_permit_end.html" with lines=outcome.end %}</div>{% endif %}
+    {% if not check.kept %}<p class="font-serif text-[15px] font-semibold text-ink">No transition rule applies.</p>{% endif %}
     {% else %}
     <p class="font-serif text-[16px] font-semibold text-ink">An earlier text applies to {% if check.partial %}a part of this provision{% else %}your permit{% endif %}.</p>
     {% endif %}

@@ -366,8 +366,7 @@ class TestLineAnswers:
 class TestTheFlowchart:
     """One flowchart: the boxes of the permit, and each other way as an exit."""
 
-    THIS = "This text, from 2014-01-01"
-    ON_THE_DAY = "The version in force on the date of the application"
+    NO_RULE = "No transition rule applies"
     EARLIER = "OBC 2006, Division B, 3.1.1.1., as it read on 2013-12-31"
 
     def _walk(self, corpus, facts: str, version: str = "new0") -> PermitWalk:
@@ -383,58 +382,54 @@ class TestTheFlowchart:
 
     def test_before_an_answer_each_exit_says_where_it_leads(self, corpus) -> None:
         walk = self._walk(corpus, "")
-        assert self._sides(walk.root) == [("Yes", "", "3"), ("No", "", self.ON_THE_DAY)]
+        assert self._sides(walk.root) == [("Yes", "", "3"), ("No", "", self.NO_RULE)]
         assert walk.root and walk.root.down is None and walk.next_box is walk.root
 
     def test_the_way_of_the_permit(self, corpus) -> None:
         walk = self._walk(corpus, "on.applied:2013-06-01,yes.start:6")
-        assert self._sides(walk.root) == [("Yes", KNOWN, "box"), ("No", "", self.ON_THE_DAY)]
+        assert self._sides(walk.root) == [("Yes", KNOWN, "box"), ("No", "", self.NO_RULE)]
         assert [box.chosen for box in walk.boxes] == ["Yes", "No", "Yes"]
         assert self._sides(walk.boxes[-1]) == [
-            ("Yes", KNOWN, self.EARLIER), ("No", "", self.THIS)]
+            ("Yes", KNOWN, self.EARLIER), ("No", "", self.NO_RULE)]
         assert not walk.has_open
 
     def test_both_ways_are_open_when_the_fact_is_not_known(self, corpus) -> None:
         walk = self._walk(
             corpus, "unknown.applied:2014-01-01,no.applied:2010-04-01,yes.start:6")
         assert walk.root and walk.root.state == OPEN
-        assert self._sides(walk.root) == [("Yes", OPEN, "box"), ("No", OPEN, self.ON_THE_DAY)]
+        assert self._sides(walk.root) == [("Yes", OPEN, "box"), ("No", OPEN, self.NO_RULE)]
         # The answer is known, but not if the permit gets to this box.
         start = walk.boxes[-1]
         assert start.state == KNOWN and self._sides(start)[0] == ("Yes", OPEN, self.EARLIER)
 
-    @pytest.mark.parametrize(("facts", "end"), [
-        ("on.applied:2020-01-01", "OBC 2012, Division B, 3.1.1.1., as it read on 2020-01-01"),
-        ("on.applied:2023-01-01", "This text, from 2022-07-01"),
-        # The rule gives the new text of its own date, and not the one of the application.
-        ("on.applied:2016-06-01,no.start:6",
-         "OBC 2012, Division B, 3.1.1.1., as it read on 2017-01-01"),
-        ("no.applied:2017-01-01", ON_THE_DAY),
-        ("no.applied:2017-01-01,no.applied:2022-07-01", "This text, from 2022-07-01"),
+    @pytest.mark.parametrize("facts", [
+        "on.applied:2020-01-01", "on.applied:2023-01-01", "no.applied:2017-01-01",
+        "on.applied:2016-06-01,no.start:6",
     ])
-    def test_no_rule_leads_to_the_version_in_force(self, corpus, facts, end) -> None:
-        """OBC 2012 B 3.2.2.11. v1 started after the date of the newest rule."""
-        versions = CodeEditionProvisionVersion.objects.filter(pk=corpus["new1"].pk)
-        versions.update(ineffective_date=D("2022-07-01"))
+    def test_without_a_rule_the_permit_names_no_text(self, corpus, facts) -> None:
+        """OBC 2012 B 3.2.2.11. v1 started after the date of the newest rule.
+
+        The date of the search gives the text, also when the application is older.
+        """
+        CodeEditionProvisionVersion.objects.filter(pk=corpus["new1"].pk).update(
+            ineffective_date=D("2022-07-01"))
         corpus["later"] = corpus["version"](
             corpus["new1"].provision, 2, "2022-07-01", None, "<p>fifth</p>",
             corpus["new1"].transition_rule_ids)
         walk = self._walk(corpus, facts, "later")
-        [outcome] = walk.outcomes
-        assert [line.text for line in outcome.end] == [end]
         last = walk.boxes[-1]
-        assert last.chosen == "No" and self._sides(last)[1][2] == end
+        assert last.chosen == "No" and self._sides(last)[1][2] == self.NO_RULE
         assert not walk.shows_result
+        assert not any(line.url for box in walk.boxes for side in box.sides
+                       if side.label == "No" for line in side.end)
 
     def test_the_result_says_what_the_open_way_says(self, corpus) -> None:
-        """"I don't know": the box and "In every other case" name the same version."""
+        """"I don't know": the box and "In every other case" agree."""
         walk = self._walk(corpus, "unknown.applied:2017-01-01,no.applied:2014-01-01,yes.start:6",
                           "new1")
-        assert walk.root and self._sides(walk.root)[1] == (
-            "No", OPEN, "This text, from 2017-01-01")
+        assert walk.root and self._sides(walk.root)[1] == ("No", OPEN, self.NO_RULE)
         rest = walk.outcomes[-1]
-        assert rest.otherwise and [line.text for line in rest.end] == [
-            "This text, from 2017-01-01"]
+        assert rest.otherwise and not rest.check.kept and not walk.always_kept
 
     @pytest.mark.parametrize("start", ["yes.start:6", "unknown.start:6"])
     def test_two_rules_for_one_text_name_the_newest(self, corpus, start) -> None:
@@ -456,30 +451,6 @@ class TestTheFlowchart:
         if not walk.several:
             assert kept.because.startswith("the permit was issued before 2017-01-01")
 
-    def test_a_question_with_no_effect_is_not_asked(self, corpus) -> None:
-        """OBC 2012 B 3.2.2.11. v1: the rule and its failure both give v0."""
-        rule = corpus["r2017"]
-        rule.cutoff_date, rule.as_read_on = D("2018-01-01"), D("2017-12-31")
-        rule.application_before = D("2018-01-01")
-        rule.save()
-        CodeEditionProvisionVersion.objects.filter(pk=corpus["new1"].pk).update(
-            ineffective_date=D("2022-07-01"))
-        corpus["later"] = corpus["version"](
-            corpus["new1"].provision, 2, "2022-07-01", None, "<p>fifth</p>",
-            corpus["new1"].transition_rule_ids)
-        walk = self._walk(corpus, "on.applied:2017-06-01", "later")
-        assert [box.key for box in walk.boxes if box.key.startswith("start")] == []
-        [outcome] = walk.outcomes
-        assert texts(outcome.check) == [corpus["new1"]] and walk.shows_result
-        # The box names the text by the same rule as the result.
-        [text] = outcome.check.kept[0].texts
-        assert text.label.endswith("as it read on 2017-12-31")
-        assert text.label in [
-            line.text for box in walk.boxes for side in box.sides for line in side.end]
-        # The line gives its answer too, without the start of construction.
-        line = answer_lines([corpus["later"]], told("on.applied:2017-06-01"), every)
-        assert _answer(line[corpus["later"].pk]) == "earlier"
-
     def test_a_fold_opens_down_to_the_texts(self, corpus) -> None:
         walk = self._walk(corpus, "")
         assert walk.root
@@ -491,7 +462,7 @@ class TestTheFlowchart:
             box = box.down.box
         assert box.text == TestTheWalk.START
         older = "OBC 2006, Division B, 3.1.1.1., as it read on 2010-03-31"
-        assert self._sides(box) == [("Yes", "", older), ("No", "", self.THIS)]
+        assert self._sides(box) == [("Yes", "", older), ("No", "", self.NO_RULE)]
 
     def test_every_fold_ends_at_a_text(self, corpus) -> None:
         """With the rules of every edition, one fold can hold another."""
@@ -503,7 +474,7 @@ class TestTheFlowchart:
                 waiting += [side.branch for side in box.sides if side.more]
                 box = box.down.box if box.down else None
         assert {text[-10:] for text in texts} == {
-            "2010-03-31", "2013-12-31", "2016-12-31", "2017-01-01"}
+            "2010-03-31", "2013-12-31", "2016-12-31", "le applies"}
 
     def test_the_rules_are_newest_first(self, corpus) -> None:
         walk = self._walk(corpus, "on.applied:2009-06-01,yes.start:6", "new1")
