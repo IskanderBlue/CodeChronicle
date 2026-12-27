@@ -143,13 +143,18 @@ def invite_member(
     if not email:
         raise SeatError("An invitation needs an email address.")
 
+    organization = Organization.objects.select_for_update().get(pk=organization.pk)
+
     if Membership.objects.filter(
         organization=organization, user__email__iexact=email
     ).exists():
         raise SeatError(f"{email} is already in this organization.")
 
     if organization.invites.filter(
-        email=email, accepted_at__isnull=True, revoked_at__isnull=True
+        email=email,
+        accepted_at__isnull=True,
+        revoked_at__isnull=True,
+        expires_at__gt=timezone.now(),
     ).exists():
         raise SeatError(f"{email} already has an open invitation.")
 
@@ -211,14 +216,33 @@ def accept_invite(invite: Invite, user: User) -> Membership:
     return membership
 
 
+@transaction.atomic
 def remove_member(membership: Membership) -> None:
     """End a seat.
 
     The account survives, drops to free tier, and keeps its own history.  A
     person's searches are that person's work, and they do not belong to the
     firm that paid for the seat.
+
+    Locks the organization before checking remaining administrators so
+    concurrent removals cannot leave an organization with zero administrators.
     """
-    membership.delete()
+    organization = Organization.objects.select_for_update().get(
+        pk=membership.organization_id
+    )
+    current = Membership.objects.filter(pk=membership.pk).first()
+    if current is None:
+        return
+    if current.is_admin:
+        remaining = organization.memberships.filter(
+            role__in=Membership.ADMIN_ROLES
+        ).exclude(pk=current.pk)
+        if not remaining.exists():
+            raise SeatError(
+                "This is the only administrator. "
+                "Make somebody else an administrator first."
+            )
+    current.delete()
 
 
 def send_invite_email(invite: Invite, accept_url: str) -> None:

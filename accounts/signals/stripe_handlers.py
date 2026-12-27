@@ -36,13 +36,23 @@ def handle_subscription_created(sender, event, **kwargs):
     if customer is None or customer.subscriber:
         return
 
-    organization_id = (customer.stripe_data or {}).get("metadata", {}).get(
+    raw_organization_id = ((customer.stripe_data or {}).get("metadata") or {}).get(
         "django_organization_id"
     )
-    if not organization_id:
+    if not raw_organization_id:
         logger.warning(
             "Stripe customer %s names no organization; leaving it unlinked",
             stripe_customer_id,
+        )
+        return
+
+    try:
+        organization_id = int(raw_organization_id)
+    except (TypeError, ValueError):
+        logger.warning(
+            "Stripe customer %s has non-integer django_organization_id %r; leaving it unlinked",
+            stripe_customer_id,
+            raw_organization_id,
         )
         return
 

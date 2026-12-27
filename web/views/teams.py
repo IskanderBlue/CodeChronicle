@@ -109,22 +109,15 @@ def remove_from_team(request: HttpRequest, pk: int) -> HttpResponse:
     """
     user = cast(User, request.user)
     membership = get_object_or_404(Membership, pk=pk)
-    organization = _administered(user, membership.organization_id)
-
-    if membership.is_admin:
-        remaining = organization.memberships.filter(
-            role__in=Membership.ADMIN_ROLES
-        ).exclude(pk=membership.pk)
-        if not remaining.exists():
-            messages.error(
-                request,
-                "This is the only administrator. "
-                "Make somebody else an administrator first.",
-            )
-            return settings_redirect(TEAM_SECTION)
+    _administered(user, membership.organization_id)
 
     removed = membership.user.email
-    remove_member(membership)
+    try:
+        remove_member(membership)
+    except SeatError as exc:
+        messages.error(request, str(exc))
+        return settings_redirect(TEAM_SECTION)
+
     messages.success(request, f"{removed} no longer has a seat.")
     return settings_redirect(TEAM_SECTION)
 

@@ -13,7 +13,13 @@ from djstripe.models import Customer, Subscription
 
 from accounts.access import user_is_unrestricted
 from accounts.signals.stripe_handlers import handle_subscription_created
-from accounts.teams import SeatError, accept_invite, invite_member, personal_organization
+from accounts.teams import (
+    SeatError,
+    accept_invite,
+    invite_member,
+    personal_organization,
+    remove_member,
+)
 from core.models import Invite, Membership, Organization, User
 from web.views.billing import MAX_SELF_SERVE_SEATS, _requested_seats
 
@@ -174,6 +180,19 @@ class TestInviting:
         with pytest.raises(SeatError):
             invite_member(self.firm, "admin@firm.ca", Membership.Role.MEMBER)
 
+    def test_expired_invitation_does_not_block_reinviting(self):
+        first_invite, _ = invite_member(
+            self.firm, "returning@firm.ca", Membership.Role.MEMBER
+        )
+        first_invite.expires_at = timezone.now() - Invite.LIFETIME
+        first_invite.save(update_fields=["expires_at"])
+
+        second_invite, second_token = invite_member(
+            self.firm, "returning@firm.ca", Membership.Role.MEMBER
+        )
+        assert second_invite.pk != first_invite.pk
+        assert Invite.open_for_token(second_token) == second_invite
+
 
 @pytest.mark.django_db
 class TestAccepting:
@@ -280,6 +299,39 @@ class TestTheTeamPanel:
         self.client.force_login(admin)
         self.client.post(reverse("web:remove_member", args=[membership.pk]))
         assert Membership.objects.filter(pk=membership.pk).exists()
+        with pytest.raises(SeatError):
+            remove_member(membership)
+
+    def test_an_administrator_can_be_removed_when_another_admin_remains(self):
+        firm = make_organization("Firm", seats=3)
+        admin_one = join(firm, "admin1@firm.ca", Membership.Role.ADMIN)
+        admin_two = join(firm, "admin2@firm.ca", Membership.Role.ADMIN)
+        membership_two = Membership.objects.get(user=admin_two)
+        self.client.force_login(admin_one)
+        self.client.post(reverse("web:remove_member", args=[membership_two.pk]))
+        assert not Membership.objects.filter(pk=membership_two.pk).exists()
+
+    def test_an_administrator_can_revoke_an_open_invitation(self):
+        firm = make_organization("Firm", seats=3)
+        admin = join(firm, "admin@firm.ca", Membership.Role.ADMIN)
+        invite, token = invite_member(firm, "pending@firm.ca", Membership.Role.MEMBER)
+        self.client.force_login(admin)
+        response = self.client.post(reverse("web:revoke_invite", args=[invite.pk]))
+        assert response.status_code == 302
+        invite.refresh_from_db()
+        assert invite.revoked_at is not None
+        assert Invite.open_for_token(token) is None
+
+    def test_a_member_cannot_revoke_an_invitation(self):
+        firm = make_organization("Firm", seats=3)
+        join(firm, "admin@firm.ca", Membership.Role.ADMIN)
+        member = join(firm, "member@firm.ca", Membership.Role.MEMBER)
+        invite, _ = invite_member(firm, "pending@firm.ca", Membership.Role.MEMBER)
+        self.client.force_login(member)
+        response = self.client.post(reverse("web:revoke_invite", args=[invite.pk]))
+        assert response.status_code == 404
+        invite.refresh_from_db()
+        assert invite.revoked_at is None
 
     def test_removing_a_member_leaves_the_account(self):
         firm = make_organization("Firm", seats=3)
@@ -482,6 +534,14 @@ class TestWhatCountsAsAFirm:
     def test_one_seat_and_one_person_is_personal(self):
         alone = make_organization("solo", seats=1)
         join(alone, "solo@example.com", Membership.Role.ADMIN)
+        assert alone.is_personal
+
+    def test_expired_invite_does_not_make_personal_org_non_personal(self):
+        alone = make_organization("solo", seats=1)
+        join(alone, "solo@example.com", Membership.Role.ADMIN)
+        invite, _ = Invite.generate(alone, "old@example.com", Membership.Role.MEMBER)
+        invite.expires_at = timezone.now() - Invite.LIFETIME
+        invite.save(update_fields=["expires_at"])
         assert alone.is_personal
 
     def test_a_firm_that_bought_seats_shows_the_invitation_form(self):
