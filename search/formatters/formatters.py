@@ -263,7 +263,7 @@ def diff_html_content(
             )
             run.clear()
 
-        for (token_text, _), role in zip(tokens, roles):
+        for (token_text, _), role in zip(tokens, roles, strict=True):
             if role != run_role:
                 flush()
                 run_role = role

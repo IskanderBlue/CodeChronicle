@@ -335,6 +335,13 @@ def search(request: HttpRequest, response: HttpResponse):
         release_search_throttle(request)
 
     if not result["success"]:
+        if result.get("invalid_date"):
+            return 400, {
+                "success": False,
+                "results": [],
+                "error": result["error"],
+                "meta": None,
+            }
         return {"success": False, "results": [], "error": result["error"]}
 
     # The page's cards come apart into one entry per matched provision, and

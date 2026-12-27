@@ -5,7 +5,7 @@ These tests create their own Code/CodeEdition/CodeEditionProvision/
 CodeEditionProvisionVersion records and call the actual search functions —
 only the LLM parser is mocked.
 
-Run:  pytest tests/test_integration.py -v
+Run:  pytest tests/search/test_integration.py -v
 Skip: pytest -m "not integration"
 """
 

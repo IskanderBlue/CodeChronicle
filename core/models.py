@@ -279,6 +279,9 @@ class QueryCache(models.Model):
         verbose_name = "Query Cache"
         verbose_name_plural = "Query Caches"
 
+    def __str__(self) -> str:
+        return f"QueryCache({self.query_hash[:8]})"
+
 
 #: What makes two searches **the same question**: the words, and the date the
 #: search ran at.  The same words at two dates are two questions — asking what
@@ -1415,8 +1418,8 @@ class RegClause(models.Model):
         ),
     )
     reg_clause_text = models.TextField(blank=True, default="")
-    strike_text = models.TextField(null=True, blank=True)
-    sub_text = models.TextField(null=True, blank=True)
+    strike_text = models.TextField(null=True, blank=True)  # noqa: DJ001  # legacy nullable TextField
+    sub_text = models.TextField(null=True, blank=True)  # noqa: DJ001  # legacy nullable TextField
     add_text = models.TextField(
         blank=True,
         default="",
@@ -1785,7 +1788,7 @@ class CodeEditionProvisionVersion(models.Model):
         ask whether the other window contains it, so the base version still
         appears alongside its later siblings.
 
-        Used by the permalink hierarchy nav (``views.regulation._related_links``)
+        Used by the permalink hierarchy nav (``corpus.subtrees.related_links``)
         and the cross-reference "cited by" panel (``corpus.cross_refs``) — both
         answer "could a reader of this version have been looking at that one".
         """

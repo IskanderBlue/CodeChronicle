@@ -128,6 +128,7 @@ needs_ccm = pytest.mark.skipif(
 )
 
 
+@pytest.mark.ccm
 @needs_ccm
 class TestNoDriftFromCCM:
     """The vendored copy still answers what CCM answers.

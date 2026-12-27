@@ -162,7 +162,7 @@ class Metric:
         table is the non-visual reading of the same numbers the charts draw —
         it must come from the same place or it is a second, drifting dataset.
         """
-        return list(zip(self.days, self.values, self.cumulative))
+        return list(zip(self.days, self.values, self.cumulative, strict=True))
 
     @property
     def cumulative_path(self) -> str:

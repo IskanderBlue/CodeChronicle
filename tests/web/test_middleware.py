@@ -1,5 +1,5 @@
 from datetime import timedelta
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 from django.contrib.auth.models import AnonymousUser
@@ -18,55 +18,60 @@ class TestRateLimitMiddleware:
         self.middleware = RateLimitMiddleware(self.get_response)
         self.factory = RequestFactory()
 
-    def test_middleware_ignores_non_api(self):
-        """Middleware should not interfere with non-API requests."""
-        request = MagicMock()
-        request.path = "/"
+    def test_middleware_ignores_non_api(self, settings):
+        """Middleware should not interfere with non-search requests."""
+        settings.RATE_LIMIT_ANONYMOUS = 1
+        settings.RATE_LIMIT_ANONYMOUS_TEASER = 2
+        self._spend(2)
+        request = self.factory.get("/", REMOTE_ADDR="127.0.0.1")
+        request.user = AnonymousUser()
+
         response = self.middleware(request)
         assert response.status_code == 200
-        self.get_response.assert_called_once()
+        self.get_response.assert_called_once_with(request)
 
-    @patch('web.middleware.RateLimitMiddleware.check_rate_limit')
-    def test_middleware_ignores_api_search_post(self, mock_check):
+    def test_middleware_ignores_api_search_post(self, settings):
         """API endpoint is not rate-limited in middleware."""
-        request = MagicMock()
-        request.method = "POST"
-        request.path = "/api/search"
+        settings.RATE_LIMIT_ANONYMOUS = 1
+        settings.RATE_LIMIT_ANONYMOUS_TEASER = 2
+        self._spend(2)
+        request = self.factory.post("/api/search", REMOTE_ADDR="127.0.0.1")
+        request.user = AnonymousUser()
 
-        self.middleware(request)
-        mock_check.assert_not_called()
-        self.get_response.assert_called_once()
+        response = self.middleware(request)
+        assert response.status_code == 200
+        self.get_response.assert_called_once_with(request)
 
-    @patch('web.middleware.RateLimitMiddleware.check_rate_limit')
-    def test_middleware_calls_check_limit_for_htmx_search_results_post(self, mock_check):
-        """Middleware should call check_rate_limit for HTMX search endpoint."""
-        request = MagicMock()
-        request.method = "POST"
-        request.path = "/search-results/"
-        mock_check.return_value = None
+    def test_middleware_checks_limit_for_htmx_search_results_post(self, settings):
+        """Middleware runs rate-limit check on POST /search-results/."""
+        settings.RATE_LIMIT_ANONYMOUS = 1
+        settings.RATE_LIMIT_ANONYMOUS_TEASER = 10
+        self._spend(1)
+        request = self._anonymous_htmx_request()
 
-        self.middleware(request)
-        mock_check.assert_called_once_with(request)
-        self.get_response.assert_called_once()
+        response = self.middleware(request)
+        assert response.status_code == 200
+        assert getattr(request, "search_teaser_only", False) is True
+        self.get_response.assert_called_once_with(request)
 
-    @patch('web.middleware.RateLimitMiddleware.check_rate_limit')
-    def test_middleware_ignores_search_results_get(self, mock_check):
+    def test_middleware_ignores_search_results_get(self, settings):
         """GET requests should not be rate limited on search endpoints."""
-        request = MagicMock()
-        request.method = "GET"
-        request.path = "/search-results/"
+        settings.RATE_LIMIT_ANONYMOUS = 1
+        settings.RATE_LIMIT_ANONYMOUS_TEASER = 2
+        self._spend(2)
+        request = self.factory.get("/search-results/", REMOTE_ADDR="127.0.0.1")
+        request.user = AnonymousUser()
 
-        self.middleware(request)
-        mock_check.assert_not_called()
-        self.get_response.assert_called_once()
+        response = self.middleware(request)
+        assert response.status_code == 200
+        self.get_response.assert_called_once_with(request)
 
-    @patch('web.middleware.RateLimitMiddleware.check_rate_limit')
-    def test_middleware_blocks_on_limit(self, mock_check):
-        """Middleware should return error response when limit is hit."""
-        request = MagicMock()
-        request.method = "POST"
-        request.path = "/search-results/"
-        mock_check.return_value = JsonResponse({"error": "limit"}, status=429)
+    def test_middleware_blocks_on_limit(self, settings):
+        """Middleware should return 429 and skip view when hard limit is hit."""
+        settings.RATE_LIMIT_ANONYMOUS = 1
+        settings.RATE_LIMIT_ANONYMOUS_TEASER = 2
+        self._spend(2)
+        request = self._anonymous_htmx_request()
 
         response = self.middleware(request)
         assert response.status_code == 429
@@ -235,9 +240,8 @@ class TestRateLimitMiddleware:
         assert response is not None
         assert response.status_code == 429
 
-    def test_authenticated_free_user_not_rate_limited(self, settings):
+    def test_authenticated_free_user_not_rate_limited(self):
         """Authenticated free users should never be rate limited."""
-        settings.RATE_LIMIT_AUTHENTICATED = 3
         user = User.objects.create_user(email="free@example.com", password="testpass")
         # Create more searches than the old limit
         for _ in range(10):

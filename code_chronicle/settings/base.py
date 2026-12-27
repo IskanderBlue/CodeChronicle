@@ -347,7 +347,6 @@ if DJSTRIPE_SUBSCRIBER_MODEL == "core.Organization":
 # Rate Limiting
 # ===================
 RATE_LIMIT_ANONYMOUS = 1  # full-result searches per day for anonymous users (per IP)
-RATE_LIMIT_AUTHENTICATED = 3  # searches per day for logged-in free users
 
 # Above RATE_LIMIT_ANONYMOUS and up to this count, an anonymous search still
 # *runs* — the visitor gets provision ids, titles and editions, but no text.

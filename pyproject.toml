@@ -63,6 +63,7 @@ dev = [
     "pytest>=8.0",
     "pytest-django>=4.7",
     "pytest-cov>=4.1",
+    "pytest-xdist>=3.5",
     "ruff>=0.1",
     "pre-commit>=3.6",
     # Draws the social card (manage.py make_social_card).  A build-time tool
@@ -94,7 +95,7 @@ line-length = 100
 target-version = "py312"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "N", "W"]
+select = ["E", "F", "I", "N", "W", "B", "DJ"]
 ignore = ["E501"]  # Line length handled separately
 
 [tool.mypy]
@@ -133,9 +134,10 @@ DJANGO_SETTINGS_MODULE = "code_chronicle.settings.development"
 # The suite lives outside every package, so no import manifest governs it.
 testpaths = ["tests"]
 python_files = ["test_*.py"]
-addopts = "-v --tb=short"
+addopts = "-v --tb=short -m 'not ccm'"
 markers = [
     "integration: integration tests that hit the real database (deselect with -m 'not integration')",
+    "ccm: drift tests that shell out to the sibling CodeChronicleMapping clone (run with -m ccm)",
 ]
 filterwarnings = [
     "ignore:The default scheme will be changed from 'http' to 'https' in Django 6.0.*:django.utils.deprecation.RemovedInDjango60Warning:djstripe\\.admin\\.forms",

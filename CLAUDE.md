@@ -27,14 +27,17 @@ uv pip compile pyproject.toml --extra dev -c requirements.lock --universal \
 # Run development server
 python manage.py runserver
 
-# Run all tests
-pytest
+# Run all tests (parallel; CCM drift tests deselected by default)
+pytest -n auto
+
+# Run CCM drift tests (requires sibling CodeChronicleMapping clone)
+pytest -m ccm
 
 # Run a single test file
-pytest tests/test_search.py
+pytest tests/search/test_search.py
 
 # Run a single test
-pytest tests/test_search.py::TestClassName::test_method_name
+pytest tests/search/test_search.py::TestClassName::test_method_name
 
 # Lint
 ruff check .
@@ -135,7 +138,7 @@ the top and nothing imports it.
 | `web/` | Delivery: `urls.py`, `middleware.py`, `http_cache.py`, `views/`, `api/`, `templatetags/` |
 
 `core/` keeps its name because `AUTH_USER_MODEL`, `DJSTRIPE_SUBSCRIBER_MODEL`,
-every `ForeignKey("core.X")` string and 56 migrations name it.
+every `ForeignKey("core.X")` string and 75+ migrations name it.
 
 `web/urls.py` sets `app_name = "web"`, so every route is addressed as
 `web:<route>` — `{% url 'web:search' %}`, `reverse("web:pricing")`. The
@@ -189,12 +192,12 @@ carries **no allowlist**: both exemptions are derived from shape — an
 
 ```
 User query → RateLimitMiddleware → llm_parser.parse_user_query() (Claude API with tool_use)
-→ QueryCache check/store → search/engine.execute_search()
+→ QueryCache check/store → search/engine/orchestration.execute_search()
    → in-force version query (per-version window, all editions of the province's code)
    → engine.score_versions() (scores every match, no truncation)
    → _split_by_access() → relevance floor → _group_transitions()
    → _limit_with_pairs(results_per_search)
-→ api/formatters.format_search_results() → SearchHistory.create()
+→ search/formatters/formatters.format_search_results() → SearchHistory.create()
 ```
 
 That order is load-bearing. The tier split runs **before** the display limit,
@@ -456,7 +459,7 @@ and the dicts it meant to send are the **template** cards from
 `search.formatters.formatters`, which hold live Django model instances. The JSON encoder
 raises `TypeError` on the first one, so the endpoint could not answer a search
 that matched anything. Every test mocked the formatter to `[]`, so nothing
-caught it. `tests/test_search_response.py` runs the real pipeline.
+caught it. `tests/web/test_search_response.py` runs the real pipeline.
 
 - **The schema is a projection, not a dump.** A field reaches a caller because
   somebody named it in `ResultOut`. `/api/docs` then states the result without
@@ -751,7 +754,7 @@ surface: "too many to show at once", never "on one page".
 
 `corpus/subtrees.py` holds all of it — `CONTENTS_THRESHOLD`, `walk_subtree`,
 `descendant_count`, `related_links`, `plural`, `contents_view`. It sits below
-the view layer because it must: `tests/test_module_conventions.py` rule 3
+the view layer because it must: `tests/core/test_module_conventions.py` rule 3
 refuses a private name read across a module boundary and rule 5 refuses a
 duplicated constant, and `regulation` already imports `in_force_versions` from
 `search`, so a sideways import would be circular.
@@ -913,7 +916,7 @@ PowerShell, a script), also when no guard stops the command.
 
 ## Code Style
 
-- **Linter**: ruff (rules: E, F, I, N, W; line-length: 100; target: py312)
+- **Linter**: ruff (rules: E, F, I, N, W, B, DJ; line-length: 100; target: py312)
 - **Imports**: stdlib → Django → third-party → local
 - **Type hints** on all function signatures
 - **Naming**: snake_case files/functions, PascalCase classes, UPPER_SNAKE_CASE constants, singular model names
@@ -927,5 +930,5 @@ PowerShell, a script), also when no guard stops the command.
 - `anthropic` - Claude API client for natural language query parsing
 - `django-allauth` - Email-only authentication (no username field)
 - `dj-stripe` - Stripe subscription management
-- `boto3` - S3 access for code PDF map files
+- `boto3` - Cloudflare R2 (S3-compatible) asset sync and encrypted DB backups
 - `rapidfuzz` - Fuzzy string matching for keyword resolution

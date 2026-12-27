@@ -2,9 +2,9 @@
 
 The names themselves stay in :data:`data.code_metadata.DISPLAY_NAMES`.
 These two helpers prefer the ``Code`` row, so they live here instead: nothing
-in ``config`` imports Django, ``core`` or ``api``, and a lookup that reads a
+in ``data`` imports Django, ``core`` or ``web``, and a lookup that reads a
 model cannot keep that promise.  The function-body import that used to hide
-the breach is what ``tests/test_module_conventions.py`` now refuses.
+the breach is what ``tests/core/test_module_conventions.py`` now refuses.
 """
 
 from core.models import Code
