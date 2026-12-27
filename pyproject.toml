@@ -134,10 +134,10 @@ DJANGO_SETTINGS_MODULE = "code_chronicle.settings.development"
 # The suite lives outside every package, so no import manifest governs it.
 testpaths = ["tests"]
 python_files = ["test_*.py"]
-addopts = "-v --tb=short -m 'not ccm'"
+addopts = "-v --tb=short"
 markers = [
     "integration: integration tests that hit the real database (deselect with -m 'not integration')",
-    "ccm: drift tests that shell out to the sibling CodeChronicleMapping clone (run with -m ccm)",
+    "ccm: drift tests that shell out to the sibling CodeChronicleMapping clone (deselect with -m 'not ccm')",
 ]
 filterwarnings = [
     "ignore:The default scheme will be changed from 'http' to 'https' in Django 6.0.*:django.utils.deprecation.RemovedInDjango60Warning:djstripe\\.admin\\.forms",
