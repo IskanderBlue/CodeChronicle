@@ -1,11 +1,49 @@
+# Secrets & local environment
 .env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+bundle.json
+.mcp.json
+
+# VCS & editor / AI tooling
 .git
 .gitignore
+.github
+.vscode
+.idea
+.claude
+.agents
+.tmp
+.code-workspace
+prompts-and-notes
+conversation-notes.txt
+tasks
+docs
+
+# Python & test caches
+venv
+.venv
+__pycache__
+*.py[cod]
+*.egg-info
 .pytest_cache
 .ruff_cache
+.mypy_cache
 .coverage
-venv
-code_chronicle.egg-info
-prompts-and-notes
-__pycache__
-*.pyc
+.coverage.*
+htmlcov
+tests
+
+# Local-only assets, correspondence & build tools
+assets
+emails
+staticfiles
+media
+db.sqlite3
+tailwindcss.exe
+tailwindcss-*-x64
+tailwindcss-*-x64.exe
+nul

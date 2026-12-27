@@ -1,0 +1,82 @@
+# Pull-request validation workflow.
+#
+# Runs lint, type checks, migration consistency, Django deploy checks, and the
+# full test suite on every PR targeting main.  Intentionally separate from
+# publish.yml: holds only `contents: read` and never touches GHCR or GCP.
+
+name: PR Checks
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: codechronicle_ci
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d codechronicle_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/codechronicle_ci
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          pip install --require-hashes --only-binary :all: -r requirements-dev.lock
+
+      - name: Lint (ruff)
+        run: ruff check .
+
+      - name: Type check (mypy)
+        run: mypy .
+
+      - name: Check for missing or conflicting migrations
+        run: python manage.py makemigrations --check --dry-run
+
+      - name: Run Django validation
+        env:
+          DJANGO_SETTINGS_MODULE: code_chronicle.settings.production
+          ALLOWED_HOSTS: app.codechronicle.ca,codechronicle.ca,localhost
+          SECRET_KEY: ci-for-check-only-secret-key-0123456789abcdefghijklmnopqrstuvwxyz-ABCDEFG
+          DEBUG: "False"
+          ASSET_SIGNING_KEY: ci-for-check-only-asset-signing-key
+          TURNSTILE_SECRET_KEY: ci-for-check-only-turnstile-secret
+        run: |
+          python manage.py check
+          python manage.py check --deploy --fail-level WARNING
+
+      - name: Run database migrations for CI
+        run: python manage.py migrate --noinput
+
+      - name: Run tests
+        run: pytest
