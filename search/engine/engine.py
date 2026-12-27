@@ -417,16 +417,12 @@ def score_versions(
 
     # Filter the queryset to candidates matching keywords or references
     criteria = Q()
-    if query_lower:
+    if query_lower and expanded_terms:
         # Keyword matching is via keyword_counts only.  CCM adds the title to
         # keyword_counts at ingest (it tokenizes the title alongside the body),
-        # so has_key over the expanded terms already covers title words; a
-        # separate title__icontains gate would only pull in candidates that then
-        # score 0.  (A provision_id__icontains over the keyword text used to be
-        # OR'd in here, but provision ids are dotted numbers — it never matched
-        # alphabetic keywords and only added a dead ILIKE to every search.)
-        for term in expanded_terms:
-            criteria |= Q(keyword_counts__has_key=term)
+        # so has_any_keys over the expanded terms covers title words in a single
+        # GIN ?| scan rather than N OR'd has_key clauses.
+        criteria |= Q(keyword_counts__has_any_keys=list(expanded_terms))
     if has_refs:
         for ref in provision_references or []:
             is_table, segs = ref_parts(ref)

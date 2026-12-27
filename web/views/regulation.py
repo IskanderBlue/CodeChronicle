@@ -4,6 +4,7 @@ import re
 from datetime import date
 from typing import Any
 
+from django.db.models import Count, Exists, OuterRef, Prefetch
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, render
 
@@ -11,6 +12,7 @@ from accounts.access import edition_allowed
 from core.models import (
     CodeEdition,
     CodeEditionProvision,
+    CodeEditionProvisionVersion,
     EngagementEvent,
     ProvisionVersionTable,
     Regulation,
@@ -59,8 +61,11 @@ def _sibling_editions(edition: CodeEdition) -> list[CodeEdition]:
     """
     return list(
         CodeEdition.objects
-        .filter(code=edition.code, provisions__isnull=False)
-        .distinct()
+        .select_related("code")
+        .filter(
+            Exists(CodeEditionProvision.objects.filter(edition_id=OuterRef("pk"))),
+            code=edition.code,
+        )
         .order_by("effective_date")
     )
 
@@ -280,11 +285,14 @@ def _link_commencement_provisions(
         for row in rows for p in row["provisions"] if p["provision_id"]
     }
     lookup: dict[tuple[str, str], CodeEditionProvision] = {}
+    _light_versions = CodeEditionProvisionVersion.objects.only(
+        "id", "provision_id", "version", "title", "effective_date", "ineffective_date"
+    )
     if prov_keys:
         provisions = CodeEditionProvision.objects.filter(
             edition=regulation.edition,
             provision_id__in={pid for _, pid in prov_keys},
-        ).prefetch_related("versions")
+        ).prefetch_related(Prefetch("versions", queryset=_light_versions))
         lookup = {(p.division, p.provision_id): p for p in provisions}
 
     # Appendix-table owners: table_id → distinct owning provisions.
@@ -297,7 +305,8 @@ def _link_commencement_provisions(
                 table_id__in=table_ids,
             )
             .select_related("version__provision")
-            .prefetch_related("version__provision__versions")
+            .only("table_id", "version__id", "version__provision__id", "version__provision__provision_id", "version__provision__division")
+            .prefetch_related(Prefetch("version__provision__versions", queryset=_light_versions))
         )
         for pvt in pvts:
             prov = pvt.version.provision
@@ -350,7 +359,29 @@ def regulation_detail(request: HttpRequest, pk: int) -> HttpResponse:
     # expects and the order the index nav mirrors.
     reg_clauses = sorted(
         regulation.reg_clauses.select_related("regulation__edition__code")
-        .prefetch_related("contributed_to_versions__provision__edition__code"),
+        .prefetch_related(
+            Prefetch(
+                "contributed_to_versions",
+                queryset=CodeEditionProvisionVersion.objects.select_related(
+                    "provision__edition__code"
+                ).only(
+                    "id",
+                    "provision_id",
+                    "version",
+                    "title",
+                    "effective_date",
+                    "ineffective_date",
+                    "provision__id",
+                    "provision__provision_id",
+                    "provision__division",
+                    "provision__level",
+                    "provision__edition__id",
+                    "provision__edition__edition_id",
+                    "provision__edition__code__id",
+                    "provision__edition__code__code",
+                ),
+            )
+        ),
         key=lambda c: natural_provision_key(c.reg_clause_id),
     )
     # Annotate each clause with the full list of provisions it affects
@@ -483,8 +514,8 @@ def edition_chain(request: HttpRequest, pk: int) -> HttpResponse:
     regulations = (
         edition.regulations
         .select_related("amends")
-        .prefetch_related("reg_clauses")
-        .order_by("effective_date")
+        .annotate(clause_count=Count("reg_clauses"))
+        .order_by("effective_date", "filed_date", "pk")
     )
     return render(request, "regulation/chain.html", {
         "edition": edition,

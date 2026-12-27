@@ -14,7 +14,7 @@ from core.models import (
     CodeEditionProvisionVersion,
     EngagementEvent,
 )
-from corpus.code_names import get_code_display_name
+from corpus.code_names import format_code_display_name, get_code_display_name
 from corpus.lineage.provision_lineage import (
     LineageDirection,
     annotate_lineage_locks,
@@ -57,7 +57,7 @@ def _lineage_nav_direction(direction: LineageDirection) -> dict[str, Any]:
             "title": link.title or target.provision_id,
             "code": link.edition.code_name,
             "code_display_name": (
-                f"{get_code_display_name(link.edition.code.code)} "
+                f"{format_code_display_name(link.edition.code.code, link.edition.code.display_name)} "
                 f"{link.edition.edition_id}"
             ).strip(),
             "division": target.division,
@@ -128,28 +128,40 @@ def viewer_edition_nav(request: HttpRequest) -> HttpResponse:
     predecessors = None
     successors = None
     if matched is not None:
+        base_versions = matched.versions.select_related(
+            "provision__edition__code"
+        ).only(
+            "id",
+            "provision_id",
+            "version",
+            "effective_date",
+            "ineffective_date",
+            "revoked",
+            "provision__id",
+            "provision__provision_id",
+            "provision__division",
+            "provision__edition__id",
+            "provision__edition__edition_id",
+            "provision__edition__code__id",
+            "provision__edition__code__code",
+        )
         target_ver = None
         if query_date:
             try:
                 parsed_day = date.fromisoformat(query_date)
-                target_ver = next(
-                    (
-                        v
-                        for v in matched.versions.select_related(
-                            "provision__edition__code"
-                        ).order_by("version")
-                        if v.in_force_on(parsed_day)
-                    ),
-                    None,
+                target_ver = (
+                    base_versions.filter(effective_date__lte=parsed_day)
+                    .filter(
+                        Q(ineffective_date__isnull=True)
+                        | Q(ineffective_date__gt=parsed_day)
+                    )
+                    .order_by("version")
+                    .first()
                 )
             except ValueError:
                 target_ver = None
         if target_ver is None:
-            target_ver = (
-                matched.versions.select_related("provision__edition__code")
-                .order_by("-version")
-                .first()
-            )
+            target_ver = base_versions.order_by("-version").first()
         lineage_target = target_ver if target_ver is not None else matched
         lineage = resolve_lineage([lineage_target])[lineage_target.pk]
         annotate_lineage_locks([lineage], edition_gate(request.user))
@@ -194,8 +206,9 @@ def viewer_edition_dates(request: HttpRequest) -> HttpResponse:
             )
             edition_info["code_name"] = code
             edition_info["code_display_name"] = (
-                f"{get_code_display_name(edition.code.code)} {edition.edition_id}".strip()
-            )
+                f"{format_code_display_name(edition.code.code, edition.code.display_name)} "
+                f"{edition.edition_id}"
+            ).strip()
 
             # Lingering-validity / transitions: any edition of the same
             # code whose in-force window overlaps this edition's.  Per
@@ -207,7 +220,8 @@ def viewer_edition_dates(request: HttpRequest) -> HttpResponse:
             this_start = edition.effective_date
             this_end = edition.ineffective_date
             overlapping = (
-                CodeEdition.objects.filter(code=edition.code)
+                CodeEdition.objects.select_related("code")
+                .filter(code=edition.code)
                 .exclude(pk=edition.pk)
                 .filter(effective_date__lt=(this_end or date.max))
                 .filter(
@@ -294,7 +308,6 @@ def viewer_section_content(request: HttpRequest) -> HttpResponse:
 
     empty_ctx = {
         "sections": [],
-        "active_node_id": provision_id,
         "active_provision_id": provision_id,
         "transition_active": False,
     }
@@ -459,7 +472,6 @@ def viewer_section_content(request: HttpRequest) -> HttpResponse:
         )
 
     # Build depth-first ordered list rooted at subtree_root.
-    by_pk: dict[int, CodeEditionProvision] = {p.pk: p for p in all_provisions}
     children_by_parent: dict[int | None, list[CodeEditionProvision]] = {}
     for prov in all_provisions:
         children_by_parent.setdefault(prov.parent_id, []).append(prov)
@@ -477,7 +489,6 @@ def viewer_section_content(request: HttpRequest) -> HttpResponse:
                 transition_active = True
             sections.append({
                 "provision_id": prov.provision_id,
-                "node_id": prov.provision_id,  # legacy alias for templates
                 "title": (
                     active_for_prov[-1].title
                     if active_for_prov else prov.provision_id
@@ -496,7 +507,6 @@ def viewer_section_content(request: HttpRequest) -> HttpResponse:
             transition_active = True
         sections.insert(0, {
             "provision_id": subtree_root.provision_id,
-            "node_id": subtree_root.provision_id,
             "title": (
                 active_for_root[-1].title
                 if active_for_root else subtree_root.provision_id
@@ -506,7 +516,6 @@ def viewer_section_content(request: HttpRequest) -> HttpResponse:
             "is_active": subtree_root.pk == matched.pk,
         })
 
-    del by_pk  # only built for potential future use
     annotate_permit_lines(
         (v for section in sections for v in section["active_versions"]),
         edition_gate(request.user),
@@ -516,7 +525,6 @@ def viewer_section_content(request: HttpRequest) -> HttpResponse:
         "partials/_viewer_section_content.html",
         {
             "sections": sections,
-            "active_node_id": provision_id,
             "active_provision_id": provision_id,
             "transition_active": transition_active,
             "query_date": query_date.isoformat(),

@@ -50,9 +50,9 @@ def a_match(
 @pytest.mark.django_db
 def test_format_search_results_emits_span_fields_without_bbox(monkeypatch):
     monkeypatch.setattr(
-        formatters, "_build_code_display_name", lambda code_edition: "National Building Code 2025"
+        formatters, "edition_display_name", lambda code_edition: "National Building Code 2025"
     )
-    monkeypatch.setattr(formatters, "_load_group_hierarchy", lambda formatted_results, query_date=None: {})
+    monkeypatch.setattr(formatters, "load_group_hierarchy", lambda formatted_results, query_date=None: {})
 
     formatted = formatters.format_search_results(
         [
@@ -198,7 +198,7 @@ def test_nest_child_results_children_are_expandable_and_keep_parent():
              "parent_id": "3.2.9", "division": "B", "score": 0.8,
              "html_content": "<p>body</p>"}
 
-    out = formatters._nest_child_results([parent, child])
+    out = formatters.nest_child_results([parent, child])
 
     groups = [r for r in out if r.get("group_type") == "parent_children"]
     assert len(groups) == 1
@@ -349,7 +349,7 @@ def test_format_single_result_marks_structural_headings(monkeypatch):
         CodeEditionProvisionVersion,
     )
 
-    monkeypatch.setattr(formatters, "_build_code_display_name", lambda code_edition: code_edition)
+    monkeypatch.setattr(formatters, "edition_display_name", lambda code_edition: code_edition)
     system = Code.objects.create(code="OBC", display_name="OBC", is_national=False)
     edition = CodeEdition.objects.create(
         code=system, edition_id="2024", year=2024,
@@ -400,7 +400,7 @@ def test_format_single_result_exposes_until_commencement(monkeypatch):
         Regulation,
     )
 
-    monkeypatch.setattr(formatters, "_build_code_display_name", lambda c: c)
+    monkeypatch.setattr(formatters, "edition_display_name", lambda c: c)
     system = Code.objects.create(code="OBC", display_name="OBC")
     edition = CodeEdition.objects.create(
         code=system, edition_id="2012", year=2012,
@@ -457,7 +457,7 @@ def test_added_provision_attributes_its_introducing_reg(monkeypatch):
         Regulation,
     )
 
-    monkeypatch.setattr(formatters, "_build_code_display_name", lambda c: c)
+    monkeypatch.setattr(formatters, "edition_display_name", lambda c: c)
     system = Code.objects.create(code="OBC", display_name="OBC")
     edition = CodeEdition.objects.create(
         code=system, edition_id="1997", year=1997,
@@ -523,7 +523,7 @@ def test_base_original_still_attributes_edition_base_reg(monkeypatch):
         Regulation,
     )
 
-    monkeypatch.setattr(formatters, "_build_code_display_name", lambda c: c)
+    monkeypatch.setattr(formatters, "edition_display_name", lambda c: c)
     system = Code.objects.create(code="OBC", display_name="OBC")
     edition = CodeEdition.objects.create(
         code=system, edition_id="1997", year=1997,
@@ -611,7 +611,7 @@ def test_from_commencement_falls_back_to_base_regulation(monkeypatch):
     nothing when the schedule doesn't set the version's date."""
     from core.models import CodeEditionProvision, CodeEditionProvisionVersion
 
-    monkeypatch.setattr(formatters, "_build_code_display_name", lambda c: c)
+    monkeypatch.setattr(formatters, "edition_display_name", lambda c: c)
     edition, base = _commencement_fixture()
     article = CodeEditionProvision.objects.create(
         edition=edition, provision_id="1.1.1.1.", level="article", division="C",
@@ -658,7 +658,7 @@ def test_until_commencement_falls_back_to_replacing_edition(monkeypatch):
     EditionTransition; a mismatched ineffective date yields nothing."""
     from core.models import CodeEditionProvision, CodeEditionProvisionVersion
 
-    monkeypatch.setattr(formatters, "_build_code_display_name", lambda c: c)
+    monkeypatch.setattr(formatters, "edition_display_name", lambda c: c)
     edition, _base = _commencement_fixture()
     article = CodeEditionProvision.objects.create(
         edition=edition, provision_id="1.1.1.1.", level="article", division="C",
@@ -707,7 +707,7 @@ def test_in_force_title_uses_version_in_force_not_latest():
         _version(0, "Temporary Health or Residential Facilities", date(2022, 4, 26), date(2025, 3, 31)),
         _version(1, "Revoked: O. Reg. 434/22, s. 1 (2).", date(2025, 3, 31), None),
     ]
-    title = formatters._in_force_title(
+    title = formatters.in_force_title(
         versions, date(2022, 6, 1), "1.3.7.", log_label="OBC_2012 C 1.3.7."
     )
     assert title == "Temporary Health or Residential Facilities"
@@ -718,7 +718,7 @@ def test_in_force_title_without_query_date_uses_latest():
         _version(0, "Application", date(2022, 4, 26), date(2024, 3, 28)),
         _version(1, "Revoked", date(2024, 3, 28), None),
     ]
-    assert formatters._in_force_title(versions, None, "1.3.7.1.", log_label="x") == "Revoked"
+    assert formatters.in_force_title(versions, None, "1.3.7.1.", log_label="x") == "Revoked"
 
 
 def test_in_force_title_logs_error_when_nothing_in_force(caplog):
@@ -728,7 +728,7 @@ def test_in_force_title_logs_error_when_nothing_in_force(caplog):
     ]
     # A date before the provision existed → nothing in force → error + latest.
     with caplog.at_level(logging.ERROR, logger="search.formatters.formatters"):
-        title = formatters._in_force_title(
+        title = formatters.in_force_title(
             versions, date(2000, 1, 1), "1.3.7.1.", log_label="OBC_2012 C 1.3.7.1."
         )
     assert title == "Revoked"
@@ -745,13 +745,13 @@ def test_in_force_title_skips_zero_width_version():
         _version(0, "Zero width", date(2022, 4, 26), date(2022, 4, 26)),
         _version(1, "Real", date(2022, 4, 26), None),
     ]
-    assert formatters._in_force_title(versions, date(2022, 6, 1), "x", log_label="x") == "Real"
+    assert formatters.in_force_title(versions, date(2022, 6, 1), "x", log_label="x") == "Real"
 
 
 @pytest.mark.django_db
 def test_formatter_merges_transition_pair_into_single_compare_result(monkeypatch):
-    monkeypatch.setattr(formatters, "_build_code_display_name", lambda code_edition: code_edition)
-    monkeypatch.setattr(formatters, "_load_group_hierarchy", lambda formatted_results, query_date=None: {})
+    monkeypatch.setattr(formatters, "edition_display_name", lambda code_edition: code_edition)
+    monkeypatch.setattr(formatters, "load_group_hierarchy", lambda formatted_results, query_date=None: {})
 
     formatted_results = formatters.format_search_results(
         [
@@ -1246,10 +1246,10 @@ def test_unpaired_member_renders_plain_not_self_compare():
 @pytest.mark.django_db
 def test_transition_context_passes_through_formatting(monkeypatch):
     monkeypatch.setattr(
-        formatters, "_build_code_display_name",
+        formatters, "edition_display_name",
         lambda code_edition: "Ontario Building Code 2012 v09",
     )
-    monkeypatch.setattr(formatters, "_load_group_hierarchy", lambda formatted_results, query_date=None: {})
+    monkeypatch.setattr(formatters, "load_group_hierarchy", lambda formatted_results, query_date=None: {})
 
     # A single member whose pair partner didn't surface in results: the context
     # must survive formatting verbatim (and render plainly, not compare-to-self).
@@ -1291,7 +1291,7 @@ def test_nest_child_results_under_parent():
         {"id": "3.2.2", "parent_id": "3.2", "score": 0.80, "code": "OBC_2024", "title": "Child B",
          "division": "B"},
     ]
-    nested = formatters._nest_child_results(results)
+    nested = formatters.nest_child_results(results)
     assert len(nested) == 1
     parent = nested[0]
     assert parent["id"] == "3.2"
@@ -1323,7 +1323,7 @@ def test_nest_child_results_cross_edition_no_collision():
         {"id": "3.2.2", "parent_id": "3.2", "score": 0.60, "code": "NBC_2020",
          "division": "B", "title": "NBC Child B"},
     ]
-    nested = formatters._nest_child_results(results)
+    nested = formatters.nest_child_results(results)
     # Both editions should produce their own grouped parent card
     assert len(nested) == 2
     obc = [r for r in nested if r.get("code") == "OBC_2024"][0]
@@ -1341,25 +1341,25 @@ class TestScoreExplanation:
     """Plain-English 'why this matched' phrasing driven by match_type."""
 
     def test_exact_id_names_the_provision(self):
-        out = formatters._build_score_explanation("exact_id", ["9.10.14"])
+        out = formatters.build_score_explanation("exact_id", ["9.10.14"])
         assert "9.10.14" in out
         assert "this is that provision" in out
 
     def test_table_ref_label_is_humanized(self):
-        out = formatters._build_score_explanation("table_ref", ["table-3.1.4.7"])
+        out = formatters.build_score_explanation("table_ref", ["table-3.1.4.7"])
         assert "Table 3.1.4.7" in out  # 'table-' prefix → 'Table ', trailing dot gone
 
     def test_ancestor_id_reads_as_sub_provision(self):
-        out = formatters._build_score_explanation("ancestor_id", ["3.2"])
+        out = formatters.build_score_explanation("ancestor_id", ["3.2"])
         assert out.startswith("A sub-provision of 3.2")
 
     def test_exact_keywords_listed(self):
-        out = formatters._build_score_explanation("exact", ["fire", "sprinkler"])
+        out = formatters.build_score_explanation("exact", ["fire", "sprinkler"])
         assert out == "Directly matched your search for fire and sprinkler."
 
     def test_direct_and_indirect_are_split(self):
         # The "defined terms" case: typed words are direct, LLM variants indirect.
-        out = formatters._build_score_explanation(
+        out = formatters.build_score_explanation(
             "exact", ["defined", "terms"], ["definition", "definitions"]
         )
         assert "Directly matched your search for defined and terms" in out
@@ -1367,16 +1367,16 @@ class TestScoreExplanation:
 
     def test_synonym_only_reads_as_indirect(self):
         # A synonym-only result carries its terms in the indirect list.
-        out = formatters._build_score_explanation("synonym", [], ["egress"])
+        out = formatters.build_score_explanation("synonym", [], ["egress"])
         assert out.startswith("Indirectly matched egress")
         assert "synonym" in out.lower()
 
     def test_fuzzy_is_labelled(self):
-        out = formatters._build_score_explanation("fuzzy", ["sprinkler"])
+        out = formatters.build_score_explanation("fuzzy", ["sprinkler"])
         assert "approximate" in out.lower()
 
     def test_three_terms_use_oxford_join(self):
-        out = formatters._build_score_explanation("exact", ["a", "b", "c"])
+        out = formatters.build_score_explanation("exact", ["a", "b", "c"])
         assert "a, b, and c" in out
 
 
@@ -1428,9 +1428,9 @@ def test_format_search_results_attaches_lineage(monkeypatch):
     successor, and the absence of a mapping the other way gives it
     ``no_data_yet`` rather than a missing key.
     """
-    monkeypatch.setattr(formatters, "_build_code_display_name", lambda c: c)
+    monkeypatch.setattr(formatters, "edition_display_name", lambda c: c)
     monkeypatch.setattr(
-        formatters, "_load_group_hierarchy", lambda formatted_results, query_date=None: {}
+        formatters, "load_group_hierarchy", lambda formatted_results, query_date=None: {}
     )
     system = Code.objects.create(code="OBC", display_name="OBC")
     e2006 = CodeEdition.objects.create(
@@ -1494,14 +1494,14 @@ class TestPartExplanation:
     }
 
     def test_it_names_the_multiplier_the_part_and_the_article(self):
-        out = formatters._build_part_explanation(self.MOVED_UP, self.HOUSE)
+        out = formatters.build_part_explanation(self.MOVED_UP, self.HOUSE)
 
         assert "\u00d71.35" in out
         assert "Part 9 governs" in out
         assert "Division A 1.1.2.4." in out
 
     def test_a_demoted_result_says_so(self):
-        out = formatters._build_part_explanation(self.MOVED_DOWN, self.HOUSE)
+        out = formatters.build_part_explanation(self.MOVED_DOWN, self.HOUSE)
 
         assert out.startswith("Ranked down")
         assert "does not govern" in out
@@ -1509,7 +1509,7 @@ class TestPartExplanation:
     def test_the_multiplier_always_carries_two_decimals(self):
         """"×0.8" beside "×1.35" reads as a different kind of number, and the
         two are meant to be compared."""
-        assert "\u00d70.80" in formatters._build_part_explanation(
+        assert "\u00d70.80" in formatters.build_part_explanation(
             self.MOVED_DOWN, self.HOUSE
         )
 
@@ -1518,7 +1518,7 @@ class TestPartExplanation:
         sentence must all show the number they typed."""
         sqft = {"occupancy": "residential", "storeys": 1, "area": 1500.0,
                 "area_unit": "sqft", "area_m2": 139.35}
-        out = formatters._build_part_explanation(self.MOVED_UP, sqft)
+        out = formatters.build_part_explanation(self.MOVED_UP, sqft)
 
         assert "1500 ft\u00b2" in out
         assert "139" not in out
@@ -1526,7 +1526,7 @@ class TestPartExplanation:
     def test_an_unsized_occupancy_states_no_measurement(self):
         """Division A 1.1.2.2.(1)(a) applies no size test to Group A, so the
         sentence must not imply one was used."""
-        out = formatters._build_part_explanation(
+        out = formatters.build_part_explanation(
             {"part_verdict": "applies", "part_number": 3, "part_factor": 1.35,
              "part_source": "Division A 1.1.2.2."},
             {"occupancy": "assembly"},
@@ -1536,13 +1536,13 @@ class TestPartExplanation:
         assert "storey" not in out
 
     def test_an_unknown_verdict_explains_nothing(self):
-        assert formatters._build_part_explanation({"part_verdict": "unknown"}, self.HOUSE) == ""
+        assert formatters.build_part_explanation({"part_verdict": "unknown"}, self.HOUSE) == ""
 
     def test_a_search_with_no_building_explains_nothing(self):
-        assert formatters._build_part_explanation(self.MOVED_UP, {}) == ""
+        assert formatters.build_part_explanation(self.MOVED_UP, {}) == ""
 
     def test_one_storey_is_not_pluralised(self):
-        out = formatters._build_part_explanation(
+        out = formatters.build_part_explanation(
             self.MOVED_UP, {"occupancy": "residential", "storeys": 1}
         )
 

@@ -111,7 +111,6 @@ class EngagementEvent(models.Model):
         indexes = [
             models.Index(fields=["event_type", "timestamp"]),
             models.Index(fields=["object_type", "object_id"]),
-            models.Index(fields=["search"]),
             models.Index(fields=["user", "event_type", "timestamp"]),
         ]
 

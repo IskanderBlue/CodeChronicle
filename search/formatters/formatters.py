@@ -8,13 +8,14 @@ from typing import Any, Dict, Iterable, List
 
 from accounts.access import edition_gate
 from core.models import CodeEditionProvision, ProvisionCrossReference
-from corpus.code_names import format_code_display_name, get_code_display_name
+from corpus.code_names import edition_display_name, format_code_display_name
 from corpus.cross_refs import (
     annotate_tables,
     cited_by_map,
     cites,
     in_container,
     linkify,
+    stamp_provision_titles,
 )
 from corpus.lineage.compare import (
     annotate_chain_comparisons,
@@ -53,14 +54,6 @@ from search.formatters.html_diff import (
     linkify_appendix_refs,
 )
 
-# Back-compat aliases for unit tests accessing these helpers on this module.
-_build_part_explanation = build_part_explanation
-_build_score_explanation = build_score_explanation
-_in_force_title = in_force_title
-_linkify_appendix_refs = linkify_appendix_refs
-_load_group_hierarchy = load_group_hierarchy
-_nest_child_results = nest_child_results
-
 __all__ = [
     "CONTAINER_LEVELS",
     "build_part_explanation",
@@ -70,26 +63,17 @@ __all__ = [
     "diff_is_empty",
     "diff_similarity",
     "format_search_results",
-    "get_amendments_for_provision",
     "group_formatted_results",
     "highlight_terms",
     "in_force_title",
     "linkify_appendix_refs",
+    "load_group_hierarchy",
     "merge_transition_compare_results",
     "nest_child_results",
     "provenance_lines",
     "replacement_commencement",
     "select_commencement_record",
 ]
-
-
-def _build_code_display_name(code_edition: str) -> str:
-    """Turn 'OBC_2024' into 'Ontario Building Code 2024'."""
-    parts = code_edition.split("_", 1)
-    prefix = parts[0]
-    year = parts[1] if len(parts) > 1 else ""
-    display = get_code_display_name(prefix)
-    return f"{display} {year}".strip()
 
 
 def _resolve_code_display_name(
@@ -102,7 +86,7 @@ def _resolve_code_display_name(
     Reads ``provision.edition.code.display_name`` directly when those relations
     are already loaded (the ``select_related("provision__edition__code")`` path),
     and memoizes per ``code_edition`` across the result set.  Falls back to
-    :func:`_build_code_display_name` when the relation wasn't preloaded or
+    :func:`edition_display_name` when the relation wasn't preloaded or
     doesn't match ``code_edition``.
     """
     if code_display_memo is not None and code_edition in code_display_memo:
@@ -115,7 +99,7 @@ def _resolve_code_display_name(
         display = format_code_display_name(prefix, code.display_name)
         resolved = f"{display} {year}".strip()
     else:
-        resolved = _build_code_display_name(code_edition)
+        resolved = edition_display_name(code_edition)
 
     if code_display_memo is not None:
         code_display_memo[code_edition] = resolved
@@ -167,20 +151,24 @@ def _format_single_result(
 
     contributing_reg_clauses = list(version.contributing_reg_clauses.all())
 
-    # Next-version-not-in-force: orchestration prefetches into
-    # provision.next_versions (to_attr).
+    # Next-version-not-in-force: derived from the already-prefetched full
+    # version chain (effective after query_date when present, else next higher
+    # version number) so no second Prefetch query is needed.
     next_version = None
     if hasattr(provision, "next_versions"):
         nexts = getattr(provision, "next_versions", []) or []
         next_version = nexts[0] if nexts else None
-    # Fallback: pick the next version from the full chain when the
-    # to_attr prefetch wasn't applied (e.g. test setups not going
-    # through orchestration).
     if next_version is None and all_versions:
-        for v in all_versions:
-            if v.version > version.version:
-                next_version = v
-                break
+        if query_date is not None:
+            future = [v for v in all_versions if v.effective_date > query_date]
+            next_version = min(
+                future, key=lambda v: (v.effective_date, v.version), default=None
+            )
+        if next_version is None:
+            for v in all_versions:
+                if v.version > version.version:
+                    next_version = v
+                    break
 
     transition_provision_version = version.transition_provision
 
@@ -224,7 +212,9 @@ def _format_single_result(
     cross_ref_cites: list[dict[str, Any]] = []
     html_content = result.get("html_content")
     if cross_ref_records:
-        cross_ref_cites = cites(cross_ref_records, code_edition, on_date=query_date)
+        cross_ref_cites = cites(
+            cross_ref_records, code_edition, on_date=query_date, stamp_titles=False,
+        )
         if html_content:
             html_content = linkify(
                 html_content,
@@ -448,18 +438,16 @@ def format_search_results(
         )
         for result in results
     ]
+    all_cites = [row for r in formatted for row in (r.get("cross_ref_cites") or ())]
+    if all_cites:
+        stamp_provision_titles(all_cites)
     _attach_lineage(formatted, user)
     annotate_permit_lines([r["version"] for r in formatted], edition_gate(user))
     _attach_cited_by(formatted)
     formatted.sort(key=lambda item: item.get("score", 0), reverse=True)
-    hierarchy = _load_group_hierarchy(formatted, parsed_query_date)
+    hierarchy = load_group_hierarchy(formatted, parsed_query_date)
     grouped = group_formatted_results(
         formatted, hierarchy_by_group=hierarchy, query_date=parsed_query_date
     )
     merged = merge_transition_compare_results(grouped)
     return nest_child_results(merged)
-
-
-def get_amendments_for_provision(provision_id: str, code_edition: str) -> List[Dict[str, Any]]:
-    """Placeholder for amendment chain lookup. Will be populated from regulation data."""
-    return []

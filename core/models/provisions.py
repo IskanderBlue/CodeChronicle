@@ -71,7 +71,6 @@ class CodeEditionProvision(models.Model):
         ]
         indexes = [
             models.Index(fields=["edition", "division", "provision_id"]),
-            models.Index(fields=["parent"]),
         ]
 
     def __str__(self):
@@ -557,9 +556,6 @@ class CodeEditionProvisionVersionRegClause(models.Model):
                 fields=["version", "reg_clause"],
                 name="version_reg_clause_unique",
             ),
-        ]
-        indexes = [
-            models.Index(fields=["reg_clause"]),
         ]
 
     def __str__(self):

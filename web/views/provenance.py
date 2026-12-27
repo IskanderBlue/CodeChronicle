@@ -3,7 +3,7 @@
 from datetime import date
 from typing import Any
 
-from django.db.models import prefetch_related_objects
+from django.db.models import Prefetch, prefetch_related_objects
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
 
@@ -12,6 +12,7 @@ from core.models import (
     CodeEdition,
     CodeEditionProvision,
     CodeEditionProvisionVersion,
+    CodeEditionProvisionVersionRegClause,
     EngagementEvent,
     natural_provision_key,
 )
@@ -56,7 +57,19 @@ def edition_roots(edition: CodeEdition) -> list[CodeEditionProvision]:
         CodeEditionProvision.objects
         .filter(edition=edition, parent__isnull=True)
         .exclude(level="")
-        .prefetch_related("versions")
+        .prefetch_related(
+            Prefetch(
+                "versions",
+                queryset=CodeEditionProvisionVersion.objects.only(
+                    "id",
+                    "provision_id",
+                    "version",
+                    "title",
+                    "effective_date",
+                    "ineffective_date",
+                ),
+            )
+        )
     )
     return sorted(roots, key=lambda p: (p.division, natural_provision_key(p.provision_id)))
 
@@ -78,9 +91,22 @@ def provenance_result(
     here), which the partial already treats as "no query-date rail /
     coverage cell".  ``user`` feeds the free-tier gate on lineage links.
     """
-    # Each version of the chain reads the regulations of the edition.
+    # Each version of the chain reads the regulations of the edition and its
+    # contributing reg clauses (apply_order-ordered through set).
     prefetch_related_objects([matched, target_version.provision], "edition__regulations")
-    chain = list(matched.versions.order_by("version"))
+    chain = list(
+        matched.versions
+        .defer("html", "page_images", "keyword_counts", "title_keyword_counts", "notes")
+        .prefetch_related(
+            Prefetch(
+                "codeeditionprovisionversionregclause_set",
+                queryset=CodeEditionProvisionVersionRegClause.objects.select_related(
+                    "reg_clause__regulation"
+                ),
+            )
+        )
+        .order_by("version")
+    )
     # The provision's own base reg: edition base for a base original, the
     # introducing amendment for an amend-add-created provision (see
     # CodeEditionProvision.origin_regulation).

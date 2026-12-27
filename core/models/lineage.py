@@ -99,10 +99,6 @@ class ProvisionCrossReference(models.Model):
     class Meta:
         db_table = "provision_cross_references"
         ordering = ["order"]
-        indexes = [
-            models.Index(fields=["to_provision"]),
-            models.Index(fields=["from_version"]),
-        ]
 
     def __str__(self):
         target = self.to_provision or "(no link)"
@@ -150,7 +146,6 @@ class ProvisionCrossReferenceAlternate(models.Model):
     class Meta:
         db_table = "provision_cross_reference_alternates"
         ordering = ["order"]
-        indexes = [models.Index(fields=["cross_reference"])]
 
     def __str__(self):
         return f"{self.cross_reference_id} alt→ {self.to_provision or '(no link)'}"

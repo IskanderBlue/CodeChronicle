@@ -4,7 +4,7 @@ from datetime import date
 from typing import Any
 
 from django.contrib.auth.views import redirect_to_login
-from django.db.models import prefetch_related_objects
+from django.db.models import Prefetch, prefetch_related_objects
 from django.http import HttpRequest, HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, render
 
@@ -168,7 +168,6 @@ def _print_response(
         # is 1,339 provisions, and the guarantee this export makes is that
         # paper shows what the page shows.
         **contents_ctx,
-        "active_node_id": provision_id,
         "active_provision_id": provision_id,
         "transition_active": False,
         **provision_page_meta(matched, target_version),
@@ -218,7 +217,6 @@ def _section_row(
     """
     return {
         "provision_id": prov.provision_id,
-        "node_id": prov.provision_id,
         # No fallback to the provision id.  The id is printed beside the
         # title, so falling back rendered "Part 2 — Part 2".  An untitled
         # provision has no title; the template omits the dash.
@@ -387,11 +385,17 @@ def provision_permalink(
     # versions (and vice-versa).
     # The exhibit has no navigation — there is nowhere to click on paper — so
     # the nav queries are skipped rather than computed and dropped.
+    nav_versions_prefetch = Prefetch(
+        "versions",
+        queryset=CodeEditionProvisionVersion.objects.only(
+            "id", "provision_id", "version", "title", "effective_date", "ineffective_date",
+        ),
+    )
     nav_up: list[dict[str, Any]] = []
     if matched.parent_id and not for_print:
         parent = (
             CodeEditionProvision.objects
-            .prefetch_related("versions")
+            .prefetch_related(nav_versions_prefetch)
             .get(pk=matched.parent_id)
         )
         nav_up.append(related_links(parent, target_version, code_name))
@@ -400,7 +404,7 @@ def provision_permalink(
         child_provisions = (
             CodeEditionProvision.objects
             .filter(parent_id=matched.pk, edition=matched.edition, division=division)
-            .prefetch_related("versions")
+            .prefetch_related(nav_versions_prefetch)
         )
         nav_down = [
             related_links(child, target_version, code_name)
@@ -428,7 +432,7 @@ def provision_permalink(
                     edition=matched.edition,
                     division=division,
                 )
-                .prefetch_related("versions"),
+                .prefetch_related(nav_versions_prefetch),
                 key=lambda p: natural_provision_key(p.provision_id),
             )
         else:
@@ -647,7 +651,6 @@ def provision_permalink(
         "crown_years": crown_years_for_provisions(
             {v.provision for section in sections for v in section["active_versions"]}
         ),
-        "active_node_id": provision_id,
         "active_provision_id": provision_id,
         "transition_active": False,
         # Fan-in: the provisions that pointed *here* while this version stood.

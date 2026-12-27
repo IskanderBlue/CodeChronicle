@@ -6,7 +6,7 @@ from typing import Any
 
 from allauth.account.forms import ChangePasswordForm
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count, Q
+from django.db.models import Count, Q, prefetch_related_objects
 from django.shortcuts import render
 
 from accounts.access import api_access_allowed
@@ -386,6 +386,8 @@ def user_settings(request):
         for organization in administered_organizations(request.user)
         if not organization.is_personal
     ]
+    if teams:
+        prefetch_related_objects(teams, "memberships__user", "invites")
     team_roles = [
         (Membership.Role.MEMBER.value, "Member — a seat, and full access"),
         (Membership.Role.ADMIN.value, "Admin — a seat, and manages the team"),

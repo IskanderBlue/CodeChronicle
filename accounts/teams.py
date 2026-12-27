@@ -68,7 +68,9 @@ def access_membership(user: User) -> Membership | None:
     """
     if not team_memberships_enabled():
         return None
-    for membership in user.memberships.filter(role__in=Membership.SEAT_ROLES):
+    for membership in user.memberships.select_related("organization").filter(
+        role__in=Membership.SEAT_ROLES
+    ):
         if membership.organization.has_active_subscription:
             return membership
     return None
@@ -84,13 +86,17 @@ def administered_organizations(user: User) -> list[Organization]:
         return []
     return [
         membership.organization
-        for membership in user.memberships.filter(role__in=Membership.ADMIN_ROLES)
+        for membership in user.memberships.select_related("organization").filter(
+            role__in=Membership.ADMIN_ROLES
+        )
     ]
 
 
 def personal_organization(user: User) -> Organization | None:
     """The organization this user owns alone, if they have one."""
-    for membership in user.memberships.filter(role=Membership.Role.ADMIN):
+    for membership in user.memberships.select_related("organization").filter(
+        role=Membership.Role.ADMIN
+    ):
         if membership.organization.is_personal:
             return membership.organization
     return None

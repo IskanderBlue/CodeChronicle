@@ -52,11 +52,11 @@ from typing import Any
 from django.db.models import Q
 
 from core.models import (
+    CodeEditionProvision,
+    CodeEditionProvisionVersion,
+    CodeEditionProvisionVersionRegClause,
     Regulation,
 )
-
-#: The rights holder, named exactly as the acknowledgement requires.
-CROWN_HOLDER = "King's Printer for Ontario"
 
 
 def crown_years_for_provisions(provisions: Iterable[Any]) -> str:
@@ -87,13 +87,81 @@ def crown_years_for_provisions(provisions: Iterable[Any]) -> str:
     year, oldest first. That is the honest answer, not a defect.
     """
     years: set[str] = set()
+    unprefetched: list[CodeEditionProvision] = []
     for provision in provisions:
         if provision is None:
             continue
+        if isinstance(provision, CodeEditionProvision) and provision.pk is not None:
+            prefetched = getattr(provision, "_prefetched_objects_cache", {})
+            edition_cached = provision._state.fields_cache.get("edition")
+            edition_regs_prefetched = (
+                edition_cached is not None
+                and "regulations" in getattr(edition_cached, "_prefetched_objects_cache", {})
+            )
+            if "versions" not in prefetched or not edition_regs_prefetched:
+                unprefetched.append(provision)
+                continue
         origin = provision.origin_regulation
         if origin is not None:
             _add_year(years, origin.effective_date)
+
+    if unprefetched:
+        _add_batched_origin_years(years, unprefetched)
     return ", ".join(sorted(years))
+
+
+def _add_batched_origin_years(
+    years: set[str], provisions: list[CodeEditionProvision]
+) -> None:
+    """Resolve ``origin_regulation.effective_date`` in 3 lightweight SQL queries."""
+    prov_pks = {p.pk for p in provisions}
+    edition_ids = {p.edition_id for p in provisions}
+
+    # 1. Base & revision regulations for all involved editions.
+    base_date_by_edition: dict[int, Any] = {}
+    revision_dates_by_edition: dict[int, set[Any]] = {}
+    for edition_id, role, eff in Regulation.objects.filter(
+        edition_id__in=edition_ids,
+        role__in=[Regulation.Role.BASE, Regulation.Role.REVISION],
+    ).values_list("edition_id", "role", "effective_date"):
+        if role == Regulation.Role.BASE and edition_id not in base_date_by_edition:
+            base_date_by_edition[edition_id] = eff
+        elif role == Regulation.Role.REVISION:
+            revision_dates_by_edition.setdefault(edition_id, set()).add(eff)
+
+    # 2. Root (lowest-numbered) version per provision.
+    roots: dict[int, tuple[int, int, Any]] = {}
+    for ver_id, prov_id, ver_num, eff in CodeEditionProvisionVersion.objects.filter(
+        provision_id__in=prov_pks
+    ).values_list("id", "provision_id", "version", "effective_date"):
+        existing = roots.get(prov_id)
+        if existing is None or ver_num < existing[1]:
+            roots[prov_id] = (ver_id, ver_num, eff)
+
+    # 3. First contributing reg clause's regulation effective_date for root versions.
+    clause_date_by_root: dict[int, Any] = {}
+    root_ids = [ver_id for ver_id, _, _ in roots.values()]
+    if root_ids:
+        for ver_id, reg_eff in (
+            CodeEditionProvisionVersionRegClause.objects
+            .filter(version_id__in=root_ids)
+            .order_by("version_id", "apply_order", "id")
+            .values_list("version_id", "reg_clause__regulation__effective_date")
+        ):
+            if ver_id not in clause_date_by_root:
+                clause_date_by_root[ver_id] = reg_eff
+
+    for prov in provisions:
+        root = roots.get(prov.pk)
+        if root is not None:
+            ver_id, _, root_eff = root
+            if root_eff in revision_dates_by_edition.get(prov.edition_id, ()):
+                _add_year(years, root_eff)
+                continue
+            if ver_id in clause_date_by_root:
+                _add_year(years, clause_date_by_root[ver_id])
+                continue
+        _add_year(years, base_date_by_edition.get(prov.edition_id))
 
 
 def crown_years_for_regulations(regulations: Iterable[Any]) -> str:

@@ -717,11 +717,12 @@ def pairing_basis(
             return PairingBasis("unmapped")
         return PairingBasis("same_provision")
 
+    lineages = resolve_lineage([earlier, later])
     for source, target, is_reversed in (
         (earlier, later, False),
         (later, earlier, True),
     ):
-        lineage = resolve_lineage([source]).get(source.pk)
+        lineage = lineages.get(source.pk)
         if lineage is None:
             continue
         for link in lineage.successors.links:

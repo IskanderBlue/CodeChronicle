@@ -3,13 +3,16 @@ Result ordering, parent-child grouping, transition-compare merging, and nesting.
 """
 
 import logging
-import re
 from datetime import date
-from typing import Any, Dict, Iterable, List, Tuple
+from typing import Any, Dict, Iterable, List
 
 from django.db.models import Prefetch, Q
 
-from core.models import CodeEditionProvision, CodeEditionProvisionVersion
+from core.models import (
+    CodeEditionProvision,
+    CodeEditionProvisionVersion,
+    natural_provision_key,
+)
 from corpus.lineage.compare import PreparedPair, version_ref
 from search.formatters.html_diff import diff_html_content, diff_is_empty
 
@@ -18,14 +21,7 @@ from search.formatters.html_diff import diff_html_content, diff_is_empty
 logger = logging.getLogger("search.formatters.formatters")
 
 
-def code_order_key(value: str) -> Tuple[Any, ...]:
-    parts = re.split(r"(\d+)", value or "")
-    key: list[Any] = []
-    for part in parts:
-        if not part:
-            continue
-        key.append(int(part) if part.isdigit() else part.lower())
-    return tuple(key)
+code_order_key = natural_provision_key
 
 
 def _build_group_lookup_key(result: Dict[str, Any]) -> tuple[str, str, str] | None:

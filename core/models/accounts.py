@@ -269,11 +269,17 @@ class Organization(models.Model):
         "Live" is the test the individual gate has always made: ``active`` or
         ``trialing``.  Any other state buys nothing, ``past_due`` included —
         Stripe moves a payer back to ``active`` by itself once money lands.
+
+        Cached per instance so repeated property reads on one page render
+        (``has_active_subscription``, ``seats_bought``, ``seats_free``) do not
+        re-query Stripe's subscription table.
         """
-        return Subscription.objects.filter(
-            customer__subscriber=self,
-            stripe_data__status__in=["active", "trialing"],
-        ).first()
+        if not hasattr(self, "_active_subscription_cached"):
+            self._active_subscription_cached = Subscription.objects.filter(
+                customer__subscriber=self,
+                stripe_data__status__in=["active", "trialing"],
+            ).first()
+        return self._active_subscription_cached
 
     @property
     def has_active_subscription(self) -> bool:
@@ -393,11 +399,6 @@ class Membership(models.Model):
 
     @property
     def consumes_seat(self) -> bool:
-        return self.role in Membership.SEAT_ROLES
-
-    @property
-    def grants_access(self) -> bool:
-        """Whether this row is a reason to read every edition."""
         return self.role in Membership.SEAT_ROLES
 
     @property

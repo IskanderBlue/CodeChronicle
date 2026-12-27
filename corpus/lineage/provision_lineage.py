@@ -49,7 +49,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import TypeAlias
 
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.urls import reverse
 
 from core.models import (
@@ -258,8 +258,10 @@ def resolve_lineage(
     editions_by_code: dict[int, list[CodeEdition]] = defaultdict(list)
     editions_by_pk: dict[int, CodeEdition] = {}
     for edition in (
-        CodeEdition.objects.filter(code_id__in=code_ids, provisions__isnull=False)
-        .distinct()
+        CodeEdition.objects.filter(
+            Exists(CodeEditionProvision.objects.filter(edition_id=OuterRef("pk"))),
+            code_id__in=code_ids,
+        )
         .select_related("code")
         .order_by("effective_date", "year", "edition_id")
     ):

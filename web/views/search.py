@@ -357,12 +357,19 @@ def _teaser_context(result: dict[str, Any]) -> dict[str, Any]:
     # Bound once and reused below.  It was called three times for the three
     # figures it feeds, and this adds a fourth reader (the acknowledgement).
     preview = identity_preview(results)
+    display_names: dict[str, str] = {}
+
+    def _display(code_name: str) -> str:
+        if code_name not in display_names:
+            display_names[code_name] = edition_display_name(code_name)
+        return display_names[code_name]
+
     return {
         "success": True,
         "teaser_only": True,
         "results": [],
         "teaser_rows": [
-            {**row, "edition_name": edition_display_name(row["code_edition"])}
+            {**row, "edition_name": _display(row["code_edition"])}
             for row in preview
         ],
         # A teaser withholds the body and still prints titles, which are
@@ -551,6 +558,13 @@ def search_results(request: HttpRequest) -> HttpResponse:
     # go in, because both texts were delivered.
     record_reads(request, _result_keys(result.get("results") or []))
 
+    display_names: dict[str, str] = {}
+
+    def _display(code_name: str) -> str:
+        if code_name not in display_names:
+            display_names[code_name] = edition_display_name(code_name)
+        return display_names[code_name]
+
     response = render(
         request,
         "partials/search_results_partial.html",
@@ -584,7 +598,7 @@ def search_results(request: HttpRequest) -> HttpResponse:
             # keeps the raw code_names because the JSON API publishes them;
             # the page renders these.
             "applicable_code_names": [
-                edition_display_name(code) for code in result["applicable_codes"]
+                _display(code) for code in result["applicable_codes"]
             ],
             "query_date": result.get("parsed_params", {}).get("date"),
             "keywords": result.get("parsed_params", {}).get("keywords", []),
@@ -628,12 +642,12 @@ def search_results(request: HttpRequest) -> HttpResponse:
             # template: the raw code_name ("OBC_2012") is an internal join key
             # and must not reach the page.
             "locked_edition_counts": [
-                {"name": edition_display_name(code), "count": count}
+                {"name": _display(code), "count": count}
                 for code, count in sorted(locked_editions.items())
             ],
             "locked_count": sum(locked_editions.values()),
             "locked_preview": [
-                {**row, "edition_name": edition_display_name(row["code_edition"])}
+                {**row, "edition_name": _display(row["code_edition"])}
                 for row in result.get("locked_preview") or []
             ],
             # Drives the "and N more" tail under the preview list.

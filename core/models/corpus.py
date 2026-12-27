@@ -472,7 +472,6 @@ class RegClause(models.Model):
     class Meta:
         db_table = "reg_clauses"
         indexes = [
-            models.Index(fields=["regulation"]),
             models.Index(fields=["target_id"]),
         ]
         constraints = [

@@ -26,9 +26,6 @@ from telemetry.insights.queues import (
     top_queries,
 )
 
-# Back-compat alias for unit tests importing the sitting-window helper directly.
-_sittings_in_window = sittings_in_window
-
 __all__ = [
     "BACKUP_STALE_AFTER_HOURS",
     "Bar",

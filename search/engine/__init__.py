@@ -2,6 +2,6 @@
 Search execution package.
 """
 
-from search.engine.orchestration import deduplicate_results, execute_search
+from search.engine.orchestration import execute_search
 
-__all__ = ["execute_search", "deduplicate_results"]
+__all__ = ["execute_search"]

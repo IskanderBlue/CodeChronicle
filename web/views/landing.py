@@ -222,30 +222,46 @@ def _resolve_examples(user: Any) -> list[dict[str, Any]]:
     supporting evidence; dropping the vocabulary because an edition is absent
     would discard the argument to protect the evidence.
     """
+    criteria = Q()
+    for entry in DIFFERENCE_CLASSES:
+        edition_id, division, provision_id, version = entry["example"]
+        criteria |= Q(
+            provision__edition__code__code="OBC",
+            provision__edition__edition_id=edition_id,
+            provision__division=division,
+            provision__provision_id=provision_id,
+            version=version,
+        )
+
+    loaded: dict[tuple[str, str, str, int], str] = {}
+    if criteria:
+        for edition_id, division, provision_id, version, code_str in (
+            CodeEditionProvisionVersion.objects
+            .filter(criteria)
+            .values_list(
+                "provision__edition__edition_id",
+                "provision__division",
+                "provision__provision_id",
+                "version",
+                "provision__edition__code__code",
+            )
+        ):
+            loaded[(edition_id, division, provision_id, version)] = (
+                f"{code_str}_{edition_id}"
+            )
+
     resolved: list[dict[str, Any]] = []
     for entry in DIFFERENCE_CLASSES:
         edition_id, division, provision_id, version = entry["example"]
-        provision = (
-            CodeEditionProvision.objects.select_related("edition")
-            .filter(
-                edition__code__code="OBC",
-                edition__edition_id=edition_id,
-                division=division,
-                provision_id=provision_id,
-            )
-            .first()
-        )
-        loadable = provision is not None and CodeEditionProvisionVersion.objects.filter(
-            provision=provision, version=version
-        ).exists()
+        code_name = loaded.get((edition_id, division, provision_id, version))
 
         url = ""
-        if loadable and provision is not None:
+        if code_name is not None:
             # Division-less editions (OBC 1997 stores division="") take the
             # sibling route that omits the segment entirely — a URL path
             # segment cannot be empty, and there is no sentinel.
             kwargs = {
-                "code_edition": provision.edition.code_name,
+                "code_edition": code_name,
                 "provision_id": provision_id,
                 "version": version,
             }
@@ -270,8 +286,8 @@ def _resolve_examples(user: Any) -> list[dict[str, Any]]:
                 "cite": f"{provision_id}{f' Div. {division}' if division else ''}",
                 "edition_label": f"OBC {edition_id}",
                 "locked": bool(url)
-                and provision is not None
-                and not edition_allowed(user, provision.edition.code_name),
+                and code_name is not None
+                and not edition_allowed(user, code_name),
             }
         )
     return resolved

@@ -36,15 +36,7 @@ from search.engine.engine import (
 from search.engine.transitions import (
     group_transitions,
     limit_with_pairs,
-    merge_provision_mapping_transitions,
-    truncate_clause_text,
 )
-
-# Back-compat aliases for unit tests importing the transition helpers from here.
-_group_transitions = group_transitions
-_limit_with_pairs = limit_with_pairs
-_merge_provision_mapping_transitions = merge_provision_mapping_transitions
-_truncate_clause_text = truncate_clause_text
 
 
 def _reg_clause_through_prefetch() -> Prefetch:
@@ -230,8 +222,8 @@ def execute_search(
     # sees a pool rather than the whole accessible list — deep enough that a
     # transition pair straddling the display cutoff still reunites.
     pool = max(SEARCH_CANDIDATE_LIMIT, result_cap * 2)
-    grouped = _group_transitions(accessible[:pool], defer_transition_text=True)
-    results = _limit_with_pairs(grouped, result_cap)
+    grouped = group_transitions(accessible[:pool], defer_transition_text=True)
+    results = limit_with_pairs(grouped, result_cap)
 
     # Whether the cap actually held anything back, decided where the trimming
     # happens rather than by comparing the rendered rows against the match
@@ -426,21 +418,6 @@ def identity_preview(
     ]
 
 
-def deduplicate_results(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Remove duplicate provision results, keeping the highest-scoring."""
-    seen: dict[tuple[str, str, str], dict[str, Any]] = {}
-    for result in results:
-        key = (
-            result.get("id", ""),
-            result.get("division", ""),
-            result.get("code_edition", ""),
-        )
-        existing = seen.get(key)
-        if existing is None or result.get("score", 0) > existing.get("score", 0):
-            seen[key] = result
-    return list(seen.values())
-
-
 def _hydrate_results(
     results: list[dict[str, Any]],
     search_date: date,
@@ -475,26 +452,24 @@ def _hydrate_results(
             # last_contributing_reg_clause reads from cache rather than re-querying.
             _reg_clause_through_prefetch(),
             # Full chain for the amendment-chain rail; each entry's
-            # last_contributing_reg_clause needs the through set too.
+            # last_contributing_reg_clause / first_contributing_reg_clause needs
+            # the through set too. Heavy body/index columns are deferred since
+            # the rail and next-amendment lookup only read version metadata.
             Prefetch(
                 "provision__versions",
                 queryset=CodeEditionProvisionVersion.objects
+                .defer(
+                    "html",
+                    "page_images",
+                    "keyword_counts",
+                    "title_keyword_counts",
+                    "notes",
+                )
                 .prefetch_related(
                     "contributing_reg_clauses__regulation",
                     _reg_clause_through_prefetch(),
                 )
                 .order_by("version"),
-            ),
-            # Next-version-not-in-force lookup for the "Next amendment" line; its
-            # first_contributing_reg_clause names the upcoming regulation, so warm the
-            # through set here too (else one query per result).
-            Prefetch(
-                "provision__versions",
-                queryset=CodeEditionProvisionVersion.objects
-                .filter(effective_date__gt=search_date)
-                .prefetch_related(_reg_clause_through_prefetch())
-                .order_by("effective_date")[:1],
-                to_attr="next_versions",
             ),
             "provision__appendix_entries__versions",
             "provision__edition__regulations",

@@ -407,6 +407,7 @@ def cites(
     code_name: str,
     *,
     on_date: date | None = None,
+    stamp_titles: bool = True,
 ) -> list[dict[str, Any]]:
     """Outbound citations, deduplicated by target provision.
 
@@ -435,7 +436,8 @@ def cites(
             "alternates": _alternate_rows(record, code_name, on_date),
         })
     out = list(rows.values())
-    _stamp_provision_titles(out)
+    if stamp_titles:
+        stamp_provision_titles(out)
     return out
 
 
@@ -463,7 +465,7 @@ def _version_titles(
     }
 
 
-def _stamp_provision_titles(rows: list[dict[str, Any]]) -> None:
+def stamp_provision_titles(rows: list[dict[str, Any]]) -> None:
     """Fill ``provision_title`` on each row and its alternates, in one query.
 
     The lists name provisions other than the one being read, so the link text
@@ -574,6 +576,7 @@ def annotate_versions(
     for record in records:
         by_version.setdefault(record.from_version_id, []).append(record)
 
+    all_cites: list[dict[str, Any]] = []
     for version in versions:
         rows = by_version.get(version.pk, [])
         version.linked_html = linkify(
@@ -582,12 +585,15 @@ def annotate_versions(
             code_name, on_date=on_date, fan_out=fan_out,
         )
         version.cross_ref_cites = cites(
-            rows, code_name, on_date=on_date,
+            rows, code_name, on_date=on_date, stamp_titles=False,
         )
+        all_cites.extend(version.cross_ref_cites)
         annotate_tables(
             version.tables.all(), rows, code_name,
             on_date=on_date, fan_out=fan_out,
         )
+    if all_cites:
+        stamp_provision_titles(all_cites)
 
 
 def cited_by(
@@ -608,6 +614,17 @@ def cited_by(
         ProvisionCrossReference.objects
         .filter(to_provision=provision)
         .select_related("from_version__provision")
+        .only(
+            "to_provision_id",
+            "surface_text",
+            "from_version__id",
+            "from_version__version",
+            "from_version__title",
+            "from_version__effective_date",
+            "from_version__ineffective_date",
+            "from_version__provision__division",
+            "from_version__provision__provision_id",
+        )
     )
     return _cited_by_rows(records, version, code_name)
 
@@ -628,6 +645,17 @@ def cited_by_map(
         ProvisionCrossReference.objects
         .filter(to_provision_id__in={v.provision_id for v in versions})
         .select_related("from_version__provision")
+        .only(
+            "to_provision_id",
+            "surface_text",
+            "from_version__id",
+            "from_version__version",
+            "from_version__title",
+            "from_version__effective_date",
+            "from_version__ineffective_date",
+            "from_version__provision__division",
+            "from_version__provision__provision_id",
+        )
     )
     for record in records:
         by_provision.setdefault(record.to_provision_id or 0, []).append(record)

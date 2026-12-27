@@ -154,6 +154,13 @@ def _csv_rows(result: dict[str, Any], origin: str) -> list[list[Any]]:
     remainder was a number, never rows, and a CSV that turned that number into
     rows would contain something the reader was never shown.
     """
+    display_names: dict[str, str] = {}
+
+    def _display(code_name: str) -> str:
+        if code_name not in display_names:
+            display_names[code_name] = edition_display_name(code_name)
+        return display_names[code_name]
+
     rows: list[list[Any]] = []
     for card in result.get("results") or []:
         version = card.get("version")
@@ -161,7 +168,7 @@ def _csv_rows(result: dict[str, Any], origin: str) -> list[list[Any]]:
             card.get("id", ""),
             card.get("division", ""),
             card.get("title", ""),
-            edition_display_name(card.get("code_edition", "")),
+            _display(card.get("code_edition", "")),
             getattr(version, "effective_date", "") or "",
             getattr(version, "ineffective_date", "") or "",
             card.get("score", ""),
@@ -178,7 +185,7 @@ def _csv_rows(result: dict[str, Any], origin: str) -> list[list[Any]]:
             locked.get("id", ""),
             locked.get("division", ""),
             locked.get("title", ""),
-            edition_display_name(locked.get("code_edition", "")),
+            _display(locked.get("code_edition", "")),
             "",
             "",
             "",

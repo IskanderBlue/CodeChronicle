@@ -26,7 +26,7 @@ from __future__ import annotations
 from typing import Any
 
 from django.db import connection
-from django.db.models import Count
+from django.db.models import Count, Prefetch
 
 from core.models import (
     CodeEdition,
@@ -207,7 +207,19 @@ def _contents_rows(
     children = sorted(
         CodeEditionProvision.objects
         .filter(parent_id=provision.pk, edition=provision.edition, division=division)
-        .prefetch_related("versions"),
+        .prefetch_related(
+            Prefetch(
+                "versions",
+                queryset=CodeEditionProvisionVersion.objects.only(
+                    "id",
+                    "provision_id",
+                    "version",
+                    "title",
+                    "effective_date",
+                    "ineffective_date",
+                ),
+            )
+        ),
         key=lambda p: natural_provision_key(p.provision_id),
     )
     if not children:

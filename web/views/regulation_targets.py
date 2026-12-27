@@ -18,6 +18,7 @@ never silently disappears.  ``target_id`` reduction is used only here.
 import re
 from typing import Any
 
+from django.db.models import Prefetch
 from django.urls import reverse
 
 from core.models import (
@@ -173,7 +174,19 @@ def preload_clause_target_lookups(
             )
             .order_by("pk")
             .select_related("edition__code")
-            .prefetch_related("versions")
+            .prefetch_related(
+                Prefetch(
+                    "versions",
+                    queryset=CodeEditionProvisionVersion.objects.only(
+                        "id",
+                        "provision_id",
+                        "version",
+                        "title",
+                        "effective_date",
+                        "ineffective_date",
+                    ),
+                )
+            )
         ):
             provisions_by_id.setdefault(prov.provision_id, []).append(prov)
 

@@ -380,7 +380,11 @@ def get_search_history(request):
     if denied:
         return denied
 
-    history = SearchHistory.objects.filter(user=request.user).order_by("-timestamp")[:20]
+    history = (
+        SearchHistory.objects.filter(user=request.user)
+        .only("query", "timestamp", "result_count")
+        .order_by("-timestamp")[:20]
+    )
 
     results = [
         {

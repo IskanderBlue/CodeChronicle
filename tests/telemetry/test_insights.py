@@ -338,7 +338,7 @@ class TestInsightsQueryOptimization:
         from django.test.utils import CaptureQueriesContext
 
         from core.models import ProvisionFetch
-        from telemetry.insights import _sittings_in_window
+        from telemetry.insights import sittings_in_window
 
         now = timezone.now()
         u1 = User.objects.create_user(email="u1@example.com", password="x")
@@ -372,7 +372,7 @@ class TestInsightsQueryOptimization:
             )
 
         with CaptureQueriesContext(connection) as ctx:
-            counts = _sittings_in_window(now - timedelta(days=1))
+            counts = sittings_in_window(now - timedelta(days=1))
 
         assert len(ctx) == 1
         assert counts == {"u1@example.com": 2, "u2@example.com": 1}

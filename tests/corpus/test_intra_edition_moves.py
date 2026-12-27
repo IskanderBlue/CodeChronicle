@@ -41,9 +41,9 @@ from corpus.lineage.provision_lineage import (
     resolve_lineage,
 )
 from corpus.permit_check import RuleLoader
-from search.engine.orchestration import (
-    _merge_provision_mapping_transitions,
-    _truncate_clause_text,
+from search.engine.transitions import (
+    merge_provision_mapping_transitions,
+    truncate_clause_text,
 )
 
 
@@ -547,12 +547,12 @@ class TestLineageIntraEditionMoves:
         clause = (
             '<p class="s">1.\u2002<i>Article</i> 3.2.6.4. &amp; Table &lt;A&gt;</p><p class="s">is '
             + "revoked " * 60 + "</p>")
-        text, truncated = _truncate_clause_text(clause)
+        text, truncated = truncate_clause_text(clause)
         assert text.startswith("1. Article 3.2.6.4. & Table <A> is revoked")
         assert truncated and "class=" not in text
 
     def test_plain_text_what_moved_keeps_angle_brackets(self):
-        text, truncated = _truncate_clause_text(
+        text, truncated = truncate_clause_text(
             "Buildings < 600 m² and > 3 storeys", is_html=False
         )
         assert text == "Buildings < 600 m² and > 3 storeys"
@@ -567,7 +567,7 @@ class TestLineageIntraEditionMoves:
             {"provision": fx["v_3268_0"].provision, "version": fx["v_3268_0"]},
             {"provision": fx["v_3264_1"].provision, "version": fx["v_3264_1"]},
         ]
-        _merge_provision_mapping_transitions(valid_results)
+        merge_provision_mapping_transitions(valid_results)
         ctx = valid_results[1].get("transition_context")
         assert ctx is not None
         assert ctx["same_edition"] is True
@@ -581,7 +581,7 @@ class TestLineageIntraEditionMoves:
             {"provision": fx["v_3264_0"].provision, "version": fx["v_3264_0"]},
             {"provision": fx["v_3268_1"].provision, "version": fx["v_3268_1"]},
         ]
-        _merge_provision_mapping_transitions(wrong_results)
+        merge_provision_mapping_transitions(wrong_results)
         assert "transition_context" not in wrong_results[0]
         assert "transition_context" not in wrong_results[1]
 

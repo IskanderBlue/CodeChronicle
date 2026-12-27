@@ -9,7 +9,8 @@ from core.models import (
     CodeEditionProvisionVersion,
     ProvinceCode,
 )
-from search.engine.orchestration import _limit_with_pairs, execute_search
+from search.engine.orchestration import execute_search
+from search.engine.transitions import limit_with_pairs
 
 
 @pytest.fixture
@@ -624,7 +625,7 @@ class TestLimitWithPairs:
     def test_plain_results_trim_to_the_limit(self):
         rows = [_row(str(i)) for i in range(20)]
 
-        kept = _limit_with_pairs(rows, 10)
+        kept = limit_with_pairs(rows, 10)
 
         assert [r["id"] for r in kept] == [str(i) for i in range(10)]
 
@@ -634,7 +635,7 @@ class TestLimitWithPairs:
         rows += [_row("old", "map:1", False), _row("new", "map:1", True)]
         rows += [_row("filler")]
 
-        kept = _limit_with_pairs(rows, 10)
+        kept = limit_with_pairs(rows, 10)
 
         assert len(kept) == 11
         assert {r["id"] for r in kept} >= {"old", "new"}
@@ -649,7 +650,7 @@ class TestLimitWithPairs:
         rows += [_row("noise")]
         rows += [_row("old", "map:1", False)]
 
-        kept = _limit_with_pairs(rows, 10)
+        kept = limit_with_pairs(rows, 10)
 
         ids = [r["id"] for r in kept]
         assert "new" in ids and "old" in ids
@@ -659,7 +660,7 @@ class TestLimitWithPairs:
         rows = [_row(str(i)) for i in range(10)]
         rows += [_row("old", "map:1", False), _row("new", "map:1", True)]
 
-        kept = _limit_with_pairs(rows, 10)
+        kept = limit_with_pairs(rows, 10)
 
         assert len(kept) == 10
         assert "old" not in {r["id"] for r in kept}
@@ -671,7 +672,7 @@ class TestLimitWithPairs:
             _row("b-old", "map:2", False), _row("b-new", "map:2", True),
         ]
 
-        kept = _limit_with_pairs(rows, 2)
+        kept = limit_with_pairs(rows, 2)
 
         assert len(kept) == 4
         assert {r["id"] for r in kept} == {"a-old", "a-new", "b-old", "b-new"}

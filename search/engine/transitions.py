@@ -8,7 +8,6 @@ from datetime import timedelta
 from html import unescape
 from typing import Any
 
-from django.db.models import Q
 from django.urls import reverse
 
 from core.models import ProvisionMapping, RegClause
@@ -155,7 +154,8 @@ def merge_provision_mapping_transitions(
         return results
 
     mappings = ProvisionMapping.objects.filter(
-        Q(old_provision_id__in=provision_pks) | Q(new_provision_id__in=provision_pks)
+        old_provision_id__in=provision_pks,
+        new_provision_id__in=provision_pks,
     ).exclude(
         mapping_type=ProvisionMapping.MappingType.REPLACED,
     ).select_related(
