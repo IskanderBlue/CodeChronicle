@@ -23,7 +23,7 @@ from django.utils import timezone
 
 from accounts.access import api_access_allowed
 from core.models import ApiKey, SearchHistory, User
-from shared.cache_lock import cache_add_atomic
+from shared.cache_lock import cache_add_atomic, cache_refresh_if_equal
 from telemetry.throttle_notice import notify_api_throttle
 
 logger = Logger(__name__)
@@ -73,6 +73,12 @@ API_THROTTLE_STEP_SECONDS = 2.0
 #: above a person's.
 API_THROTTLE_MAX_SECONDS = 20.0
 
+#: How long an in-flight throttled API search holds its pacing slot while
+#: ``run_search`` is executing.  Longer than the shortest pacing gap (2 s) so a
+#: second request cannot slip in while a slow search is still running; shrunk to
+#: the actual pacing gap in ``release_search_throttle`` once the search ends.
+API_THROTTLE_INFLIGHT_SECONDS = 60
+
 
 def bearer_token(request) -> str | None:
     """The token from the ``Authorization`` header, or ``None`` when absent.
@@ -97,9 +103,7 @@ def resolve_key(token: str) -> ApiKey | None:
     control an operator reaches for when a key leaks, so it has to act at once.
     """
     candidates = ApiKey.objects.filter(
-        lookup=token[: ApiKey.LOOKUP_LENGTH],
-        revoked_at__isnull=True,
-        user__isnull=False,
+        lookup=token[: ApiKey.LOOKUP_LENGTH], revoked_at__isnull=True
     ).select_related("user")
     digest = ApiKey.hash_token(token)
     for key in candidates:
@@ -147,7 +151,7 @@ def require_api_key(request):
         }
 
     key = resolve_key(token)
-    if key is None or key.user is None:
+    if key is None:
         return 401, {
             "success": False,
             "results": [],
@@ -225,10 +229,15 @@ def apply_search_throttle(request: HttpRequest, response: HttpResponse):
     remaining = delay - (timezone.now() - last.timestamp).total_seconds()
     pace_seconds = math.ceil(delay)
     if remaining <= 0:
-        # Atomically reserve the pacing slot before SearchHistory is written so
-        # concurrent requests from the same account cannot slip past the gap.
+        # Atomically reserve the pacing slot for the in-flight duration so a
+        # slow search cannot let a concurrent request slip past a 2-second gap;
+        # ``release_search_throttle`` shrinks the TTL to ``pace_seconds`` when
+        # the search completes.
         pace_key = f"api-search-pace:{user.pk}"
-        if cache_add_atomic(pace_key, 1, timeout=pace_seconds):
+        token = secrets.token_hex(8)
+        inflight_timeout = max(pace_seconds, API_THROTTLE_INFLIGHT_SECONDS)
+        if cache_add_atomic(pace_key, token, timeout=inflight_timeout):
+            request._api_throttle_reservation = (pace_key, token, pace_seconds)  # type: ignore[attr-defined]
             return None
         wait = pace_seconds
     else:
@@ -250,3 +259,12 @@ def apply_search_throttle(request: HttpRequest, response: HttpResponse):
         ),
         "meta": {**_HELP, "retry_after_seconds": str(wait)},
     }
+
+
+def release_search_throttle(request: HttpRequest) -> None:
+    """Shrink an in-flight API throttle reservation down to its pacing gap."""
+    reservation = getattr(request, "_api_throttle_reservation", None)
+    if not reservation:
+        return
+    pace_key, token, pace_seconds = reservation
+    cache_refresh_if_equal(pace_key, token, timeout=pace_seconds)

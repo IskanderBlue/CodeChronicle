@@ -50,9 +50,9 @@ class TestSearchHistory:
         assert entry.user is None
         assert entry.ip_address == "127.0.0.1"
 
-    def test_user_delete_preserves_audit_rows_and_cascades_user_history(self):
-        """Deleting a user sets user=None on EngagementEvent and ApiKey while
-        cascading SearchHistory and ProvisionFetch per the privacy policy."""
+    def test_user_delete_preserves_engagement_and_cascades_user_data(self):
+        """Deleting a user sets user=None on EngagementEvent while cascading
+        SearchHistory, ApiKey, and ProvisionFetch per the privacy policy."""
         history = SearchHistory.objects.create(
             user=self.user,
             query="guards",
@@ -78,12 +78,9 @@ class TestSearchHistory:
         self.user.delete()
 
         event.refresh_from_db()
-        api_key.refresh_from_db()
         assert not SearchHistory.objects.filter(pk=history.pk).exists()
+        assert not ApiKey.objects.filter(pk=api_key.pk).exists()
         assert event.user is None
-        assert api_key.user is None
-        assert api_key.is_active is False
-        assert "audit-key" in str(api_key)
         assert not ProvisionFetch.objects.filter(pk=fetch.pk).exists()
 
 

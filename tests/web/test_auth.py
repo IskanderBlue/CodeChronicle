@@ -8,6 +8,7 @@ from django.test import Client
 from django.utils import timezone
 
 from core.models import ApiKey, EngagementEvent, SearchHistory, User
+from shared import cache_lock
 from telemetry.throttle_notice import notify_api_throttle
 from web.api.auth import (
     API_SEARCHES_BEFORE_THROTTLE,
@@ -278,12 +279,41 @@ class TestTheDailyAllowance:
         assert not second_ran
         assert second["Retry-After"] == str(int(API_THROTTLE_STEP_SECONDS))
 
-    def test_orphaned_api_key_cannot_authenticate(self):
-        """Deleting the owning user preserves the ApiKey audit row with
-        user=None, and that key must never authenticate."""
+    def test_slow_in_flight_throttled_request_holds_slot_until_completion(self, monkeypatch):
+        """A throttled request reserves the slot for the full in-flight timeout
+        while run_search is running, then shrinks the TTL to the pacing gap."""
+        self._fill(API_SEARCHES_BEFORE_THROTTLE)
+        self._last_search_was(API_THROTTLE_STEP_SECONDS)
+
+        add_timeouts: list[int | float] = []
+        refresh_timeouts: list[int | float] = []
+
+        orig_add = cache_lock.cache_add_atomic
+        orig_refresh = cache_lock.cache_refresh_if_equal
+
+        def spy_add(key, value, timeout):
+            add_timeouts.append(timeout)
+            return orig_add(key, value, timeout)
+
+        def spy_refresh(key, expected, timeout):
+            refresh_timeouts.append(timeout)
+            return orig_refresh(key, expected, timeout)
+
+        monkeypatch.setattr("web.api.auth.cache_add_atomic", spy_add)
+        monkeypatch.setattr("web.api.auth.cache_refresh_if_equal", spy_refresh)
+
+        response, ran = self._search(monkeypatch)
+        assert response.status_code == 200
+        assert ran
+        assert add_timeouts == [60]
+        assert refresh_timeouts == [int(API_THROTTLE_STEP_SECONDS)]
+
+    def test_deleted_user_api_key_is_removed_and_cannot_authenticate(self):
+        """Deleting the owning user cascades ApiKey (erasing its free-text name)
+        and the token immediately returns 401."""
+        key_pk = self.key.pk
         self.user.delete()
-        self.key.refresh_from_db()
-        assert self.key.user is None
+        assert not ApiKey.objects.filter(pk=key_pk).exists()
 
         response = self.client.get("/api/codes", headers=self.headers)
 

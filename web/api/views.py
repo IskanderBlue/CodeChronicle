@@ -27,7 +27,7 @@ from search.formatters.band import parse_iso_date
 from search.service import PROVINCE_NAMES, run_search
 from shared.ip import extract_client_ip, visitor_range
 from telemetry.events import record_event
-from web.api.auth import apply_search_throttle, require_api_key
+from web.api.auth import apply_search_throttle, release_search_throttle, require_api_key
 from web.api.provisions import find_provision, provision_out, record_fetch, version_in_force
 from web.api.schemas import (
     ProvisionMetaOut,
@@ -308,28 +308,31 @@ def search(request: HttpRequest, response: HttpResponse):
     if too_soon:
         return too_soon
 
-    search_params = _extract_search_params_from_request(request)
-    query = search_params["query"]
-    if not query:
-        return 400, {
-            "success": False,
-            "results": [],
-            "error": "Query is required.",
-            "meta": None,
-        }
+    try:
+        search_params = _extract_search_params_from_request(request)
+        query = search_params["query"]
+        if not query:
+            return 400, {
+                "success": False,
+                "results": [],
+                "error": "Query is required.",
+                "meta": None,
+            }
 
-    ip = extract_client_ip(request.META)
+        ip = extract_client_ip(request.META)
 
-    result = run_search(
-        query,
-        user=request.user if request.user.is_authenticated else None,
-        ip_address=ip if not request.user.is_authenticated else None,
-        date_override=search_params["date"],
-        province_override=search_params["province"],
-        # Stamps the history row, which is both what the daily ceiling counts
-        # and what makes a run of automated searches recognisable as one.
-        source=SearchHistory.Source.API,
-    )
+        result = run_search(
+            query,
+            user=request.user if request.user.is_authenticated else None,
+            ip_address=ip if not request.user.is_authenticated else None,
+            date_override=search_params["date"],
+            province_override=search_params["province"],
+            # Stamps the history row, which is both what the daily ceiling counts
+            # and what makes a run of automated searches recognisable as one.
+            source=SearchHistory.Source.API,
+        )
+    finally:
+        release_search_throttle(request)
 
     if not result["success"]:
         return {"success": False, "results": [], "error": result["error"]}

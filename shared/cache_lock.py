@@ -81,3 +81,12 @@ def cache_delete_if_equal(key: str, expected: Any) -> bool:
             cache.delete(key)
             return True
         return False
+
+
+def cache_refresh_if_equal(key: str, expected: Any, timeout: int | float) -> bool:
+    """Atomically update ``key``'s TTL only when its current value equals ``expected``."""
+    with cache_key_lock(key):
+        if cache.get(key) == expected:
+            cache.set(key, expected, timeout)
+            return True
+        return False

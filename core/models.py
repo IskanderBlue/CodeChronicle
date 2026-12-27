@@ -599,9 +599,8 @@ class ProvisionFeedback(models.Model):
     ``web.views.feedback`` refuses a submission with neither.
     """
 
-    # Auto pk + FK id-shadow, plugin-only — declared for Pyright.
+    # Auto pk, plugin-only — declared for Pyright.
     id: int
-    user_id: int | None
 
     class Surface(models.TextChoices):
         PERMALINK = "permalink", "Provision permalink"
@@ -757,9 +756,8 @@ class ApiKey(models.Model):
     right one, which is better than a create that fails on a collision.
     """
 
-    # Auto pk + FK id-shadow, plugin-only — declared for Pyright.
+    # Auto pk, plugin-only — declared for Pyright.
     id: int
-    user_id: int | None
 
     #: Every token starts with this.  A fixed prefix makes a leaked key
     #: recognisable in a log or a paste, and is what a secret scanner matches.
@@ -769,10 +767,8 @@ class ApiKey(models.Model):
 
     user = models.ForeignKey(
         User,
-        on_delete=models.SET_NULL,
+        on_delete=models.CASCADE,
         related_name="api_keys",
-        null=True,
-        blank=True,
     )
     # What the key is for, in the holder's own words.  A key nobody can name
     # is a key nobody dares revoke.
@@ -794,8 +790,7 @@ class ApiKey(models.Model):
         indexes = [models.Index(fields=["user", "created_at"])]
 
     def __str__(self) -> str:
-        who = self.user.email if self.user else "deleted-user"
-        return f"{who}: {self.name}"
+        return f"{self.user.email}: {self.name}"
 
     @staticmethod
     def hash_token(token: str) -> str:
@@ -816,7 +811,7 @@ class ApiKey(models.Model):
 
     @property
     def is_active(self) -> bool:
-        return self.revoked_at is None and self.user_id is not None
+        return self.revoked_at is None
 
     def revoke(self) -> None:
         """Stop the key working.
@@ -896,11 +891,10 @@ class ProvisionFetch(models.Model):
 
     **Retention policy (``on_delete=CASCADE``):** intentionally cascades on
     account deletion for GDPR/erasure compliance.  Unlike ``EngagementEvent``
-    and ``ApiKey`` (which preserve anonymized audit rows via ``SET_NULL``),
-    ``ProvisionFetch`` is a per-account reading-coverage ledger enforced by
-    ``UniqueConstraint(fields=["user", ...])`` whose rows have no meaning once
-    the account is erased; ``SearchHistory`` likewise cascades so a deleted
-    account's query text is erased and not miscounted as anonymous searches.
+    (which preserves anonymized telemetry rows via ``SET_NULL``),
+    ``ProvisionFetch``, ``SearchHistory``, and ``ApiKey`` cascade so per-account
+    reading records, query text, and free-text key names are erased with the
+    account.
     """
 
     # Auto pk + FK id-shadow, plugin-only — declared for Pyright.
