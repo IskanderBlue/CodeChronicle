@@ -216,3 +216,12 @@ class TestTheMessage:
             _announce(link="", send=True)
 
         assert mail.outbox == []
+
+    def test_an_invalid_date_is_refused(self):
+        Site.objects.filter(pk=settings.SITE_ID).update(domain="www.codechronicle.ca")
+        _asked()
+
+        with pytest.raises(CommandError, match="Invalid --date"):
+            _announce(link="", search="guards", date="1999-13-01", send=True)
+
+        assert mail.outbox == []

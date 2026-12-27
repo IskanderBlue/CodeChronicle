@@ -78,3 +78,19 @@ def test_a_malformed_link_raises_at_load(links: object) -> None:
 def test_outer_spaces_raise_for_a_note_with_links() -> None:
     with pytest.raises(ValueError, match="outer spaces"):
         normalize_loaded_notes([NOTE | {"text": f" {TEXT}"}])
+
+
+def test_overlapping_links_do_not_duplicate_text(code: Code) -> None:
+    _version(code, "1986", "9.23.4.1.", date(1986, 10, 20))
+    overlapping = {
+        **LINK,
+        "start": TEXT.index(WORDS) + 6,
+        "end": TEXT.index(WORDS) + len(WORDS),
+    }
+    version = _version(
+        code, "1990", "9.23.13.11.", date(1990, 10, 1),
+        [NOTE | {"links": [LINK, overlapping]}],
+    )
+    html = _render(version)
+    assert html.count("<a ") == 1
+    assert html.count(WORDS) == 1

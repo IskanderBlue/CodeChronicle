@@ -1568,3 +1568,91 @@ class TestConsolidationsAreRestored:
         assert CodeEdition.objects.count() == 1
         assert Consolidation.objects.count() == 0
         assert "were not restored" in caplog.text
+
+
+@pytest.mark.django_db
+class TestProvisionHierarchyValidation:
+    def test_unresolved_parent_id_raises(self, edition_json: Path) -> None:
+        data = json.loads(edition_json.read_text(encoding="utf-8"))
+        data["provisions"][0]["parent_id"] = "99.99."
+        edition_json.write_text(json.dumps(data), encoding="utf-8")
+
+        with pytest.raises(CommandError, match="unresolved parent_id"):
+            call_command("load_edition", "--source", str(edition_json))
+
+    def test_unresolved_appendix_of_id_raises(self, edition_json: Path) -> None:
+        data = json.loads(edition_json.read_text(encoding="utf-8"))
+        data["provisions"][0]["appendix_of_id"] = "99.99."
+        edition_json.write_text(json.dumps(data), encoding="utf-8")
+
+        with pytest.raises(CommandError, match="unresolved appendix_of_id"):
+            call_command("load_edition", "--source", str(edition_json))
+
+    def test_self_parenting_cycle_raises(self, edition_json: Path) -> None:
+        data = json.loads(edition_json.read_text(encoding="utf-8"))
+        data["provisions"][0]["parent_id"] = data["provisions"][0]["provision_id"]
+        edition_json.write_text(json.dumps(data), encoding="utf-8")
+
+        with pytest.raises(CommandError, match="parent_id cycle"):
+            call_command("load_edition", "--source", str(edition_json))
+
+    def test_multi_node_parent_cycle_raises(self, edition_json: Path) -> None:
+        data = json.loads(edition_json.read_text(encoding="utf-8"))
+        # 1.1.3. already has parent_id "1.1."; point 1.1. back at 1.1.3.
+        root = next(p for p in data["provisions"] if p["provision_id"] == "1.1.")
+        root["parent_id"] = "1.1.3."
+        edition_json.write_text(json.dumps(data), encoding="utf-8")
+
+        with pytest.raises(CommandError, match="parent_id cycle"):
+            call_command("load_edition", "--source", str(edition_json))
+
+
+@pytest.mark.django_db
+class TestCrossReferenceSpanValidation:
+    def _load(self, edition_json: Path, refs: list[dict[str, Any]]) -> None:
+        data = json.loads(edition_json.read_text(encoding="utf-8"))
+        data["cross_references"] = refs
+        edition_json.write_text(json.dumps(data), encoding="utf-8")
+        call_command("load_edition", "--source", str(edition_json))
+
+    @staticmethod
+    def _ref(**overrides: Any) -> dict[str, Any]:
+        ref: dict[str, Any] = {
+            "from_provision_id": "1.1.3.2.",
+            "from_division": "Division A",
+            "from_version": 1,
+            "surface_text": "Part 8",
+            "to_provision_id": "1.1.3.",
+            "to_division": "Division A",
+            "container": "body",
+            "targets": [
+                {"version": 0, "effective_date": "1998-04-06", "ineffective_date": ""},
+            ],
+            "note": "",
+        }
+        ref.update(overrides)
+        return ref
+
+    @pytest.mark.parametrize(
+        ("start", "end"),
+        [(-1, 5), (10, 10), (12, 8), (0, 999_999)],
+    )
+    def test_invalid_span_bounds_raise(
+        self, edition_json: Path, start: int, end: int
+    ) -> None:
+        with pytest.raises(CommandError, match="invalid span"):
+            self._load(edition_json, [self._ref(start=start, end=end)])
+
+    def test_half_specified_span_raises(self, edition_json: Path) -> None:
+        with pytest.raises(CommandError, match="half-specified span"):
+            self._load(edition_json, [self._ref(start=0, end=None)])
+
+    def test_overlapping_spans_raise(self, edition_json: Path) -> None:
+        with pytest.raises(CommandError, match="spans overlap"):
+            self._load(
+                edition_json,
+                [
+                    self._ref(start=10, end=25),
+                    self._ref(start=20, end=30),
+                ],
+            )

@@ -28,6 +28,8 @@ def linked_note_text(note: dict[str, Any], version: Any) -> SafeString:
     parts: list[str] = []
     cursor = 0
     for link in sorted(note.get("links") or [], key=lambda item: item["start"]):
+        if link["start"] < cursor:
+            continue
         parts.append(escape(text[cursor:link["start"]]))
         parts.append(_anchor(link, text[link["start"]:link["end"]], version))
         cursor = link["end"]

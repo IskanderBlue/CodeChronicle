@@ -445,7 +445,8 @@ def _subject_breaks(provision_pks: Iterable[int]) -> dict[int, set[int]]:
         new_provision__edition=F("old_provision__edition"),
         introduced_by_version__isnull=False,
     ).select_related("introduced_by_version"):
-        assert row.introduced_by_version is not None
+        if row.introduced_by_version is None:
+            continue
         arrivals.setdefault(
             (row.new_provision_id, row.introduced_by_version.version), []
         ).append(row)

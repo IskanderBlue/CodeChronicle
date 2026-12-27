@@ -28,10 +28,19 @@ def is_searchable_keyword(kw: str) -> bool:
     return kw.isalpha()
 
 
-def extract_keywords():
+def extract_keywords(
+    maps_dir: str | None = None,
+    output_path: str | None = None,
+) -> None:
     # Path to the neighboring CodeChronicleMapping repo
-    maps_dir = os.path.abspath(os.path.join("..", "CodeChronicleMapping", "data", "outputs"))
-    map_files = glob.glob(os.path.join(maps_dir, "*.json"))
+    resolved_maps_dir = (
+        os.path.abspath(maps_dir)
+        if maps_dir is not None
+        else os.path.abspath(os.path.join("..", "CodeChronicleMapping", "data", "outputs"))
+    )
+    map_files = sorted(glob.glob(os.path.join(resolved_maps_dir, "*.json")))
+    if not map_files:
+        raise FileNotFoundError(f"No edition map JSON files found in {resolved_maps_dir}")
 
     # Seed the vocabulary with both sides of every synonym pair, so a user's
     # query term survives expansion even when the corpus never uses it.
@@ -46,34 +55,33 @@ def extract_keywords():
     logger.info("Processing %d map files...", len(map_files))
 
     for map_file in map_files:
-        try:
-            with open(map_file, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            # keyword_counts lives on each provision *version* (tables carry
-            # none) — the same per-version dicts the search engine's has_key
-            # filter queries, so the vocabulary and the index can't skew.
-            for provision in data.get("provisions", []):
-                for version in provision.get("versions", []):
-                    for kw in version.get("keyword_counts") or {}:
-                        if isinstance(kw, str) and len(kw) > 2:
-                            keywords.add(kw.lower())
-        except Exception as e:
-            logger.error("Error processing %s: %s", map_file, e)
+        with open(map_file, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        # keyword_counts lives on each provision *version* (tables carry
+        # none) — the same per-version dicts the search engine's has_key
+        # filter queries, so the vocabulary and the index can't skew.
+        for provision in data.get("provisions", []):
+            for version in provision.get("versions", []):
+                for kw in version.get("keyword_counts") or {}:
+                    if isinstance(kw, str) and len(kw) > 2:
+                        keywords.add(kw.lower())
 
     filtered_keywords = sorted(kw for kw in keywords if is_searchable_keyword(kw))
 
     # Write to data/keywords.py
-    output_path = os.path.join("data", "keywords.py")
-    os.makedirs("data", exist_ok=True)
+    resolved_output = output_path or os.path.join("data", "keywords.py")
+    output_dir = os.path.dirname(resolved_output)
+    if output_dir:
+        os.makedirs(output_dir, exist_ok=True)
 
-    with open(output_path, "w", encoding="utf-8") as f:
+    with open(resolved_output, "w", encoding="utf-8") as f:
         f.write('"""\nAuto-generated building code keywords derived from map files.\n"""\n\n')
         f.write("VALID_KEYWORDS = [\n")
         for kw in filtered_keywords:
             f.write(f"    {repr(kw)},\n")
         f.write("]\n")
 
-    logger.info("Extracted %d keywords to %s", len(filtered_keywords), output_path)
+    logger.info("Extracted %d keywords to %s", len(filtered_keywords), resolved_output)
 
 
 if __name__ == "__main__":

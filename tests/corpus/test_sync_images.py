@@ -8,13 +8,17 @@ failure raised anything. So the tests check the *lists* against each other,
 which is where the drift happens.
 """
 
+import hashlib
 import re
 from datetime import date
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 import pytest
+from botocore.exceptions import ClientError
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.test import override_settings
 
 from core.models import (
     Code,
@@ -23,6 +27,7 @@ from core.models import (
     CodeEditionProvisionVersion,
     ProvisionVersionAsset,
 )
+from corpus.management.commands.sync_images import _R2Backend
 from data.assets import DEFAULT_ASSET_SOURCES, MIRRORED_PREFIXES
 
 # parents[2] is this repository; parents[3] is the directory holding it and
@@ -196,3 +201,158 @@ class TestTheManifest:
                 )
 
         assert "120332_eV020_files/image004.gif" in caplog.text
+
+    def test_hash_mismatch_is_not_uploaded_and_rerun_still_detects_it(
+        self, tmp_path: Path,
+    ) -> None:
+        """Corrupted bytes must never be copied to dest, and a rerun with
+        --strict-manifest must still fail rather than seeing a forged hash."""
+        edition = CodeEdition.objects.create(
+            code=Code.objects.create(code="OBC"),
+            edition_id="2012",
+            year=2012,
+            effective_date=date(2012, 1, 1),
+        )
+        provision = CodeEditionProvision.objects.create(
+            edition=edition, provision_id="1.1.1.1.",
+            level=CodeEditionProvision.Level.ARTICLE, division="B",
+        )
+        version = CodeEditionProvisionVersion.objects.create(
+            provision=provision, version=0, effective_date=date(2012, 1, 1),
+        )
+        rel_path = "laws/images/en/corrupt.png"
+        ProvisionVersionAsset.objects.create(
+            version=version,
+            path=rel_path,
+            sha256="a" * 64,
+            content_type="image/png",
+        )
+
+        source, dest = tmp_path / "src", tmp_path / "dest"
+        corrupt_file = source / rel_path
+        corrupt_file.parent.mkdir(parents=True, exist_ok=True)
+        corrupt_file.write_bytes(b"corrupted-bytes")
+
+        # First run without --strict-manifest logs mismatch and skips writing dest.
+        call_command(
+            "sync_images", backend="local", dest=str(dest),
+            source=[str(source)], prefix="laws",
+        )
+        assert not (dest / rel_path).exists()
+
+        # Second run with --strict-manifest still detects the mismatch.
+        with pytest.raises(CommandError, match="1 mismatch"):
+            call_command(
+                "sync_images", backend="local", dest=str(dest),
+                source=[str(source)], prefix="laws", strict_manifest=True,
+            )
+        assert not (dest / rel_path).exists()
+
+    def test_r2_hash_mismatch_skips_upload_and_never_forges_metadata(
+        self, tmp_path: Path,
+    ) -> None:
+        """On R2, a corrupted file must not call upload_file (which would
+        publish bad bytes and stamp forged expected_sha metadata)."""
+        edition = CodeEdition.objects.create(
+            code=Code.objects.create(code="OBC"),
+            edition_id="2012",
+            year=2012,
+            effective_date=date(2012, 1, 1),
+        )
+        provision = CodeEditionProvision.objects.create(
+            edition=edition, provision_id="1.1.1.2.",
+            level=CodeEditionProvision.Level.ARTICLE, division="B",
+        )
+        version = CodeEditionProvisionVersion.objects.create(
+            provision=provision, version=0, effective_date=date(2012, 1, 1),
+        )
+        rel_path = "laws/images/en/bad.gif"
+        ProvisionVersionAsset.objects.create(
+            version=version,
+            path=rel_path,
+            sha256="b" * 64,
+            content_type="image/gif",
+        )
+
+        source, dest = tmp_path / "src", tmp_path / "dest"
+        corrupt_file = source / rel_path
+        corrupt_file.parent.mkdir(parents=True, exist_ok=True)
+        corrupt_file.write_bytes(b"not-the-right-gif")
+
+        mock_client = MagicMock()
+        mock_client.head_object.side_effect = ClientError(
+            {"Error": {"Code": "404", "Message": "Not Found"}}, "HeadObject"
+        )
+
+        r2_settings = {
+            "R2_ENDPOINT_URL": "https://r2.example.com",
+            "R2_BUCKET": "test-bucket",
+            "R2_ACCESS_KEY_ID": "key",
+            "R2_SECRET_ACCESS_KEY": "secret",
+        }
+        with (
+            override_settings(**r2_settings),
+            patch("corpus.management.commands.sync_images.boto3.client", return_value=mock_client),
+        ):
+            call_command(
+                "sync_images", backend="r2", dest=str(dest),
+                source=[str(source)], prefix="laws",
+            )
+            mock_client.upload_file.assert_not_called()
+
+            with pytest.raises(CommandError, match="1 mismatch"):
+                call_command(
+                    "sync_images", backend="r2", dest=str(dest),
+                    source=[str(source)], prefix="laws", strict_manifest=True,
+                )
+            mock_client.upload_file.assert_not_called()
+
+
+class TestR2BackendPut:
+    def test_sets_content_type_from_filename_and_falls_back_to_manifest(
+        self, tmp_path: Path,
+    ) -> None:
+        mock_client = MagicMock()
+        r2_settings = {
+            "R2_ENDPOINT_URL": "https://r2.example.com",
+            "R2_BUCKET": "test-bucket",
+            "R2_ACCESS_KEY_ID": "key",
+            "R2_SECRET_ACCESS_KEY": "secret",
+        }
+        with (
+            override_settings(**r2_settings),
+            patch("corpus.management.commands.sync_images.boto3.client", return_value=mock_client),
+        ):
+            backend = _R2Backend()
+
+        png_file = tmp_path / "diagram.png"
+        png_bytes = b"fake-png"
+        png_file.write_bytes(png_bytes)
+        png_sha = hashlib.sha256(png_bytes).hexdigest()
+
+        backend.put(png_file, "laws/images/diagram.png", sha256=png_sha)
+        mock_client.upload_file.assert_called_once_with(
+            str(png_file),
+            "test-bucket",
+            "laws/images/diagram.png",
+            ExtraArgs={
+                "Metadata": {"sha256": png_sha},
+                "ContentType": "image/png",
+            },
+        )
+
+        mock_client.reset_mock()
+        unknown_file = tmp_path / "diagram.unknownext"
+        unknown_file.write_bytes(b"raw")
+        backend.put(
+            unknown_file,
+            "laws/images/diagram.unknownext",
+            sha256=None,
+            content_type="image/webp",
+        )
+        mock_client.upload_file.assert_called_once_with(
+            str(unknown_file),
+            "test-bucket",
+            "laws/images/diagram.unknownext",
+            ExtraArgs={"ContentType": "image/webp"},
+        )

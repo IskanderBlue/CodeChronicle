@@ -1,6 +1,7 @@
 """Which text applies to a permit.  The conditions are those of real rules."""
 
 from datetime import date
+from time import monotonic
 from typing import Any
 
 import pytest
@@ -27,6 +28,7 @@ from corpus.permit_check import (
     PermitWalk,
     RuleLoader,
     _ends,
+    _one_text,
     annotate_permit_lines,
     answer_lines,
     branch_for,
@@ -709,3 +711,9 @@ def test_the_flowchart_of_the_drawings_rule() -> None:
     assert steps[0].yes == "start:6" and steps[0].no == "applied:2007-03-31"
     assert {step.no for step in steps[1:]} == {CHANGE}
     assert steps[-1].yes == KEEP
+
+
+def test_one_text_respects_expired_deadline(corpus) -> None:
+    version = corpus["new1"]
+    loader = reading(version)
+    assert _one_text(version, Facts(permit="building"), loader, stop=monotonic() - 1.0) is False

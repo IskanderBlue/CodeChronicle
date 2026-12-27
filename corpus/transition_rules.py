@@ -64,7 +64,11 @@ def _permit_condition(rule: TransitionRule) -> str:
     permit = f"a {' or '.join(rule.permits)} permit"
     issued, applied = rule.permit_issued_before, rule.application_before
     if issued is None:
-        assert applied is not None  # load_edition checks it
+        if applied is None:
+            raise ValueError(
+                f"TransitionRule {rule.rule_id!r} names permits without "
+                "permit_issued_before or application_before."
+            )
         return f"{permit} applied for before {applied.isoformat()}"
     if applied == issued and not rule.application_drawings_complete_before:
         return f"{permit} applied for or issued before {issued.isoformat()}"
@@ -114,7 +118,10 @@ def _source(rule: TransitionRule) -> tuple[str, str]:
             ),
         )
     clause = rule.reg_clause
-    assert clause is not None  # the constraint transition_rule_one_source
+    if clause is None:
+        raise ValueError(
+            f"TransitionRule {rule.rule_id!r} has neither article nor reg_clause."
+        )
     return (
         f"{regulation_citation(clause.regulation.reg_id)}, cl. {clause.reg_clause_id}",
         f"{reverse('web:regulation_detail', args=[clause.regulation.pk])}"

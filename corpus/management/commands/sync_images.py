@@ -42,6 +42,7 @@ from __future__ import annotations
 import hashlib
 import itertools
 import json
+import mimetypes
 import shutil
 from datetime import datetime, timezone
 from pathlib import Path
@@ -92,7 +93,9 @@ class _LocalBackend:
         dest = self._dest(key)
         return _sha256_of_file(dest) if dest.exists() else None
 
-    def put(self, src: Path, key: str, sha256: str | None) -> None:
+    def put(
+        self, src: Path, key: str, sha256: str | None, content_type: str | None = None
+    ) -> None:
         dest = self._dest(key)
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dest)
@@ -141,8 +144,15 @@ class _R2Backend:
         # metadata; force a re-upload rather than download to recompute.
         return None
 
-    def put(self, src: Path, key: str, sha256: str | None) -> None:
-        extra = {"Metadata": {SHA_METADATA_KEY: sha256}} if sha256 else {}
+    def put(
+        self, src: Path, key: str, sha256: str | None, content_type: str | None = None
+    ) -> None:
+        extra: dict[str, Any] = {}
+        if sha256:
+            extra["Metadata"] = {SHA_METADATA_KEY: sha256}
+        resolved_type = mimetypes.guess_type(src.name)[0] or content_type
+        if resolved_type:
+            extra["ContentType"] = resolved_type
         self.client.upload_file(str(src), self.bucket, key, ExtraArgs=extra or None)
 
     def verify(self, src: Path, key: str, expected_sha: str) -> bool:
@@ -251,13 +261,21 @@ class Command(BaseCommand):
         # nothing, and 115 of them 404'd in production.  The version scope is
         # the set a reader actually asks for.
         manifest: dict[str, str] = {}
+        manifest_content_types: dict[str, str] = {}
         if "laws" in prefixes:
             rows = itertools.chain(
-                RegulationAsset.objects.exclude(sha256="").values("path", "sha256"),
-                ProvisionVersionAsset.objects.exclude(sha256="").values("path", "sha256"),
+                RegulationAsset.objects.exclude(sha256="").values(
+                    "path", "sha256", "content_type"
+                ),
+                ProvisionVersionAsset.objects.exclude(sha256="").values(
+                    "path", "sha256", "content_type"
+                ),
             )
             for row in rows:
                 path, sha = row["path"], row["sha256"]
+                content_type = row.get("content_type") or ""
+                if content_type and path not in manifest_content_types:
+                    manifest_content_types[path] = content_type
                 previous = manifest.get(path)
                 if previous is not None and previous != sha:
                     # One path, two hashes: the corpus disagrees with itself
@@ -313,14 +331,26 @@ class Command(BaseCommand):
 
                     action = self._decide(backend, src, key, expected_sha)
                     if action == "copy":
-                        backend.put(src, key, sha256=expected_sha or _sha256_of_file(src))
-                        copied += 1
-                        # Confirm the freshly written asset matches the manifest.
-                        if expected_sha:
-                            if backend.verify(src, key, expected_sha):
-                                verified += 1
-                            else:
-                                mismatches.add(key)
+                        actual_sha = _sha256_of_file(src)
+                        if expected_sha and actual_sha != expected_sha:
+                            # Never upload corrupted bytes or stamp forged
+                            # expected_sha metadata onto R2/disk.
+                            mismatches.add(key)
+                            action = "mismatch"
+                        else:
+                            backend.put(
+                                src,
+                                key,
+                                sha256=actual_sha,
+                                content_type=manifest_content_types.get(key),
+                            )
+                            copied += 1
+                            # Confirm the freshly written asset matches the manifest.
+                            if expected_sha:
+                                if backend.verify(src, key, expected_sha):
+                                    verified += 1
+                                else:
+                                    mismatches.add(key)
                     else:
                         skipped += 1
                         # A skip means _decide already found the stored sha equals

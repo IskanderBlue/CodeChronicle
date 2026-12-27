@@ -358,6 +358,40 @@ class TestProducerSpans:
         out = linkify(html, [record], CODE_NAME, fan_out=True)
         assert out.count('class="cross-ref-chip ui-cite"') == 1
 
+    def test_invalid_or_overlapping_producer_spans_do_not_corrupt_html(
+        self, edition: CodeEdition
+    ) -> None:
+        target = _provision(edition, "3.2.5.")
+        html = "<p>See Subsection 3.2.5. and Article 3.2.5.1.</p>"
+        first_start = html.index("Subsection 3.2.5.")
+        first_end = first_start + len("Subsection 3.2.5.")
+        records = [
+            # Valid span
+            _record(
+                "Subsection 3.2.5.", to_provision=target, targets=self.TARGETS,
+                start=first_start, end=first_end,
+            ),
+            # Overlapping span inside the first span
+            _record(
+                "3.2.5.", to_provision=target, targets=self.TARGETS,
+                start=first_start + 11, end=first_end,
+            ),
+            # Inverted span (start >= end)
+            _record(
+                "Article", to_provision=target, targets=self.TARGETS,
+                start=first_end + 5, end=first_end + 5,
+            ),
+            # Negative start
+            _record(
+                "See", to_provision=target, targets=self.TARGETS,
+                start=-1, end=5,
+            ),
+        ]
+        out = linkify(html, records, CODE_NAME)
+        assert out.count("<a ") == 1
+        assert out.count("</a>") == 1
+        assert ">Subsection 3.2.5.</a>" in out
+
     def test_span_past_the_end_of_the_html_is_skipped(
         self, edition: CodeEdition
     ) -> None:

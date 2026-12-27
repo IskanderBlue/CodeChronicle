@@ -1,9 +1,9 @@
 """Load a CCM consolidated edition JSON into provenance models.
 
 Loads one edition for each run; ``--all`` loads every edition in the source
-directory, oldest first.  It finishes by calling ``load_consolidations``,
-because loading an edition deletes that edition's consolidation rows and
-nothing else puts them back.
+directory, oldest first.  It finishes by calling ``load_consolidations`` so
+newly loaded editions (or a fresh database) have their consolidation date
+ranges populated.
 """
 
 import json
@@ -361,15 +361,15 @@ class Command(BaseCommand):
             self._restore_consolidations()
 
     def _restore_consolidations(self) -> None:
-        """Put back the consolidation rows this command just deleted.
+        """Populate or refresh the e-Laws consolidation rows after loading.
 
-        ``Consolidation`` holds a foreign key to ``CodeEdition`` with CASCADE,
-        so every ``load_edition`` wipes the rows of the edition it loads, and
-        only ``load_consolidations`` can put them back.  Asking a person to
-        remember that is how production came to hold 54 rows where a rebuild
-        makes 66: the missing 12 are OBC 1997's, dropped when that edition was
-        loaded after the consolidations were.  Nothing reported it — the loader
-        that dropped them said it had succeeded.
+        ``_load_edition`` updates ``CodeEdition`` in place via
+        ``update_or_create`` (so existing ``Consolidation`` rows survive a
+        re-load), but a fresh database or a newly added edition has no
+        consolidation rows until ``load_consolidations`` runs.  Asking a
+        person to remember that is how production came to hold 54 rows where
+        a rebuild makes 66: the missing 12 were OBC 1997's, absent after that
+        edition was loaded without re-running ``load_consolidations``.
 
         Runs once, after every edition in this invocation.  Running it after
         each edition instead would report the not-yet-loaded editions as
@@ -917,34 +917,64 @@ class Command(BaseCommand):
         provs_by_id: dict[str, CodeEditionProvision] = {}
         for (pid, _division), candidate in prov_lookup.items():
             provs_by_id.setdefault(pid, candidate)
+        parent_map: dict[tuple[str, str], tuple[str, str]] = {}
         for prov_data in provisions:
             provision_id = prov_data["provision_id"]
             division = prov_data.get("division", "")
-            prov = prov_lookup[(provision_id, division)]
+            key = (provision_id, division)
+            prov = prov_lookup[key]
 
             changed = False
             parent_id = prov_data.get("parent_id")
             if parent_id:
-                parent = prov_lookup.get((parent_id, division))
-                if parent:
-                    prov.parent = parent
-                    changed = True
+                parent_key = (parent_id, division)
+                parent = prov_lookup.get(parent_key)
+                if parent is None:
+                    raise CommandError(
+                        f"Provision {provision_id!r} (division={division!r}) has "
+                        f"unresolved parent_id {parent_id!r}."
+                    )
+                prov.parent = parent
+                parent_map[key] = parent_key
+                changed = True
 
             appendix_of_id = prov_data.get("appendix_of_id")
             if appendix_of_id:
                 # Appendix provisions link to body provisions which may be in
                 # a different division or no division
-                appendix_target = prov_lookup.get((appendix_of_id, division))
-                if not appendix_target:
-                    appendix_target = prov_lookup.get((appendix_of_id, ""))
-                if not appendix_target:
-                    appendix_target = provs_by_id.get(appendix_of_id)
-                if appendix_target:
-                    prov.appendix_of = appendix_target
-                    changed = True
+                appendix_target = (
+                    prov_lookup.get((appendix_of_id, division))
+                    or prov_lookup.get((appendix_of_id, ""))
+                    or provs_by_id.get(appendix_of_id)
+                )
+                if appendix_target is None:
+                    raise CommandError(
+                        f"Provision {provision_id!r} (division={division!r}) has "
+                        f"unresolved appendix_of_id {appendix_of_id!r}."
+                    )
+                prov.appendix_of = appendix_target
+                changed = True
 
             if changed:
                 provs_to_update.append(prov)
+
+        # Reject parent_id cycles (self-parenting A -> A and multi-node A -> B -> A)
+        # before writing the hierarchy to the database.
+        checked: set[tuple[str, str]] = set()
+        for start_key in parent_map:
+            if start_key in checked:
+                continue
+            path: set[tuple[str, str]] = set()
+            current: tuple[str, str] | None = start_key
+            while current is not None and current not in checked:
+                if current in path:
+                    raise CommandError(
+                        f"Provision parent_id cycle detected involving "
+                        f"{current[0]!r} (division={current[1]!r})."
+                    )
+                path.add(current)
+                current = parent_map.get(current)
+            checked.update(path)
 
         if provs_to_update:
             CodeEditionProvision.objects.bulk_update(
@@ -1304,34 +1334,45 @@ class Command(BaseCommand):
         version_lookup: dict[tuple[str, str, int], CodeEditionProvisionVersion],
         provision_mappings: list[dict[str, Any]],
     ) -> int:
+        active_mappings = [
+            mapping_data
+            for mapping_data in provision_mappings
+            if mapping_data["new_provision_id"] != self.NOT_PROCESSED_SENTINEL
+        ]
+        if not active_mappings:
+            return 0
+
+        edition_ids = {
+            str(eid)
+            for mapping_data in active_mappings
+            for eid in (mapping_data["old_edition"], mapping_data["new_edition"])
+        }
+        provisions_by_key: dict[tuple[str, str, str], CodeEditionProvision] = {
+            (prov.edition.edition_id, prov.division, prov.provision_id): prov
+            for prov in CodeEditionProvision.objects.filter(
+                edition__code=code,
+                edition__edition_id__in=edition_ids,
+            ).select_related("edition")
+        }
+
         mappings_to_create: list[ProvisionMapping] = []
         seen_keys: set[tuple[int, int, int | None]] = set()
 
-        for mapping_data in provision_mappings:
-            if mapping_data["new_provision_id"] == self.NOT_PROCESSED_SENTINEL:
-                # Not a mapping — a disposition record; ingested by
-                # _load_provision_dispositions.
-                continue
-            old_edition_id = mapping_data["old_edition"]
-            new_edition_id = mapping_data["new_edition"]
+        for mapping_data in active_mappings:
+            old_edition_id = str(mapping_data["old_edition"])
+            new_edition_id = str(mapping_data["new_edition"])
             old_provision_id = mapping_data["old_provision_id"]
             new_provision_id = mapping_data["new_provision_id"]
             old_division = mapping_data.get("old_division", "")
             new_division = mapping_data.get("new_division", "")
             same_edition = old_edition_id == new_edition_id
 
-            old_provision = CodeEditionProvision.objects.filter(
-                edition__code=code,
-                edition__edition_id=old_edition_id,
-                provision_id=old_provision_id,
-                division=old_division,
-            ).first()
-            new_provision = CodeEditionProvision.objects.filter(
-                edition__code=code,
-                edition__edition_id=new_edition_id,
-                provision_id=new_provision_id,
-                division=new_division,
-            ).first()
+            old_provision = provisions_by_key.get(
+                (old_edition_id, old_division, old_provision_id)
+            )
+            new_provision = provisions_by_key.get(
+                (new_edition_id, new_division, new_provision_id)
+            )
 
             if not old_provision or not new_provision:
                 if same_edition:
@@ -1502,6 +1543,11 @@ class Command(BaseCommand):
             container = ref_data.get("container") or ProvisionCrossReference.Container.BODY
             table_id = ref_data.get("table_id", "")
             start, end = ref_data.get("start"), ref_data.get("end")
+            if (start is None) != (end is None):
+                raise CommandError(
+                    f"Cross-reference from {from_key} ({container}/{table_id}) has "
+                    f"half-specified span: start={start!r}, end={end!r}."
+                )
             if start is not None and end is not None:
                 spanned += 1
             record = ProvisionCrossReference(
@@ -1545,6 +1591,31 @@ class Command(BaseCommand):
         unanchored = 0
         for (from_key, container, table_id), records in grouped.items():
             html = container_html.get(from_key, {}).get((container, table_id), "")
+            spans: list[tuple[int, int]] = []
+            for record in records:
+                if record.start is not None and record.end is not None:
+                    if (
+                        isinstance(record.start, bool)
+                        or isinstance(record.end, bool)
+                        or not isinstance(record.start, int)
+                        or not isinstance(record.end, int)
+                        or not (0 <= record.start < record.end <= len(html))
+                    ):
+                        raise CommandError(
+                            f"Cross-reference from {from_key} ({container}/{table_id}) has "
+                            f"invalid span ({record.start!r}, {record.end!r}) for "
+                            f"html length {len(html)}."
+                        )
+                    spans.append((record.start, record.end))
+            spans.sort()
+            for (prev_start, prev_end), (curr_start, curr_end) in zip(
+                spans, spans[1:], strict=False
+            ):
+                if prev_end > curr_start:
+                    raise CommandError(
+                        f"Cross-reference spans overlap in {from_key} ({container}/{table_id}): "
+                        f"({prev_start}, {prev_end}) and ({curr_start}, {curr_end})."
+                    )
             unanchored += assign_occurrences(html, records)
             to_create.extend(records)
 
@@ -1640,6 +1711,26 @@ class Command(BaseCommand):
             if row["new_provision_id"] == self.NOT_PROCESSED_SENTINEL
         ]
 
+        if not entries:
+            return 0
+
+        old_edition_ids = {str(row["old_edition"]) for row, *_ in entries}
+        new_edition_ids = {str(row["new_edition"]) for row, *_ in entries}
+        provisions_by_key: dict[tuple[str, str, str], CodeEditionProvision] = {
+            (prov.edition.edition_id, prov.division, prov.provision_id): prov
+            for prov in CodeEditionProvision.objects.filter(
+                edition__code=code,
+                edition__edition_id__in=old_edition_ids,
+            ).select_related("edition")
+        }
+        editions_by_id: dict[str, CodeEdition] = {
+            ed.edition_id: ed
+            for ed in CodeEdition.objects.filter(
+                code=code,
+                edition_id__in=new_edition_ids,
+            )
+        }
+
         to_create: dict[tuple[int, int, int | None], ProvisionDisposition] = {}
         for row, status, reasoning, target_reference, is_sentinel in entries:
             if status not in ProvisionDisposition.Status.values:
@@ -1647,16 +1738,13 @@ class Command(BaseCommand):
                     f"Disposition {row['old_edition']}/{row['old_provision_id']}: "
                     f"unknown status {status!r}"
                 )
-            same_edition = row["old_edition"] == row["new_edition"]
-            provision = CodeEditionProvision.objects.filter(
-                edition__code=code,
-                edition__edition_id=row["old_edition"],
-                provision_id=row["old_provision_id"],
-                division=row.get("old_division", ""),
-            ).first()
-            new_edition = CodeEdition.objects.filter(
-                code=code, edition_id=row["new_edition"],
-            ).first()
+            old_edition_id = str(row["old_edition"])
+            new_edition_id = str(row["new_edition"])
+            same_edition = old_edition_id == new_edition_id
+            provision = provisions_by_key.get(
+                (old_edition_id, row.get("old_division", ""), row["old_provision_id"])
+            )
+            new_edition = editions_by_id.get(new_edition_id)
             if not provision or not new_edition:
                 if same_edition:
                     raise CommandError(

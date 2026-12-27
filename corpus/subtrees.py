@@ -107,7 +107,7 @@ def descendant_count(provision: CodeEditionProvision, division: str) -> int:
     their text is not being shown is owed the size of what is being withheld,
     and "too much to show" is a judgement they have no way to check.
     """
-    table = CodeEditionProvision._meta.db_table
+    table = connection.ops.quote_name(CodeEditionProvision._meta.db_table)
     with connection.cursor() as cursor:
         cursor.execute(
             f"""
@@ -118,8 +118,8 @@ def descendant_count(provision: CodeEditionProvision, division: str) -> int:
                 FROM {table} child
                 JOIN descendants ON child.parent_id = descendants.id
                 WHERE child.edition_id = %s AND child.division = %s
-            )
-            SELECT count(*) - 1 FROM descendants
+            ) CYCLE id SET is_cycle USING path
+            SELECT count(*) - 1 FROM descendants WHERE NOT is_cycle
             """,
             [provision.pk, provision.edition_id, division],
         )
