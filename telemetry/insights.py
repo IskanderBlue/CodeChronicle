@@ -19,13 +19,16 @@ would draw a shape the data does not have.
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Any
 
 from django.db.models import (
     Case,
     Count,
+    DateTimeField,
+    ExpressionWrapper,
     F,
     IntegerField,
     Q,
@@ -33,9 +36,10 @@ from django.db.models import (
     Sum,
     Value,
     When,
+    Window,
 )
 from django.db.models.fields.json import KeyTextTransform
-from django.db.models.functions import Cast, TruncDate
+from django.db.models.functions import Cast, Lag, TruncDate
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 from djstripe.models import Subscription
@@ -188,13 +192,25 @@ def _window_days(days: int) -> list[date]:
     return [today - timedelta(days=offset) for offset in range(days - 1, -1, -1)]
 
 
+def _window_start(window: list[date]) -> datetime:
+    """Timezone-aware midnight at the start of ``window[0]``.
+
+    Used for index-friendly ``__gte`` range scans instead of ``__date__gte``,
+    which wraps the timestamp column in a cast and defeats B-tree indexes.
+    """
+    return timezone.make_aware(
+        datetime.combine(window[0], time.min),
+        timezone.get_current_timezone(),
+    )
+
+
 def _daily_counts(
     queryset: QuerySet[Any], field_name: str, window: list[date]
 ) -> list[int]:
     """Count ``queryset`` rows per day of ``window``, zero-filling gaps."""
     rows = (
         queryset
-        .filter(**{f"{field_name}__date__gte": window[0]})
+        .filter(**{f"{field_name}__gte": _window_start(window)})
         .annotate(day=TruncDate(field_name))
         .values("day")
         .annotate(n=Count("id"))
@@ -203,17 +219,15 @@ def _daily_counts(
     return [by_day.get(day, 0) for day in window]
 
 
-def _build(
+def _metric_from_series(
     key: str,
     label: str,
     definition: str,
-    queryset: QuerySet[Any],
-    field_name: str,
     window: list[date],
+    values: list[int],
+    total: int,
 ) -> Metric:
-    """Assemble one event-stream metric from a single queryset."""
-    values = _daily_counts(queryset, field_name, window)
-    total = queryset.count()
+    """Build a :class:`Metric` from pre-aggregated daily values and an all-time total."""
     window_total = sum(values)
     # Walk the running total backwards from the all-time count so the last
     # point equals `total` exactly — deriving it forwards from a "before the
@@ -236,7 +250,21 @@ def _build(
     )
 
 
-def _subscription_metric() -> Metric:
+def _build(
+    key: str,
+    label: str,
+    definition: str,
+    queryset: QuerySet[Any],
+    field_name: str,
+    window: list[date],
+) -> Metric:
+    """Assemble one event-stream metric from a single queryset."""
+    values = _daily_counts(queryset, field_name, window)
+    total = queryset.count()
+    return _metric_from_series(key, label, definition, window, values, total)
+
+
+def _subscription_metric(*, courtesy: int | None = None) -> Metric:
     """Active paid subscriptions — a state, so no series.
 
     dj-stripe keeps subscription status inside the ``stripe_data`` JSON and
@@ -249,7 +277,8 @@ def _subscription_metric() -> Metric:
     active = Subscription.objects.filter(
         stripe_data__status__in=["active", "trialing"]
     ).count()
-    courtesy = User.objects.filter(pro_courtesy=True).count()
+    if courtesy is None:
+        courtesy = User.objects.filter(pro_courtesy=True).count()
     return Metric(
         key="subscriptions",
         label="Paying subscribers",
@@ -268,61 +297,132 @@ def _subscription_metric() -> Metric:
 def collect_metrics(days: int = DEFAULT_WINDOW_DAYS) -> list[Metric]:
     """Every metric on the insights page, in reading order."""
     window = _window_days(days)
-    events = EngagementEvent.objects
+    start_dt = _window_start(window)
+
+    # SearchHistory: 2 metrics (anonymous + signed-in) from 2 grouped queries
+    # instead of 4 separate scans.
+    search_daily_rows = (
+        SearchHistory.objects
+        .filter(timestamp__gte=start_dt)
+        .annotate(day=TruncDate("timestamp"))
+        .values("day")
+        .annotate(
+            anon=Count("id", filter=Q(user__isnull=True)),
+            signed_in=Count("id", filter=Q(user__isnull=False)),
+        )
+    )
+    search_anon_by_day: dict[date, int] = {}
+    search_signed_by_day: dict[date, int] = {}
+    for row in search_daily_rows:
+        search_anon_by_day[row["day"]] = row["anon"]
+        search_signed_by_day[row["day"]] = row["signed_in"]
+    search_totals = SearchHistory.objects.aggregate(
+        anon=Count("id", filter=Q(user__isnull=True)),
+        signed_in=Count("id", filter=Q(user__isnull=False)),
+    )
+
+    # EngagementEvent: 4 metrics from 2 grouped queries instead of 8.
+    et = EngagementEvent.EventType
+    tracked_types = (
+        et.RATE_LIMIT_BLOCK,
+        et.LOCKED_CONTENT_VIEW,
+        et.VERSION_COMPARISON,
+    )
+    q_rate_limit = Q(event_type=et.RATE_LIMIT_BLOCK)
+    q_locked = Q(event_type=et.LOCKED_CONTENT_VIEW)
+    q_comp = Q(event_type=et.VERSION_COMPARISON)
+    q_comp_cross = Q(
+        event_type=et.VERSION_COMPARISON,
+        context__cross_edition=True,
+    )
+    events_qs = EngagementEvent.objects.filter(event_type__in=tracked_types)
+    event_daily_rows = (
+        events_qs
+        .filter(timestamp__gte=start_dt)
+        .annotate(day=TruncDate("timestamp"))
+        .values("day")
+        .annotate(
+            rate_limit=Count("id", filter=q_rate_limit),
+            locked=Count("id", filter=q_locked),
+            comp=Count("id", filter=q_comp),
+            comp_cross=Count("id", filter=q_comp_cross),
+        )
+    )
+    rate_limit_by_day: dict[date, int] = {}
+    locked_by_day: dict[date, int] = {}
+    comp_by_day: dict[date, int] = {}
+    comp_cross_by_day: dict[date, int] = {}
+    for event_row in event_daily_rows:
+        day = event_row["day"]
+        rate_limit_by_day[day] = event_row["rate_limit"]
+        locked_by_day[day] = event_row["locked"]
+        comp_by_day[day] = event_row["comp"]
+        comp_cross_by_day[day] = event_row["comp_cross"]
+    event_totals = events_qs.aggregate(
+        rate_limit=Count("id", filter=q_rate_limit),
+        locked=Count("id", filter=q_locked),
+        comp=Count("id", filter=q_comp),
+        comp_cross=Count("id", filter=q_comp_cross),
+    )
+
+    # User: signups total + courtesy Pro count in one aggregate.
+    user_daily = _daily_counts(User.objects.all(), "date_joined", window)
+    user_totals = User.objects.aggregate(
+        total=Count("id"),
+        courtesy=Count("id", filter=Q(pro_courtesy=True)),
+    )
+
     return [
-        _build(
+        _metric_from_series(
             "searches_anonymous",
             "Anonymous searches",
             "Searches run by a visitor with no account. The top of the funnel.",
-            SearchHistory.objects.filter(user__isnull=True),
-            "timestamp",
             window,
+            [search_anon_by_day.get(day, 0) for day in window],
+            search_totals["anon"],
         ),
-        _build(
+        _metric_from_series(
             "rate_limit_blocks",
             "Blocked searches",
             "Anonymous visitors who asked for a search after spending the day's one. "
             "The denominator for the wall's conversion rate.",
-            events.filter(event_type=EngagementEvent.EventType.RATE_LIMIT_BLOCK),
-            "timestamp",
             window,
+            [rate_limit_by_day.get(day, 0) for day in window],
+            event_totals["rate_limit"],
         ),
-        _build(
+        _metric_from_series(
             "locked_views",
             "Locked-content hits",
             "A free-tier reader met an edition their plan does not cover.",
-            events.filter(event_type=EngagementEvent.EventType.LOCKED_CONTENT_VIEW),
-            "timestamp",
             window,
+            [locked_by_day.get(day, 0) for day in window],
+            event_totals["locked"],
         ),
-        _build(
+        _metric_from_series(
             "comparisons",
             "Comparisons",
             "Readers who opened two versions side by side. The question the "
             "product exists to answer, and the one two browser tabs cannot.",
-            events.filter(event_type=EngagementEvent.EventType.VERSION_COMPARISON),
-            "timestamp",
             window,
+            [comp_by_day.get(day, 0) for day in window],
+            event_totals["comp"],
         ),
-        _build(
+        _metric_from_series(
             "comparisons_cross_edition",
             "Cross-edition comparisons",
             "Comparisons spanning two editions. Pro is needed on at least one "
             "side, so this is the value the price buys.",
-            events.filter(
-                event_type=EngagementEvent.EventType.VERSION_COMPARISON,
-                context__cross_edition=True,
-            ),
-            "timestamp",
             window,
+            [comp_cross_by_day.get(day, 0) for day in window],
+            event_totals["comp_cross"],
         ),
-        _build(
+        _metric_from_series(
             "signups",
             "Signups",
             "Accounts created. The wall's numerator.",
-            User.objects.all(),
-            "date_joined",
             window,
+            user_daily,
+            user_totals["total"],
         ),
         _build(
             "edition_requests",
@@ -342,15 +442,15 @@ def collect_metrics(days: int = DEFAULT_WINDOW_DAYS) -> list[Metric]:
             "created_at",
             window,
         ),
-        _subscription_metric(),
-        _build(
+        _subscription_metric(courtesy=user_totals["courtesy"]),
+        _metric_from_series(
             "searches_signed_in",
             "Signed-in searches",
             "Searches by an account holder. Usage, not acquisition — this is the "
             "number that says whether anyone comes back.",
-            SearchHistory.objects.filter(user__isnull=False),
-            "timestamp",
             window,
+            [search_signed_by_day.get(day, 0) for day in window],
+            search_totals["signed_in"],
         ),
         _build(
             "logins",
@@ -422,7 +522,11 @@ def edition_requests(limit: int = 25, days: int = DEFAULT_WINDOW_DAYS) -> list[d
     ]
 
 
-def _feedback_target_url(row: ProvisionFeedback) -> str:
+def _feedback_target_url(
+    row: ProvisionFeedback,
+    *,
+    regs_by_key: dict[tuple[str, str], int] | None = None,
+) -> str:
     """A link back to what the reader was looking at, or "".
 
     Built from the stored natural key rather than from a saved URL string: the
@@ -435,6 +539,9 @@ def _feedback_target_url(row: ProvisionFeedback) -> str:
         # Regulation pages are addressed by row pk, and pk is exactly what a
         # reload replaces, so resolve the number to a row at read time.
         # code_name is a property, not a column, hence the Python-side match.
+        if regs_by_key is not None:
+            reg_pk = regs_by_key.get((row.reg_id, row.code_edition))
+            return reverse("web:regulation_detail", args=[reg_pk]) if reg_pk is not None else ""
         for regulation in Regulation.objects.filter(
             reg_id=row.reg_id
         ).select_related("edition", "edition__code"):
@@ -457,14 +564,18 @@ def _feedback_target_url(row: ProvisionFeedback) -> str:
         return ""
 
 
-def _feedback_dict(row: ProvisionFeedback) -> dict[str, Any]:
+def _feedback_dict(
+    row: ProvisionFeedback,
+    *,
+    regs_by_key: dict[tuple[str, str], int] | None = None,
+) -> dict[str, Any]:
     """One queue row, shaped for the template."""
     return {
         "id": row.pk,
         "note": row.note,
         "email": row.email,
         "target_ref": row.target_ref,
-        "target_url": _feedback_target_url(row),
+        "target_url": _feedback_target_url(row, regs_by_key=regs_by_key),
         "status": row.status,
         # Read from the choices map rather than get_FOO_display() so Pyright
         # (no Django plugin) can see the attribute exists.
@@ -497,7 +608,7 @@ def feedback_reports(limit: int = 50, days: int = DEFAULT_WINDOW_DAYS) -> list[d
     needs to be visible.
     """
     since = timezone.now() - timedelta(days=days)
-    rows = (
+    rows = list(
         ProvisionFeedback.objects
         .filter(Q(created_at__gte=since) | Q(status=ProvisionFeedback.Status.NEW))
         .order_by(
@@ -512,7 +623,16 @@ def feedback_reports(limit: int = 50, days: int = DEFAULT_WINDOW_DAYS) -> list[d
             "-created_at",
         )[:limit]
     )
-    return [_feedback_dict(row) for row in rows]
+    reg_ids = {row.reg_id for row in rows if row.reg_id}
+    regs_by_key: dict[tuple[str, str], int] = {}
+    if reg_ids:
+        regs_by_key = {
+            (reg.reg_id, reg.edition.code_name): reg.pk
+            for reg in Regulation.objects.filter(reg_id__in=reg_ids).select_related(
+                "edition", "edition__code"
+            )
+        }
+    return [_feedback_dict(row, regs_by_key=regs_by_key) for row in rows]
 
 
 def export_counts(days: int = DEFAULT_WINDOW_DAYS) -> list[dict[str, Any]]:
@@ -531,28 +651,52 @@ def export_counts(days: int = DEFAULT_WINDOW_DAYS) -> list[dict[str, Any]]:
     to be nobody's.
     """
     since = timezone.now() - timedelta(days=days)
-    events = EngagementEvent.objects.filter(
-        event_type=EngagementEvent.EventType.EXPORT
+    grouped = (
+        EngagementEvent.objects
+        .filter(event_type=EngagementEvent.EventType.EXPORT)
+        .annotate(
+            kind=KeyTextTransform("kind", "context"),
+            fmt=KeyTextTransform("format", "context"),
+        )
+        .values("kind", "fmt")
+        .annotate(
+            total=Count("id"),
+            window=Count("id", filter=Q(timestamp__gte=since)),
+        )
     )
+    kind_totals: dict[str, int] = {}
+    kind_windows: dict[str, int] = {}
+    citation_format_totals: dict[str, int] = {}
+    citation_format_windows: dict[str, int] = {}
+    for entry in grouped:
+        kind = entry["kind"] or ""
+        fmt = entry["fmt"] or ""
+        kind_totals[kind] = kind_totals.get(kind, 0) + entry["total"]
+        kind_windows[kind] = kind_windows.get(kind, 0) + entry["window"]
+        if kind == "citation" and fmt:
+            citation_format_totals[fmt] = (
+                citation_format_totals.get(fmt, 0) + entry["total"]
+            )
+            citation_format_windows[fmt] = (
+                citation_format_windows.get(fmt, 0) + entry["window"]
+            )
+
     rows: list[dict[str, Any]] = []
     for kind, label, description in EXPORT_KINDS:
-        of_kind = events.filter(context__kind=kind)
         row: dict[str, Any] = {
             "kind": kind,
             "label": label,
             "description": description,
-            "window": of_kind.filter(timestamp__gte=since).count(),
-            "total": of_kind.count(),
+            "window": kind_windows.get(kind, 0),
+            "total": kind_totals.get(kind, 0),
             "formats": [],
         }
         if kind == "citation":
             row["formats"] = [
                 {
                     "format": fmt,
-                    "window": of_kind.filter(
-                        context__format=fmt, timestamp__gte=since
-                    ).count(),
-                    "total": of_kind.filter(context__format=fmt).count(),
+                    "window": citation_format_windows.get(fmt, 0),
+                    "total": citation_format_totals.get(fmt, 0),
                 }
                 for fmt in ("legal", "report", "reference")
             ]
@@ -754,23 +898,28 @@ def _sittings_in_window(since: datetime) -> dict[str, int]:
     account acquire text", and re-reading something it already holds acquires
     nothing.
     """
-    stamps: dict[str, list[datetime]] = {}
-    for email, at in (
+    sitting_starts = (
         ProvisionFetch.objects
         .filter(first_fetched_at__gte=since)
-        .order_by("user__email", "first_fetched_at")
-        .values_list("user__email", "first_fetched_at")
-    ):
-        stamps.setdefault(email, []).append(at)
-
-    counts: dict[str, int] = {}
-    for email, times in stamps.items():
-        sittings = 1
-        for before, after in zip(times, times[1:], strict=False):
-            if after - before > SITTING_GAP:
-                sittings += 1
-        counts[email] = sittings
-    return counts
+        .annotate(
+            prev_at=Window(
+                expression=Lag("first_fetched_at"),
+                partition_by=[F("user_id")],
+                order_by=F("first_fetched_at").asc(),
+            )
+        )
+        .filter(
+            Q(prev_at__isnull=True)
+            | Q(
+                first_fetched_at__gt=ExpressionWrapper(
+                    F("prev_at") + SITTING_GAP,
+                    output_field=DateTimeField(),
+                )
+            )
+        )
+        .values_list("user__email", flat=True)
+    )
+    return dict(Counter(sitting_starts))
 
 
 def _cold_arrivals_in_window(since: datetime) -> dict[str, int]:
@@ -843,13 +992,25 @@ def reading_coverage(days: int = DEFAULT_WINDOW_DAYS) -> list[dict[str, Any]]:
         .count()
     )
 
-    rows = (
+    # Select accounts active in the window, then aggregate across *all* of
+    # their ProvisionFetch rows so ``held``, ``web_held``, ``api_held``, and
+    # ``coverage`` reflect true cumulative holdings (even texts fetched >90
+    # days ago and never re-fetched).  ``fetches`` and ``new_in_window`` stay
+    # scoped to the window so ``new_share`` measures recent novelty.
+    active_user_ids = (
         ProvisionFetch.objects
         .filter(last_fetched_at__gte=since)
+        .values("user_id")
+        .distinct()
+    )
+
+    rows = (
+        ProvisionFetch.objects
+        .filter(user_id__in=active_user_ids)
         .values("user__email")
         .annotate(
             held=Count("id"),
-            fetches=Sum("fetch_count"),
+            fetches=Sum("fetch_count", filter=Q(last_fetched_at__gte=since)),
             new_in_window=Count("id", filter=Q(first_fetched_at__gte=since)),
             web_held=Count("id", filter=Q(source=ProvisionFetch.Source.WEB)),
             api_held=Count("id", filter=Q(source=ProvisionFetch.Source.API)),

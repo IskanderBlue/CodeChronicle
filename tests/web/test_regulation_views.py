@@ -517,3 +517,77 @@ class TestGroupProvisions:
                    "division": "B", "owners": []}]
         groups = _group_provisions([], tables)
         assert [g["label"] for g in groups] == ["Div B · Part 9"]
+
+
+@pytest.mark.django_db
+def test_regulation_detail_batches_fallback_and_regulation_clause_targets(
+    client: Client, settings
+):
+    """P2-20: regulation_detail runs constant queries as fallback & reg clauses grow."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    settings.FREE_TIER_CODE_NAMES = ["OBC_2006"]
+    code = Code.objects.create(code="OBC", display_name="Ontario Building Code")
+    edition = CodeEdition.objects.create(
+        code=code, edition_id="2006", year=2006, effective_date=date(2006, 12, 31),
+    )
+    reg = Regulation.objects.create(
+        reg_id="350/06", edition=edition, role="base", effective_date=date(2006, 12, 31),
+    )
+
+    def _add_pair(idx: int) -> None:
+        prov = CodeEditionProvision.objects.create(
+            edition=edition,
+            provision_id=f"3.1.{idx}.1.",
+            level="article",
+            division="B",
+        )
+        CodeEditionProvisionVersion.objects.create(
+            provision=prov,
+            version=0,
+            effective_date=date(2006, 12, 31),
+            title=f"Article {idx}",
+        )
+        other_reg = Regulation.objects.create(
+            reg_id=f"{100 + idx}/06",
+            edition=edition,
+            role="amendment",
+            effective_date=date(2006, 12, 31),
+        )
+        # Fallback enact clause (no contributed_to_versions)
+        RegClause.objects.create(
+            regulation=reg,
+            reg_clause_id=f"{idx}.(1)",
+            action="amend_add",
+            target_level="article",
+            target_id=f"3.1.{idx}.1.(1)",
+            target_division="B",
+            reg_clause_text=f"Enact article {idx}",
+        )
+        # Regulation-level target clause
+        RegClause.objects.create(
+            regulation=reg,
+            reg_clause_id=f"{idx}.(2)",
+            action="revoke",
+            target_level="regulation",
+            target_id=other_reg.reg_id,
+            reg_clause_text=f"Revoke {other_reg.reg_id}",
+        )
+
+    _add_pair(1)
+    with CaptureQueriesContext(connection) as small_ctx:
+        resp_small = client.get(f"/regulation/{reg.pk}/")
+    assert resp_small.status_code == 200
+
+    for i in range(2, 6):
+        _add_pair(i)
+    with CaptureQueriesContext(connection) as large_ctx:
+        resp_large = client.get(f"/regulation/{reg.pk}/")
+    assert resp_large.status_code == 200
+    body = resp_large.content.decode()
+    for i in range(1, 6):
+        assert f"/provision/OBC_2006/B/3.1.{i}.1./v0/" in body
+        assert f"O. Reg. {100 + i}/06" in body
+
+    assert len(large_ctx) == len(small_ctx)

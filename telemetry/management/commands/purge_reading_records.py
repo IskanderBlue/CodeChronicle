@@ -30,7 +30,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from core.models import ProvisionFetch
@@ -57,6 +57,8 @@ class Command(BaseCommand):
 
     def handle(self, *args: Any, **options: Any) -> None:
         days = options["days"]
+        if days < 1:
+            raise CommandError("--days must be at least 1.")
         cutoff = timezone.now() - timedelta(days=days)
         stale = ProvisionFetch.objects.filter(last_fetched_at__lt=cutoff)
         count = stale.count()

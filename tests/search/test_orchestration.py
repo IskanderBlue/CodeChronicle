@@ -675,3 +675,147 @@ class TestLimitWithPairs:
 
         assert len(kept) == 4
         assert {r["id"] for r in kept} == {"a-old", "a-new", "b-old", "b-new"}
+
+
+@pytest.mark.django_db
+class TestCorpusStatsCaching:
+    """P1-7: CorpusStats is cached across searches and invalidated on corpus change."""
+
+    def test_second_search_hits_cache_and_insert_invalidates(self, obc_setup, monkeypatch):
+        from django.core.cache import cache
+
+        from search.engine import engine
+
+        cache.clear()
+        calls = 0
+        real_compute = engine.compute_corpus_stats
+
+        def counted_compute(qs):
+            nonlocal calls
+            calls += 1
+            return real_compute(qs)
+
+        monkeypatch.setattr(engine, "compute_corpus_stats", counted_compute)
+
+        params = {"date": "2024-06-01", "keywords": ["fire"], "province": "ON"}
+        execute_search(params)
+        assert calls == 1
+
+        # Same corpus + date -> cache hit, compute_corpus_stats not called again.
+        execute_search(params)
+        assert calls == 1
+
+        # Inserting a new in-force version without touching CorpusCurrency must
+        # invalidate the fingerprint and recompute CorpusStats.
+        extra_prov = CodeEditionProvision.objects.create(
+            edition=obc_setup["edition"],
+            provision_id="3.2.10",
+            level=CodeEditionProvision.Level.ARTICLE,
+            division="B",
+        )
+        CodeEditionProvisionVersion.objects.create(
+            provision=extra_prov,
+            version=0,
+            effective_date=date(2024, 1, 1),
+            title="Extra Fire Provision",
+            keyword_counts={"fire": 2, "sprinkler": 5},
+        )
+        execute_search(params)
+        assert calls == 2
+
+        # Subsequent search with the new corpus hits the cache again.
+        execute_search(params)
+        assert calls == 2
+
+
+@pytest.mark.django_db
+class TestTwoStageHydration:
+    """P1-7: Stage 2 hydrates full content and transition pairs only for survivors."""
+
+    def test_hydrates_survivors_including_transition_pair_partners_and_preserves_counts(
+        self, db
+    ):
+        from core.models import ProvisionVersionTable
+
+        code = Code.objects.create(code="OBC", display_name="Ontario Building Code")
+        ProvinceCode.objects.create(province="ON", code=code)
+        ed_free = CodeEdition.objects.create(
+            code=code, edition_id="2006", year=2006, effective_date=date(2006, 1, 1),
+        )
+        ed_pro = CodeEdition.objects.create(
+            code=code, edition_id="2012", year=2012, effective_date=date(2012, 1, 1),
+        )
+
+        # Transition provision explaining an overlap pair.
+        tp_prov = CodeEditionProvision.objects.create(
+            edition=ed_free, provision_id="1.1.1.1.", level="article", division="C",
+        )
+        tp_ver = CodeEditionProvisionVersion.objects.create(
+            provision=tp_prov, version=0, effective_date=date(2006, 1, 1),
+            title="Transition Rule", html="<p>Transition clause text.</p>",
+        )
+
+        # Overlapping pair in free edition (high score -> survives cap=1).
+        pair_prov = CodeEditionProvision.objects.create(
+            edition=ed_free, provision_id="3.1.1.1.", level="article", division="B",
+        )
+        v_old = CodeEditionProvisionVersion.objects.create(
+            provision=pair_prov, version=0,
+            effective_date=date(2006, 1, 1), ineffective_date=date(2015, 1, 1),
+            title="Fire Old", html="<p>Old fire body</p>",
+            keyword_counts={"fire": 10},
+        )
+        v_new = CodeEditionProvisionVersion.objects.create(
+            provision=pair_prov, version=1,
+            effective_date=date(2012, 1, 1), ineffective_date=None,
+            title="Fire New", html="<p>New fire body</p>",
+            keyword_counts={"fire": 10},
+            transition_provision=tp_ver,
+        )
+        ProvisionVersionTable.objects.create(
+            version=v_new, table_id="Table-3.1.1.1.", title="Fire Table",
+        )
+
+        # Extra lower-scoring accessible provision (clears match_threshold,
+        # trimmed by result_cap=1).
+        extra_prov = CodeEditionProvision.objects.create(
+            edition=ed_free, provision_id="3.2.1.1.", level="article", division="B",
+        )
+        CodeEditionProvisionVersion.objects.create(
+            provision=extra_prov, version=0, effective_date=date(2006, 1, 1),
+            title="Lower Match", html="<p>Low match</p>",
+            keyword_counts={"fire": 5},
+        )
+
+        # Locked edition match (counted in locked_editions, never hydrated).
+        locked_prov = CodeEditionProvision.objects.create(
+            edition=ed_pro, provision_id="9.1.1.1.", level="article", division="B",
+        )
+        CodeEditionProvisionVersion.objects.create(
+            provision=locked_prov, version=0, effective_date=date(2012, 1, 1),
+            title="Locked Fire", html="<p>Locked body</p>",
+            keyword_counts={"fire": 8},
+        )
+
+        res = execute_search(
+            {"date": "2013-06-01", "keywords": ["fire"], "province": "ON"},
+            allowed_editions=frozenset({"OBC_2006"}),
+            result_cap=1,
+        )
+
+        assert res["cap_binds"] is True
+        assert res["locked_editions"] == {"OBC_2012": 1}
+        assert len(res["results"]) == 2  # Both sides of the transition pair!
+        by_ver = {r["version"].pk: r for r in res["results"]}
+        assert by_ver[v_new.pk]["html_content"] == "<p>New fire body</p>"
+        assert by_ver[v_old.pk]["html_content"] == "<p>Old fire body</p>"
+        assert len(by_ver[v_new.pk]["tables"]) == 1
+        assert by_ver[v_new.pk]["tables"][0].table_id == "Table-3.1.1.1."
+        assert (
+            by_ver[v_new.pk]["transition_context"]["transition_text"]
+            == "<p>Transition clause text.</p>"
+        )
+        assert (
+            by_ver[v_old.pk]["transition_context"]["transition_text"]
+            == "<p>Transition clause text.</p>"
+        )

@@ -1548,3 +1548,77 @@ class TestPartExplanation:
 
         assert "1 storey " in out or "1 storey(" in out
         assert "1 storeys" not in out
+
+
+@pytest.mark.django_db
+def test_format_search_results_constant_queries_with_code_names_and_appendices():
+    """P1-8: formatting executes constant queries as results and appendices grow."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from core.models import ProvinceCode
+    from search.engine.orchestration import execute_search
+
+    code = Code.objects.create(code="OBC", display_name="Ontario Building Code")
+    ProvinceCode.objects.create(province="ON", code=code)
+    edition = CodeEdition.objects.create(
+        code=code, edition_id="2024", year=2024, effective_date=date(2024, 1, 1),
+    )
+
+    def _add_provision_with_appendix(idx: int) -> None:
+        prov = CodeEditionProvision.objects.create(
+            edition=edition,
+            provision_id=f"3.1.{idx}.1.",
+            level="article",
+            division="B",
+        )
+        CodeEditionProvisionVersion.objects.create(
+            provision=prov,
+            version=0,
+            effective_date=date(2024, 1, 1),
+            title=f"Fire Article {idx}",
+            html="<p>Fire safety text.</p>",
+            keyword_counts={"fire": 3},
+        )
+        for ap_idx in range(2):
+            ap = CodeEditionProvision.objects.create(
+                edition=edition,
+                provision_id=f"A-3.1.{idx}.1.({ap_idx + 1})",
+                level="article",
+                division="B",
+                appendix_of=prov,
+            )
+            for ver in (0, 1):
+                CodeEditionProvisionVersion.objects.create(
+                    provision=ap,
+                    version=ver,
+                    effective_date=date(2024, 1, 1),
+                    title=f"Appendix Note v{ver}",
+                    html=f"<p>Appendix body v{ver}</p>",
+                )
+
+    _add_provision_with_appendix(1)
+    small_raw = execute_search({"date": "2024-06-01", "keywords": ["fire"], "province": "ON"})
+    with CaptureQueriesContext(connection) as small_ctx:
+        small_formatted = formatters.format_search_results(
+            small_raw["results"], query_date="2024-06-01"
+        )
+
+    for i in range(2, 6):
+        _add_provision_with_appendix(i)
+    large_raw = execute_search({"date": "2024-06-01", "keywords": ["fire"], "province": "ON"})
+    with CaptureQueriesContext(connection) as large_ctx:
+        large_formatted = formatters.format_search_results(
+            large_raw["results"], query_date="2024-06-01"
+        )
+
+    assert len(small_formatted) == 1
+    assert len(large_formatted) == 5
+    # Verify code_display_name and latest appendix version resolved accurately.
+    for item in large_formatted:
+        assert item["code_display_name"] == "Ontario Building Code 2024"
+        assert len(item["appendix_notes"]) == 2
+        assert all(note["title"] == "Appendix Note v1" for note in item["appendix_notes"])
+    # Query count must stay constant as result count (1 -> 5) and appendix
+    # entries (2 -> 10) grow.
+    assert len(large_ctx) == len(small_ctx)

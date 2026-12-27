@@ -11,6 +11,13 @@ from core.models import Code
 from data.code_metadata import DISPLAY_NAMES
 
 
+def format_code_display_name(system_code: str, display_name: str = "") -> str:
+    """Resolve a code system's display name without querying when already loaded."""
+    if display_name:
+        return display_name
+    return DISPLAY_NAMES.get(system_code, system_code)
+
+
 def get_code_display_name(system_code: str) -> str:
     """
     Get the display name for a code system (e.g., OBC -> Ontario Building Code).
@@ -20,9 +27,9 @@ def get_code_display_name(system_code: str) -> str:
     absent — a code the loader has not reached.
     """
     system = Code.objects.filter(code=system_code).first()
-    if system and system.display_name:
-        return system.display_name
-    return DISPLAY_NAMES.get(system_code, system_code)
+    return format_code_display_name(
+        system_code, system.display_name if system else ""
+    )
 
 
 def edition_display_name(code_name: str) -> str:
