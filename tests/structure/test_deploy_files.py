@@ -9,9 +9,17 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def _workflow() -> dict:
+    return yaml.safe_load((ROOT / ".github/workflows/publish.yml").read_text("utf-8"))
+
+
 def _deploy_steps() -> dict[str, str]:
-    workflow = yaml.safe_load((ROOT / ".github/workflows/publish.yml").read_text("utf-8"))
-    steps = workflow["jobs"]["deploy-production"]["steps"]
+    steps = _workflow()["jobs"]["deploy-production"]["steps"]
+    return {step["name"]: step.get("run", "") for step in steps}
+
+
+def _build_steps() -> dict[str, str]:
+    steps = _workflow()["jobs"]["build-and-push"]["steps"]
     return {step["name"]: step.get("run", "") for step in steps}
 
 
@@ -50,3 +58,41 @@ def test_the_container_scripts_parse(name: str) -> None:
     text = (ROOT / "scripts" / name).read_text("utf-8")
     result = subprocess.run(["bash", "-n"], input=text.encode(), capture_output=True, check=False)
     assert result.returncode == 0, result.stderr
+
+
+def test_deploy_tag_is_validated_before_gcp_auth() -> None:
+    """Reject malformed deploy_tag values before authenticating to GCP."""
+    steps = _deploy_steps()
+    names = list(steps)
+    assert "Validate deploy tag" in steps
+    assert names.index("Validate deploy tag") < names.index(
+        "Authenticate to Google Cloud"
+    )
+    run = steps["Validate deploy tag"]
+    assert "^(latest|[0-9a-f]{40})$" in run
+
+
+def test_ci_runs_ruff_and_mypy_before_tests() -> None:
+    """Lint and type-check must gate the build before pytest."""
+    steps = _build_steps()
+    names = list(steps)
+    ruff_step = next((n for n, run in steps.items() if "ruff check ." in run), None)
+    mypy_step = next((n for n, run in steps.items() if "mypy ." in run), None)
+    assert ruff_step is not None, "publish.yml build-and-push must run `ruff check .`"
+    assert mypy_step is not None, "publish.yml build-and-push must run `mypy .`"
+    assert names.index(ruff_step) < names.index("Run tests")
+    assert names.index(mypy_step) < names.index("Run tests")
+
+
+def test_checkout_steps_disable_credential_persistence() -> None:
+    """Every actions/checkout step must disable persisted git credentials."""
+    workflow = _workflow()
+    checkouts = [
+        step
+        for job in workflow["jobs"].values()
+        for step in job["steps"]
+        if str(step.get("uses", "")).startswith("actions/checkout@")
+    ]
+    assert len(checkouts) == 2
+    for step in checkouts:
+        assert step.get("with", {}).get("persist-credentials") is False

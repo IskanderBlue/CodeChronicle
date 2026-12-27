@@ -294,29 +294,31 @@ def run_search(
             "cap_binds": search_data.get("cap_binds", False),
         }
 
-    except (ValueError, anthropic.APIError) as e:
-        # Known failure modes: bad input reaching pipeline internals, or the
-        # Anthropic API failing (auth, rate limit, overload).
+    except (ParserUnavailableError, anthropic.APIError) as e:
+        # Upstream / parser failures (auth, rate limit, overload, missing key).
+        # Log full details server-side; return a static user-facing message so
+        # internal error text, env var names, or upstream headers never leak.
+        logger.exception("Search parser/API error: %s", e)
+        return {
+            "success": False,
+            "error": "Search is temporarily unavailable. Please try again.",
+            "results": [],
+            "not_charged": True,
+        }
+    except ValueError as e:
+        # Known user-facing validation errors (e.g. unrecognized keywords).
         error_msg = str(e)
-        # Surface a friendlier message for Anthropic auth failures
-        if isinstance(e, anthropic.AuthenticationError) or (
-            "401" in error_msg and "invalid x-api-key" in error_msg.lower()
-        ):
-            error_msg = (
-                "Search engine authentication failure. "
-                "Please check the ANTHROPIC_API_KEY in .env settings."
-            )
-        logger.error("Search service error: %s", error_msg)
+        logger.error("Search validation error: %s", error_msg)
         return {
             "success": False,
             "error": f"Search failed: {error_msg}",
             "results": [],
-            "not_charged": isinstance(e, (ParserUnavailableError, anthropic.APIError)),
+            "not_charged": False,
         }
     except Exception as e:
         logger.error("Unexpected search service error: %s", e, exc_info=True)
         return {
             "success": False,
-            "error": f"An unexpected error occurred: {e}",
+            "error": "An unexpected error occurred while searching. Please try again.",
             "results": [],
         }

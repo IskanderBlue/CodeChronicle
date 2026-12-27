@@ -174,7 +174,10 @@ def create_checkout_session(request):
         return redirect(checkout_session.url, code=303)
     except Exception as e:
         logger.error("Stripe checkout error: %s", e)
-        messages.error(request, f"Checkout failed: {e}")
+        messages.error(
+            request,
+            "Unable to start checkout right now. Please try again.",
+        )
         return redirect(reverse("web:pricing"))
 
 

@@ -110,8 +110,8 @@ class TestApiEndpoints:
 
     @patch("web.api.views.connection.cursor")
     def test_health_returns_503_when_database_is_unavailable(self, mock_cursor):
-        """Health endpoint reports database failures to deploy smoke tests."""
-        mock_cursor.side_effect = RuntimeError("database unavailable")
+        """Health endpoint reports database failures without leaking raw exception text."""
+        mock_cursor.side_effect = RuntimeError("FATAL: password auth failed for user cc_app")
 
         response = self.client.get('/api/health')
 
@@ -119,6 +119,35 @@ class TestApiEndpoints:
         data = response.json()
         assert data["status"] == "error"
         assert data["database"] == "unavailable"
+        assert data["detail"] == "database unavailable"
+        assert "cc_app" not in data["detail"]
+
+    @patch("web.api.views._load_code_rows_from_db")
+    def test_list_codes_sanitizes_database_exception(self, mock_load):
+        """Database failures on /api/codes must not expose raw exception details."""
+        mock_load.side_effect = RuntimeError("relation secret_table does not exist")
+
+        response = self.client.get('/api/codes', headers=self.paid_headers)
+
+        assert response.status_code == 503
+        data = response.json()
+        assert data["success"] is False
+        assert data["error"] == "Code metadata is temporarily unavailable."
+        assert "secret_table" not in data["error"]
+
+    def test_search_rejects_invalid_utf8_body_with_400(self):
+        """Invalid UTF-8 payloads return a 400 ApiErrorResponse rather than 500."""
+        response = self.client.post(
+            '/api/search',
+            data=b"\xff\xfe\x00",
+            content_type="application/json",
+            headers=self.paid_headers,
+        )
+
+        assert response.status_code == 400
+        data = response.json()
+        assert data["success"] is False
+        assert data["error"] == "Query is required."
 
     @patch("search.service.parse_user_query", autospec=False)
     @patch("search.service.execute_search", autospec=False)

@@ -390,6 +390,18 @@ def viewer_edition_nav(request: HttpRequest):
     query_code = _query_value(request, "query_code")
     division = _query_value(request, "division")
 
+    if code and not edition_allowed(request.user, code):
+        return render(
+            request,
+            "partials/_viewer_edition_nav.html",
+            {
+                "predecessors": None,
+                "successors": None,
+                "query_date": query_date,
+                "query_code": query_code,
+            },
+        )
+
     matched = None
     if code and "_" in code and node_id:
         system_code, edition_id = code.split("_", 1)

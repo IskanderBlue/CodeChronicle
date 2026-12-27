@@ -78,7 +78,19 @@ class RateLimitMiddleware:
             # Anonymous user - rate limit by IP
             ip = self.get_client_ip(request)
             if not ip:
-                return None
+                if settings.DEBUG:
+                    return None
+                payload_no_ip: dict[str, str | int] = {
+                    "error": (
+                        "Unable to verify your client address. "
+                        "Please sign in to search."
+                    ),
+                    "login_url": "/accounts/login/",
+                    "signup_url": "/accounts/signup/",
+                }
+                return self._build_rate_limit_response(
+                    request, payload_no_ip, status_code=429
+                )
 
             failed = failed_searches_today(ip)
             if failed >= settings.RATE_LIMIT_ANONYMOUS_FAILED:

@@ -45,6 +45,7 @@ import shutil
 import subprocess
 import tempfile
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -165,7 +166,7 @@ class Command(BaseCommand):
             run.finished_at = timezone_now()
             run.error = str(exc)[:4000]
             run.save(update_fields=["finished_at", "error"])
-            self._ping(ok=False, detail=str(exc))
+            self._ping(ok=False, detail=f"backup failed ({type(exc).__name__})")
             raise
         run.finished_at = timezone_now()
         run.succeeded = True
@@ -325,6 +326,13 @@ class Command(BaseCommand):
         if not url:
             return
         target = url.rstrip("/") + ("" if ok else "/fail")
+        parsed = urllib.parse.urlparse(target)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            logger.warning(
+                "healthcheck ping skipped: invalid or unsupported URL %r",
+                parsed.scheme,
+            )
+            return
         try:
             request = urllib.request.Request(
                 target, data=detail.encode("utf-8")[:10000], method="POST"
@@ -350,14 +358,16 @@ class Command(BaseCommand):
     # -- helpers -------------------------------------------------------------
 
     def _r2_client(self):
-        required = ("R2_ENDPOINT_URL", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY")
+        required = (
+            "R2_ENDPOINT_URL",
+            "R2_ACCESS_KEY_ID",
+            "R2_SECRET_ACCESS_KEY",
+            "R2_BACKUP_BUCKET",
+        )
         missing = [s for s in required if not getattr(settings, s, "")]
-        # A dedicated backups bucket is strongly preferred over the assets bucket.
-        bucket = getattr(settings, "R2_BACKUP_BUCKET", "") or getattr(settings, "R2_BUCKET", "")
-        if not bucket:
-            missing.append("R2_BACKUP_BUCKET (or R2_BUCKET)")
         if missing:
             raise CommandError("R2 upload requires: " + ", ".join(missing))
+        bucket = settings.R2_BACKUP_BUCKET
 
         client = boto3.client(
             "s3",

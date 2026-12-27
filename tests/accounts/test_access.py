@@ -214,6 +214,64 @@ class TestGatedViews:
         )
         assert "data-edition-result" in response.content.decode()
 
+    def test_viewer_edition_nav_gates_locked_edition_for_anonymous(
+        self, settings, client: Client, two_editions
+    ):
+        self._enable(settings)
+        ProvisionMapping.objects.create(
+            old_provision=two_editions["2006"]["provision"],
+            new_provision=two_editions["2012"]["provision"],
+            mapping_type="renumbered",
+        )
+        response = client.get(
+            "/viewer/edition-nav/",
+            {"code": "OBC_2012", "provision_id": "1.1.1.1.", "division": "B"},
+        )
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert "No lineage is available" in content
+        assert "data-edition-result" not in content
+        assert "OBC 2006" not in content
+
+    def test_viewer_edition_nav_gates_locked_edition_for_free_user(
+        self, settings, client: Client, two_editions, free_user
+    ):
+        self._enable(settings)
+        ProvisionMapping.objects.create(
+            old_provision=two_editions["2006"]["provision"],
+            new_provision=two_editions["2012"]["provision"],
+            mapping_type="renumbered",
+        )
+        client.force_login(free_user)
+        response = client.get(
+            "/viewer/edition-nav/",
+            {"code": "OBC_2012", "provision_id": "1.1.1.1.", "division": "B"},
+        )
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert "No lineage is available" in content
+        assert "data-edition-result" not in content
+        assert "OBC 2006" not in content
+
+    def test_viewer_edition_nav_allows_locked_edition_for_pro(
+        self, settings, client: Client, two_editions, pro_user
+    ):
+        self._enable(settings)
+        ProvisionMapping.objects.create(
+            old_provision=two_editions["2006"]["provision"],
+            new_provision=two_editions["2012"]["provision"],
+            mapping_type="renumbered",
+        )
+        client.force_login(pro_user)
+        response = client.get(
+            "/viewer/edition-nav/",
+            {"code": "OBC_2012", "provision_id": "1.1.1.1.", "division": "B"},
+        )
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert "data-edition-result" in content
+        assert "OBC 2006" in content
+
 
 @pytest.mark.django_db
 class TestPricingPage:
