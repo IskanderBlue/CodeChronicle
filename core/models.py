@@ -375,7 +375,6 @@ class SearchHistory(models.Model):
         indexes = [
             models.Index(fields=["user", "timestamp"]),
             models.Index(fields=["ip_address", "timestamp"]),
-            models.Index(fields=["user", "query"]),
             # Serves the API quota: today's API searches for one account.
             models.Index(fields=["user", "source", "timestamp"]),
         ]

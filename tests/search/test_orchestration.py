@@ -448,6 +448,59 @@ class TestExecuteSearchTierScope:
 
         assert response["cap_binds"] is False
 
+    def test_cap_binds_when_accessible_exceeds_grouping_pool_filled_by_pairs(
+        self, db, monkeypatch
+    ):
+        # Regression for P2-14: if accessible > pool and transition pairs fill
+        # result_cap so len(results) == len(grouped), pool truncation must
+        # still set cap_binds=True.
+        code = Code.objects.create(code="OBC", display_name="Ontario Building Code")
+        ProvinceCode.objects.create(province="ON", code=code)
+        edition = CodeEdition.objects.create(
+            code=code, edition_id="2024", year=2024,
+            effective_date=date(2024, 1, 1),
+        )
+        # 5 overlapping provisions (10 versions) + 1 extra version = 11 accessible.
+        for i in range(5):
+            prov = CodeEditionProvision.objects.create(
+                edition=edition, provision_id=f"3.1.{i}.1.",
+                level=CodeEditionProvision.Level.ARTICLE, division="B",
+            )
+            CodeEditionProvisionVersion.objects.create(
+                provision=prov, version=0,
+                effective_date=date(2024, 1, 1),
+                ineffective_date=date(2025, 1, 1),
+                title=f"Pair {i} old", keyword_counts={"fire": 5},
+            )
+            CodeEditionProvisionVersion.objects.create(
+                provision=prov, version=1,
+                effective_date=date(2024, 6, 1),
+                ineffective_date=None,
+                title=f"Pair {i} new", keyword_counts={"fire": 5},
+            )
+        extra = CodeEditionProvision.objects.create(
+            edition=edition, provision_id="3.9.9.9.",
+            level=CodeEditionProvision.Level.ARTICLE, division="B",
+        )
+        CodeEditionProvisionVersion.objects.create(
+            provision=extra, version=0,
+            effective_date=date(2024, 1, 1),
+            title="Extra weak", keyword_counts={"fire": 1, "filler": 50},
+        )
+        # Set pool = max(SEARCH_CANDIDATE_LIMIT, result_cap * 2) == 10 with
+        # result_cap = 5: accessible has 11 items, accessible[:10] has 5 pairs
+        # (10 rows = 5 cards), so _limit_with_pairs keeps all 10 grouped rows.
+        monkeypatch.setattr("search.engine.orchestration.SEARCH_CANDIDATE_LIMIT", 10)
+        response = execute_search(
+            {"date": "2024-09-01", "keywords": ["fire"], "province": "ON"},
+            allowed_editions=None,
+            result_cap=5,
+            match_threshold=0.0,
+        )
+        assert response["accessible_match_count"] == 11
+        assert response["result_count"] == 10
+        assert response["cap_binds"] is True
+
 
 @pytest.mark.django_db
 class TestMatchThreshold:

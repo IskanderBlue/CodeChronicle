@@ -236,8 +236,10 @@ def execute_search(
     # count.  Those two differ for reasons that have nothing to do with the cap
     # — grouping keeps two sides of a transition and drops any third in-force
     # version — and a header that reads "77 OF 78" invites the reader to hunt
-    # for a result nothing withheld.
-    cap_binds = len(results) < len(grouped)
+    # for a result nothing withheld.  Also check whether ``accessible`` was
+    # truncated at ``pool`` before grouping, which transition pairs filling
+    # ``result_cap`` could otherwise mask.
+    cap_binds = (len(results) < len(grouped)) or (len(accessible) > pool)
 
     results = _add_source_date(results, search_date)
 

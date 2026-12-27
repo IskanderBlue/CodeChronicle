@@ -45,6 +45,7 @@ from search.prefs import resolve_match_threshold
 from search.service import run_search
 from telemetry.events import record_event
 from web.views.regulation import locked_edition_response, provenance_result
+from web.views.search import building_from
 
 #: The citation formats.  ``reference`` is the structured provenance block the
 #: band's copy button has always produced; it predates this card and is put
@@ -213,6 +214,7 @@ def results_csv(request: HttpRequest) -> HttpResponse:
         date_override=request.POST.get("date") or None,
         province_override=request.POST.get("province") or None,
         match_threshold=resolve_match_threshold(request),
+        building=building_from(request.POST),
     )
     if not result.get("success"):
         return HttpResponseBadRequest(result.get("error") or "The search failed.")

@@ -241,6 +241,86 @@ class TestTheResultsCsv:
         assert seen["date_override"] == "2007-01-01"
         assert seen["province_override"] == "ON"
         assert "match_threshold" in seen
+        assert seen["building"] == {}
+
+    def test_it_forwards_building_ranking_params_to_run_search(
+        self, client, corpus, monkeypatch
+    ):
+        seen: dict = {}
+        monkeypatch.setattr("web.views.exports.run_search", _stub_search(seen))
+        User.objects.create_user(email="bldg@example.com", password="testpass")
+        client.login(email="bldg@example.com", password="testpass")
+
+        response = client.post(
+            reverse("web:results_csv"),
+            {
+                "query": "fire",
+                "date": "2007-01-01",
+                "province": "ON",
+                "occupancy": "residential",
+                "storeys": "4",
+                "area": "1500",
+                "area_unit": "sqft",
+            },
+        )
+        assert response.status_code == 200
+        assert seen["building"]["occupancy"] == "residential"
+        assert seen["building"]["storeys"] == 4
+        assert seen["building"]["area"] == 1500.0
+        assert seen["building"]["area_unit"] == "sqft"
+
+    def test_results_partial_csv_form_includes_building_hidden_inputs(
+        self, client, corpus, monkeypatch
+    ):
+        version = CodeEditionProvisionVersion.objects.get(
+            provision__provision_id="3.2.5.7."
+        )
+        monkeypatch.setattr(
+            "web.views.search.run_search",
+            _stub_search({}, {
+                "success": True,
+                "results": [_card(version)],
+                "applicable_codes": ["OBC_2006"],
+                "parsed_params": {
+                    "date": "2007-01-01",
+                    "keywords": ["fire"],
+                    "occupancy": "residential",
+                    "storeys": 4,
+                    "area": 1500.0,
+                    "area_unit": "sqft",
+                },
+                "locked_editions": {},
+                "locked_preview": [],
+                "accessible_match_count": 1,
+                "match_threshold": 0.8,
+                "weak_matches_only": False,
+                "score_buckets": [0, 1],
+                "score_bucket_width": 0.05,
+                "close_match_count": 1,
+                "cap_binds": False,
+                "search_history_id": None,
+            }),
+        )
+        User.objects.create_user(email="partial@example.com", password="testpass")
+        client.login(email="partial@example.com", password="testpass")
+
+        response = client.post(
+            reverse("web:search_results"),
+            {
+                "query": "fire",
+                "date": "2007-01-01",
+                "province": "ON",
+                "occupancy": "residential",
+                "storeys": "4",
+                "area": "1500",
+                "area_unit": "sqft",
+            },
+        )
+        body = response.content.decode()
+        assert 'name="occupancy" value="residential"' in body
+        assert 'name="storeys" value="4"' in body
+        assert 'name="area" value="1500.0"' in body
+        assert 'name="area_unit" value="sqft"' in body
 
     def test_a_row_per_result_with_the_dates_score_and_url(
         self, client, corpus, monkeypatch

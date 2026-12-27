@@ -1,11 +1,15 @@
 from datetime import date as real_date
 from unittest.mock import MagicMock, patch
 
+import anthropic
 import pytest
 from django.test import override_settings
 
 from core.models import QueryCache
 from search.llm.llm_parser import (
+    ANTHROPIC_MAX_RETRIES,
+    ANTHROPIC_TIMEOUT_SECONDS,
+    ParserUnavailableError,
     _as_table_ref,
     extract_section_references,
     extract_table_references,
@@ -307,3 +311,136 @@ def test_llm_table_reference_survives_cache_hit():
         r2 = parse_user_query(query)
         assert r2["section_references"] == ["Table A-1"]
         assert mock_client.messages.create.call_count == 1
+        assert QueryCache.objects.get().hits == 2
+
+
+@pytest.mark.django_db
+class TestParserHardening:
+    """Timeout/retry bounds, strict tool-call validation, and error chaining."""
+
+    @pytest.fixture(autouse=True)
+    def _api_key(self, settings):
+        settings.ANTHROPIC_API_KEY = "test-key"
+
+    @staticmethod
+    def _mock_tool_payload(mock_anthropic, payload):
+        block = MagicMock()
+        block.type = "tool_use"
+        block.input = payload
+        response = MagicMock()
+        response.content = [block]
+        mock_anthropic.return_value.messages.create.return_value = response
+
+    def test_client_configured_with_timeout_and_retry_cap(self):
+        with patch("anthropic.Anthropic") as mock_anthropic:
+            mock_anthropic.return_value.messages.create.return_value = (
+                _tool_use_response("2020-01-01")
+            )
+            parse_user_query("fire safety in 2020")
+        mock_anthropic.assert_called_once_with(
+            api_key="test-key",
+            timeout=ANTHROPIC_TIMEOUT_SECONDS,
+            max_retries=ANTHROPIC_MAX_RETRIES,
+        )
+
+    @pytest.mark.parametrize(
+        "bad_payload",
+        [
+            ["not", "a", "dict"],
+            None,
+            {"keywords": ["fire"], "province": "ON"},  # missing date
+            {"date": 20200101, "keywords": ["fire"], "province": "ON"},
+            {"date": "2024-02-30", "keywords": ["fire"], "province": "ON"},
+            {"date": "today", "keywords": ["fire"], "province": "ON"},
+            {"date": "2020-01-01", "keywords": None, "province": "ON"},
+            {"date": "2020-01-01", "keywords": "fire", "province": "ON"},
+            {"date": "2020-01-01", "keywords": ["fire", 123], "province": "ON"},
+            {
+                "date": "2020-01-01",
+                "keywords": ["fire"],
+                "province": "ON",
+                "table_references": "Table A-1",
+            },
+            {
+                "date": "2020-01-01",
+                "keywords": ["fire"],
+                "province": "ON",
+                "table_references": [123],
+            },
+            {"date": "2020-01-01", "keywords": ["fire"], "province": "XX"},
+            {"date": "2020-01-01", "keywords": ["fire"], "province": 123},
+        ],
+    )
+    def test_malformed_tool_payload_raises_value_error_and_never_caches(self, bad_payload):
+        with patch("anthropic.Anthropic") as mock_anthropic:
+            self._mock_tool_payload(mock_anthropic, bad_payload)
+            with pytest.raises(ValueError) as excinfo:
+                parse_user_query("fire safety in 2020")
+        assert not isinstance(excinfo.value, ParserUnavailableError)
+        assert QueryCache.objects.count() == 0
+
+    @pytest.mark.parametrize("bad_occupancy", ["spaceship", 42])
+    def test_invalid_model_occupancy_is_ignored(self, bad_occupancy):
+        with patch("anthropic.Anthropic") as mock_anthropic:
+            self._mock_tool_payload(
+                mock_anthropic,
+                {
+                    "date": "2020-01-01",
+                    "keywords": ["fire"],
+                    "province": "ON",
+                    "occupancy": bad_occupancy,
+                },
+            )
+            result = parse_user_query("fire safety in 2020")
+        assert "occupancy" not in result
+        assert QueryCache.objects.count() == 1
+
+    def test_missing_tool_use_block_raises_value_error(self):
+        with patch("anthropic.Anthropic") as mock_anthropic:
+            response = MagicMock()
+            text_block = MagicMock()
+            text_block.type = "text"
+            response.content = [text_block]
+            mock_anthropic.return_value.messages.create.return_value = response
+            with pytest.raises(ValueError) as excinfo:
+                parse_user_query("fire safety in 2020")
+        assert not isinstance(excinfo.value, ParserUnavailableError)
+        assert QueryCache.objects.count() == 0
+
+    def test_authentication_error_suppresses_cause(self):
+        with patch("anthropic.Anthropic") as mock_anthropic:
+            mock_anthropic.return_value.messages.create.side_effect = (
+                anthropic.AuthenticationError(
+                    "bad key", response=MagicMock(status_code=401), body=None,
+                )
+            )
+            with pytest.raises(ParserUnavailableError) as excinfo:
+                parse_user_query("fire safety in 2020")
+        assert excinfo.value.__cause__ is None
+        assert excinfo.value.__suppress_context__ is True
+
+    def test_generic_api_error_chains_original_cause(self):
+        boom = RuntimeError("timeout")
+        with patch("anthropic.Anthropic") as mock_anthropic:
+            mock_anthropic.return_value.messages.create.side_effect = boom
+            with pytest.raises(ParserUnavailableError) as excinfo:
+                parse_user_query("fire safety in 2020")
+        assert excinfo.value.__cause__ is boom
+
+    def test_optional_none_fields_and_whitespace_table_refs_are_normalized(self):
+        with patch("anthropic.Anthropic") as mock_anthropic:
+            self._mock_tool_payload(
+                mock_anthropic,
+                {
+                    "date": "2020-01-01",
+                    "keywords": ["fire"],
+                    "province": None,
+                    "occupancy": None,
+                    "table_references": [" ", "Table A-1"],
+                },
+            )
+            result = parse_user_query("fire safety in 2020")
+        assert result["province"] == "ON"
+        assert "occupancy" not in result
+        assert result["section_references"] == ["Table A-1"]
+        assert QueryCache.objects.count() == 1

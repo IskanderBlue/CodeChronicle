@@ -54,6 +54,10 @@ logger = logging.getLogger(__name__)
 # Splits text into words and whitespace runs, preserving both.
 _WORD_SPACE_RE = re.compile(r"(\S+)")
 
+# Matches HTML character references (named, decimal, or hex) so highlighting
+# never wraps keywords like "amp", "times", or "reg" inside entities.
+_HTML_ENTITY_RE = re.compile(r"(&(?:#\d+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);)")
+
 _APPENDIX_REF_RE = re.compile(
     r'\(See Note (A-[\d.]+(?:\.\)?\(\d+(?:-\d+|(?:,\d+)*)\))?)\)',
     re.IGNORECASE,
@@ -103,7 +107,13 @@ def highlight_terms(html: str, terms: Iterable[str]) -> str:
         if HTML_TAG_RE.fullmatch(part):
             out.append(part)  # tag — leave untouched
         else:
-            out.append(pattern.sub(r'<mark class="match-highlight">\1</mark>', part))
+            for chunk in _HTML_ENTITY_RE.split(part):
+                if _HTML_ENTITY_RE.fullmatch(chunk):
+                    out.append(chunk)  # HTML entity — leave untouched
+                else:
+                    out.append(
+                        pattern.sub(r'<mark class="match-highlight">\1</mark>', chunk)
+                    )
     return "".join(out)
 
 

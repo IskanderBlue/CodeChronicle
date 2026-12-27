@@ -104,6 +104,23 @@ def run_search(
             "results": [],
             "not_charged": True,
         }
+    # Validate manual date override before paying for an LLM parse so bad
+    # picker/API input never incurs an Anthropic call. ``invalid_date`` lets
+    # the template point the user back at the date selector.
+    if date_override:
+        try:
+            date.fromisoformat(date_override)
+        except ValueError:
+            return {
+                "success": False,
+                "error": (
+                    f'"{date_override}" is not a valid date. Please pick a '
+                    "date with the date selector (YYYY-MM-DD) and search again."
+                ),
+                "results": [],
+                "invalid_date": date_override,
+                "not_charged": True,
+            }
     try:
         # Step 1: Parse natural language with LLM
         params = parse_user_query(query)
@@ -153,25 +170,8 @@ def run_search(
                     "search_history_id": None,
                 }
 
-        # Apply manual overrides. The date override is the one piece of raw
-        # user input that reaches the date math, so validate it here and return
-        # a specific, correctable message rather than letting
-        # ``date.fromisoformat`` raise deep in execute_search (which would
-        # surface as a cryptic "unexpected error"). ``invalid_date`` lets the
-        # template point the user back at the date selector.
+        # Apply manual overrides (date_override was validated before the LLM call).
         if date_override:
-            try:
-                date.fromisoformat(date_override)
-            except ValueError:
-                return {
-                    "success": False,
-                    "error": (
-                        f'"{date_override}" is not a valid date. Please pick a '
-                        "date with the date selector (YYYY-MM-DD) and search again."
-                    ),
-                    "results": [],
-                    "invalid_date": date_override,
-                }
             params["date"] = date_override
         if province_override:
             params["province"] = province_override

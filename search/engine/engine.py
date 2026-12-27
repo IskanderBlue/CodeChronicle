@@ -15,6 +15,7 @@ from typing import Any
 from django.db.models import Q, QuerySet
 
 from core.models import CodeEditionProvisionVersion
+from data.query_keywords import KEYWORD_SET
 from data.search_limits import SEARCH_RESULT_CAP
 from data.synonyms import SYNONYMS
 
@@ -52,7 +53,9 @@ def _expand_query_with_synonyms(query_terms: set[str]) -> set[str]:
     expanded = set(query_terms)
     for term in query_terms:
         if term in SYNONYMS:
-            expanded.update(SYNONYMS[term])
+            for syn in SYNONYMS[term]:
+                if syn in KEYWORD_SET and " " not in syn and "-" not in syn:
+                    expanded.add(syn)
     return expanded
 
 

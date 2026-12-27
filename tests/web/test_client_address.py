@@ -109,6 +109,24 @@ class TestQueryLength:
         run_search(self.LONG, user=user)
         parse.assert_called_once()
 
+    @patch("search.service.parse_user_query", side_effect=ValueError("parser ran"))
+    def test_invalid_date_override_fails_before_llm_parse(self, parse):
+        user = User.objects.create_user(email="baddate@example.com", password="pw")
+        result = run_search("fire safety", user=user, date_override="2024-02-30")
+        assert result["success"] is False
+        assert result["invalid_date"] == "2024-02-30"
+        assert result["not_charged"] is True
+        parse.assert_not_called()
+
+    def test_search_history_accepts_queries_longer_than_btree_limit(self):
+        # Regression for P1-5: the old (user, query) B-tree index crashed
+        # Postgres on TextField values > ~2,704 bytes.
+        user = User.objects.create_user(email="history@example.com", password="pw")
+        row = SearchHistory.objects.create(
+            user=user, query="a" * 4000, parsed_params={}, result_count=0,
+        )
+        assert row.pk is not None
+
     def test_the_page_shows_the_reason(self, client: Client):
         response = client.post("/search-results/", {"query": self.LONG})
         assert "characters at most" in response.content.decode()
