@@ -352,12 +352,12 @@ def collect_metrics(days: int = DEFAULT_WINDOW_DAYS) -> list[Metric]:
     locked_by_day: dict[date, int] = {}
     comp_by_day: dict[date, int] = {}
     comp_cross_by_day: dict[date, int] = {}
-    for row in event_daily_rows:
-        day = row["day"]
-        rate_limit_by_day[day] = row["rate_limit"]
-        locked_by_day[day] = row["locked"]
-        comp_by_day[day] = row["comp"]
-        comp_cross_by_day[day] = row["comp_cross"]
+    for event_row in event_daily_rows:
+        day = event_row["day"]
+        rate_limit_by_day[day] = event_row["rate_limit"]
+        locked_by_day[day] = event_row["locked"]
+        comp_by_day[day] = event_row["comp"]
+        comp_cross_by_day[day] = event_row["comp_cross"]
     event_totals = events_qs.aggregate(
         rate_limit=Count("id", filter=q_rate_limit),
         locked=Count("id", filter=q_locked),

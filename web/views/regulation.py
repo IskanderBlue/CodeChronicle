@@ -148,7 +148,7 @@ def _fallback_targets(
     else:
         qs = CodeEditionProvision.objects.filter(
             edition=reg_clause.regulation.edition, provision_id=tid,
-        )
+        ).order_by("pk")
         prov = qs.filter(division=target_div).first() or qs.first()
     versions = sorted(prov.versions.all(), key=lambda v: v.version) if prov else []
     if prov is None or not versions:
@@ -235,6 +235,7 @@ def _preload_clause_target_lookups(
                 edition=regulation.edition,
                 provision_id__in=fallback_tids,
             )
+            .order_by("pk")
             .select_related("edition__code")
             .prefetch_related("versions")
         ):
