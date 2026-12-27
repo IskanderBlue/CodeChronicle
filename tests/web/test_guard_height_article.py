@@ -32,8 +32,11 @@ it checks the corpus rather than the page.
 import json
 import re
 from datetime import date
+from io import StringIO
 
 import pytest
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.urls import reverse
 
 from core.models import (
@@ -65,6 +68,8 @@ TEXT_1997 = (
 #: Its replacement.  The article's first claim is that the 800 mm allowance is
 #: gone and the flight now reads 900 mm.
 TEXT_2006_V0 = (
+    "<p>(1) Except as provided in Sentences (2) to (4), all guards shall be not "
+    "less than 1 070 mm high.</p>"
     "<p>(2) All guards within dwelling units shall be not less than 900 mm high.</p>"
     "<p>(3) Exterior guards serving not more than one dwelling unit shall be not less "
     "than 900 mm high where the walking surface served by the guard is not more than "
@@ -525,3 +530,37 @@ class TestStructuredData:
         block = self._block(client, corpus)
         assert block["datePublished"] == PUBLISHED.isoformat()
         assert block["dateModified"] == MODIFIED.isoformat()
+
+
+@pytest.mark.django_db
+class TestVerifyGuardHeightArticleCommand:
+    """``manage.py verify_guard_height_article`` checks the corpus directly."""
+
+    def test_passes_when_all_claims_hold(self, corpus) -> None:
+        out = StringIO()
+        call_command("verify_guard_height_article", stdout=out)
+        output = out.getvalue()
+        assert "All 6 versions present" in output
+        assert "every claim in the guard-height article still holds" in output
+
+    def test_raises_command_error_when_claim_violated(self, corpus) -> None:
+        v1997 = CodeEditionProvisionVersion.objects.get(
+            provision__edition__edition_id="1997",
+            provision__provision_id="9.8.8.2.",
+            version=0,
+        )
+        v1997.html = "<p>(4) Guards for stairs shall be not less than 900 mm.</p>"
+        v1997.save(update_fields=["html"])
+
+        out = StringIO()
+        err = StringIO()
+        with pytest.raises(CommandError, match="no longer hold"):
+            call_command("verify_guard_height_article", stdout=out, stderr=err)
+        assert "no longer allows an 800 mm guard" in err.getvalue()
+
+    def test_raises_command_error_when_corpus_missing(self) -> None:
+        out = StringIO()
+        err = StringIO()
+        with pytest.raises(CommandError, match="no longer hold"):
+            call_command("verify_guard_height_article", stdout=out, stderr=err)
+        assert "is not loaded" in err.getvalue()

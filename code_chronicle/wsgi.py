@@ -14,4 +14,4 @@ application = get_wsgi_application()
 # cold production VM that load took longer than the gunicorn timeout, so each
 # worker was stopped and the site stayed down.  Load them here instead: with
 # `--preload` this runs one time, before gunicorn accepts a request.
-get_resolver().url_patterns
+_ = get_resolver().url_patterns

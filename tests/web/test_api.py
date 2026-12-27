@@ -149,9 +149,9 @@ class TestApiEndpoints:
         assert data["success"] is False
         assert data["error"] == "Query is required."
 
-    @patch("search.service.parse_user_query", autospec=False)
-    @patch("search.service.execute_search", autospec=False)
-    @patch("search.service.format_search_results", autospec=False)
+    @patch("search.service.parse_user_query", autospec=True)
+    @patch("search.service.execute_search", autospec=True)
+    @patch("search.service.format_search_results", autospec=True)
     def test_search_allows_paid_user(self, mock_format, mock_execute, mock_parse):
         """Paid users can call search API."""
         mock_parse.return_value = {
@@ -173,9 +173,9 @@ class TestApiEndpoints:
         data = response.json()
         assert data["success"] is True
 
-    @patch("search.service.parse_user_query", autospec=False)
-    @patch("search.service.execute_search", autospec=False)
-    @patch("search.service.format_search_results", autospec=False)
+    @patch("search.service.parse_user_query", autospec=True)
+    @patch("search.service.execute_search", autospec=True)
+    @patch("search.service.format_search_results", autospec=True)
     def test_search_date_province_overrides(self, mock_format, mock_execute, mock_parse):
         """date and province fields override LLM-parsed values in API search."""
         mock_parse.return_value = {"query": "fire separation", "province": "BC", "date": "2020-01-01"}
@@ -213,6 +213,53 @@ class TestApiEndpoints:
         execute_call_args = mock_execute.call_args[0][0]
         assert execute_call_args["date"] == "1995-06-01"
         assert execute_call_args["province"] == "ON"
+
+    def test_search_rejects_empty_query(self):
+        """Empty or whitespace-only query returns 400."""
+        response = self.client.post(
+            '/api/search',
+            data=json.dumps({"query": "   "}),
+            content_type="application/json",
+            headers=self.paid_headers,
+        )
+        assert response.status_code == 400
+        data = response.json()
+        assert data["success"] is False
+        assert data["error"] == "Query is required."
+
+    def test_search_rejects_malformed_json(self):
+        """Malformed JSON body returns 400 rather than 500."""
+        response = self.client.post(
+            '/api/search',
+            data="{not valid json",
+            content_type="application/json",
+            headers=self.paid_headers,
+        )
+        assert response.status_code == 400
+        data = response.json()
+        assert data["success"] is False
+        assert data["error"] == "Query is required."
+
+    @patch("search.service.parse_user_query", autospec=True)
+    def test_search_rejects_invalid_date_override(self, mock_parse):
+        """An invalid date override is rejected with 400 and names the bad value."""
+        mock_parse.return_value = {
+            "query": "fire separation",
+            "province": "ON",
+            "date": "2024-06-01",
+            "keywords": ["fire"],
+            "section_references": [],
+        }
+        response = self.client.post(
+            '/api/search',
+            data=json.dumps({"query": "fire separation", "date": "2015-13-01"}),
+            content_type="application/json",
+            headers=self.paid_headers,
+        )
+        assert response.status_code == 400
+        data = response.json()
+        assert data["success"] is False
+        assert "2015-13-01" in data["error"]
 
 
 class TestExtractSearchParams:

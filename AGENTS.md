@@ -9,7 +9,7 @@
 ### Key Commands (run inside `venv/`)
 - Install: `pip install -e ".[dev]"`
 - Run server: `python manage.py runserver`
-- Tests: `pytest` (or `pytest tests/test_search.py`)
+- Tests: `pytest -n auto` (or `pytest tests/search/test_search.py`; CCM drift tests: `pytest -m ccm`)
 - Lint: `ruff check .` (optionally `--fix`)
 - Migrations: `python manage.py migrate`, `python manage.py makemigrations`
 - Load an edition: `python manage.py load_edition --source ../CodeChronicleMapping/data/outputs`
@@ -17,7 +17,7 @@
 
 ### Architecture
 - Packages, in dependency order; each imports downward only: `shared/` (`ip`, `email`, `html`), `data/` (fixed reference data), `core/` (models, migrations, admin — nothing else), `accounts/` (access, teams, pricing, allauth adapters, signal receivers), `telemetry/` (events, insights, reading ledger), `corpus/` (permalinks, seo, subtrees, citations, sitemaps, plus `lineage/`, `verification/`, `printing/`), `search/` (`service`, `prefs`, `engine/`, `llm/`, `formatters/`), `web/` (urls, middleware, `views/`, `api/`, `templatetags/`).
-- `core/` keeps its name: `AUTH_USER_MODEL`, `DJSTRIPE_SUBSCRIBER_MODEL`, every `ForeignKey("core.X")` and 56 migrations name it. `web/urls.py` sets `app_name = "web"`, so every route is addressed as `web:<route>`.
+- `core/` keeps its name: `AUTH_USER_MODEL`, `DJSTRIPE_SUBSCRIBER_MODEL`, every `ForeignKey("core.X")` and 75+ migrations name it. `web/urls.py` sets `app_name = "web"`, so every route is addressed as `web:<route>`.
 - `web/api/`: Django Ninja API (`/api/search`, `/api/history`, `/api/codes`, `/api/health`).
 - Tests live in `tests/`, one directory per package, outside every package.
 - Flow: Rate limit -> LLM parse -> cache -> `execute_search()` (per-version in-force query across all editions of the province's code -> `score_versions()`, untruncated -> `_split_by_access()` -> `_group_transitions()` -> `_limit_with_pairs()`) -> format -> history save. The tier split precedes the display limit so a gated searcher's cards come from editions they can open, and the locked counts are exact totals, not pool size. A relevance floor (`match_threshold`, default 0.8, continuous) is applied to both sides of the split so the shown count and the Pro-teaser count are measured identically; `weak_matches_only` marks the fallback where nothing cleared it, and `close_match_count` (above the line) is not `accessible_match_count` (what's shown). The control is a line dragged across the query's own score distribution (`score_buckets` + `window.ccDatum`), not named tiers — a fixed 0.8 keeps 20/90/1 matches on three real queries, so tier names can't stay honest; it lives in a dialog opened from the "close matches" noun in the header and closes when the re-run re-renders the partial. There is no page-size preference: `SEARCH_RESULT_CAP` (100) is a constant backstop, surfaced only when `cap_binds` (computed at the trim, not by comparing rows to counts). Searcher prefs (`results_per_search`, `match_threshold`) live in `data/search_limits.py` + `search/prefs.py`. No edition-resolution step; query-term synonyms come from `data/synonyms.py` (vendored from the retired `building-code-mcp` dependency).
@@ -35,7 +35,7 @@
   unrestricted. History: `tasks/complete/free-tier-obc2006-scope.md`.
 
 ### Code Style
-- Ruff: `E,F,I,N,W`, line length 100, py312.
+- Ruff: `E,F,I,N,W,B,DJ`, line length 100, py312.
 - Typed function signatures.
 - API response: `{"success": bool, "data": {...}, "error": str|null, "meta": {...}}`.
 - Conventional commits (`feat:`, `fix:`, etc.).

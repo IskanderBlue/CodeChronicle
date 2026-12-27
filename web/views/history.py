@@ -51,7 +51,7 @@ def history(request):
     searches = list(SearchHistory.objects.filter(id__in=latest_ids).order_by("-timestamp"))
     for s in searches:
         # Attach the per-question count as a dynamic display attribute (read by
-        # history.html). Not a model field — setattr keeps that explicit.
-        setattr(s, "search_count", count_map.get(s.id, 1))
+        # history.html). Not a model field.
+        s.search_count = count_map.get(s.id, 1)  # type: ignore[attr-defined]
 
     return render(request, "history.html", {"history": searches})
