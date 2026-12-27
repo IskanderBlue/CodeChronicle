@@ -20,13 +20,13 @@ from typing import Any
 from django.db.models import F, Q
 from django.utils import timezone
 
-from core.code_names import edition_display_name
 from core.models import (
     CodeEditionProvision,
     CodeEditionProvisionVersion,
     ProvisionFetch,
     User,
 )
+from corpus.code_names import edition_display_name
 from corpus.permalinks import provision_permalink_url
 from corpus.provision_levels import CONTAINER_LEVELS
 from corpus.seo import last_governed_day

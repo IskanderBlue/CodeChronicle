@@ -34,9 +34,9 @@ from django.shortcuts import render
 from django.views.decorators.http import require_POST
 
 from accounts.access import edition_allowed
-from core.code_names import edition_display_name
 from core.models import EngagementEvent
 from corpus.citations import LEGAL, REFERENCE, REPORT, build_citations
+from corpus.code_names import edition_display_name
 from corpus.lineage.compare import parse_version_ref, resolve_version_ref
 from corpus.permalinks import provision_permalink_url, provision_print_url
 from corpus.seo import site_origin

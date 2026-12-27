@@ -1,4 +1,4 @@
-"""Unit tests for the note display-tier grouping (``core.provision_notes``).
+"""Unit tests for the note display-tier grouping (``data.provision_notes``).
 
 Classification (emission site → kind) lives in CCM (impl-139); CodeChronicle
 only validates the loaded ``{kind, text[, scope]}`` shape, gates anomaly/noise
@@ -7,7 +7,7 @@ kinds at load, and maps the remaining kinds to display tiers.
 
 import pytest
 
-from core.provision_notes import group_notes, normalize_loaded_notes
+from data.provision_notes import group_notes, normalize_loaded_notes
 
 
 class TestNormalizeLoadedNotes:

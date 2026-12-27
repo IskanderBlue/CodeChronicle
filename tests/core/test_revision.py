@@ -16,9 +16,9 @@ from core.models import (
     Regulation,
     User,
 )
-from core.regulation_citation import legal_regulation_citation, regulation_citation
 from corpus.citations import build_citations
 from corpus.seo import base_regulation
+from data.regulation_citation import legal_regulation_citation, regulation_citation
 from web.views.regulation import provenance_result
 
 

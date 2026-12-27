@@ -1,8 +1,8 @@
-"""The name of a regulation in a template (:mod:`core.regulation_citation`)."""
+"""The name of a regulation in a template (:mod:`data.regulation_citation`)."""
 
 from django import template
 
-from core.regulation_citation import regulation_citation
+from data.regulation_citation import regulation_citation
 
 register = template.Library()
 

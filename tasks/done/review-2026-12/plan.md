@@ -1,7 +1,7 @@
 # Codebase Review Plan — December 2026
 
 **Scope:** Security, code quality, performance, correctness, and ease of maintenance across CodeChronicle.
-**Directory:** `tasks/review-2026-12/`
+**Directory:** `tasks/done/review-2026-12/`
 
 ## Planned Artifacts
 
@@ -39,12 +39,22 @@ Partition by concern and bounded directory slice so each reviewer stays sharp (~
 - [x] Deduplicate findings across specialists.
 - [x] Independently verify every `P0` / `P1` finding directly against the source files to eliminate false positives (all 14 P1s verified).
 - [x] Write `findings-report.md` grouped by severity (`P0`–`P3`) and proposed PR-sized remediation slices.
-- [ ] **Stop and review with the user before making any code edits.**
+- [x] **Stop and review with the user before making any code edits.**
 
-### Stage 3 — Remediation & Independent Diff Review (User-Approved Slices)
+### Stage 3 — Remediation & Independent Diff Review (User-Approved Slices) — DONE
 For each approved remediation slice:
 - **Implementer** applies surgical fixes, adds/updates tests, and runs `pytest`, `ruff`, and `mypy`.
 - **Fresh Reviewer** audits only the `git diff` + surrounding context with no shared bias from the implementer.
+
+**Slice Progress (all merged to `main`):**
+- [x] **Slice 1** (Security, Gating & CI) — PR #13 merged (`42ead10`)
+- [x] **Slice 2** (Billing, Teams & Stripe Integrity) — PR #14 merged (`e8cf30f`)
+- [x] **Slice 5** (Corpus, Loaders & Asset Sync Integrity) — PR #15 merged (`0bf335d`)
+- [x] **Slice 3** (LLM Guards, Query Bounds & Search Correctness) — PR #16 merged (`c13c520`, migration `0076`)
+- [x] **Slice 4** (Search, Formatter, Regulation & Telemetry Performance) — PR #17 merged (`f10c9e3`, migration `0077`)
+- [x] **Slice 6** (Infra Hardening, Rate-Limit Concurrency & Audit Cascades) — PR #18 merged (`2d7b432`, migration `0078`)
+- [x] **Slice 7a** (Test DX `pytest-xdist`, `ccm` Marker, Ruff `B`/`DJ`, Command Tests & Doc Fixes) — PR #19 merged (`8e88e9f`)
+- [x] **Slice 7b** (800-Line Ceiling, `core/` Purity & File Splits) — completed on `main` (all 8 >800-line files split, 0 grandfathered files, `tests/structure/test_file_size.py`, `1,947 passed`)
 
 **Candidate structural item for Stage 3:**
 - Adopt CCM's 800-line file-size limit (`tests/structure/` enforcement test + standing instructions in `AGENTS.md`/`CLAUDE.md` to split along real domain boundaries rather than shaving lines). Current >800-line app files: `data/keywords.py` (7,173 — static data, likely exempt), `core/models.py` (2,903), `corpus/management/commands/load_edition.py` (1,777), `web/views/regulation.py` (1,535), `corpus/permit_check.py` (1,511), `search/formatters/formatters.py` (1,466), `web/views/search.py` (1,181), `telemetry/insights.py` (891).

@@ -17,8 +17,8 @@ from core.models import (
     CodeEditionProvisionVersion,
     TransitionRule,
 )
-from core.regulation_citation import regulation_citation
 from corpus.permalinks import provision_permalink_url
+from data.regulation_citation import regulation_citation
 
 
 @dataclass(frozen=True)

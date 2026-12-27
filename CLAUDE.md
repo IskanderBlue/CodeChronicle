@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository. See `AGENTS.md` for general repository rules that apply to all agents (including code style and the 800-line module ceiling).
 
 ## Project Overview
 

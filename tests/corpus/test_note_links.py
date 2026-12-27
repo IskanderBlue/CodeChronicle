@@ -6,8 +6,8 @@ import pytest
 from django.template.loader import render_to_string
 
 from core.models import Code, CodeEdition, CodeEditionProvision, CodeEditionProvisionVersion
-from core.provision_notes import normalize_loaded_notes
 from corpus.permalinks import provision_permalink_url
+from data.provision_notes import normalize_loaded_notes
 
 TEXT = "Prints <b>. Table A-12 of the 1986 Building Code has X."
 WORDS = "Table A-12 of the 1986 Building Code"

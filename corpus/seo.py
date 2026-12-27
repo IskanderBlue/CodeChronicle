@@ -40,13 +40,13 @@ from django.http import HttpRequest
 from django.urls import reverse
 from django.utils.safestring import SafeString, mark_safe
 
-from core.code_names import get_code_display_name
 from core.models import (
     CodeEdition,
     CodeEditionProvision,
     CodeEditionProvisionVersion,
     Regulation,
 )
+from corpus.code_names import get_code_display_name
 from corpus.permalinks import provision_permalink_url
 
 #: Longest description we emit. Search engines truncate around 155-160

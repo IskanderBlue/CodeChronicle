@@ -2,7 +2,7 @@
 The reader-facing name of each code system.
 
 Data only, and Django-free, like the rest of ``config``.  The lookups that
-prefer the ``Code`` row live in :mod:`core.code_names`.
+prefer the ``Code`` row live in :mod:`corpus.code_names`.
 """
 
 #: The name a reader would use for each code system.

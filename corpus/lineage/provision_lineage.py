@@ -60,9 +60,9 @@ from core.models import (
     ProvisionDisposition,
     ProvisionMapping,
 )
-from core.regulation_citation import regulation_citation
 from corpus.lineage.subject_walk import in_force, version_before_move
 from corpus.permalinks import provision_permalink_url
+from data.regulation_citation import regulation_citation
 
 # Direction states (template-comparable strings).
 LINKED = "linked"

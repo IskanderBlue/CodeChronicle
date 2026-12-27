@@ -50,11 +50,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 
-from core.code_names import get_code_display_name
 from core.models import CodeEdition, CodeEditionProvision, CodeEditionProvisionVersion
-from core.regulation_citation import legal_regulation_citation
+from corpus.code_names import get_code_display_name
 from corpus.permalinks import provision_permalink_url
 from corpus.seo import base_regulation, effective_window, last_governed_day
+from data.regulation_citation import legal_regulation_citation
 
 #: The three formats, in the order the control offers them.  ``kind`` is what
 #: the engagement event records, so the 60-day review can retire one.

@@ -36,6 +36,7 @@
 
 ### Code Style
 - Ruff: `E,F,I,N,W,B,DJ`, line length 100, py312.
+- **800-line module ceiling** (`tests/structure/test_file_size.py`): every hand-written Python module in the app packages, `code_chronicle/`, and `scripts/` must stay at or under 800 physical lines (`migrations/` and generated `data/keywords.py` are exempt). When a file approaches 800 lines, split it along a real domain seam — do not shave blank lines, shorten docstrings, or move a single trivial helper just to sneak back under.
 - Typed function signatures.
 - API response: `{"success": bool, "data": {...}, "error": str|null, "meta": {...}}`.
 - Conventional commits (`feat:`, `fix:`, etc.).

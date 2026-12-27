@@ -29,7 +29,7 @@ from typing import Any
 
 from ninja import Schema
 
-from core.code_names import edition_display_name
+from corpus.code_names import edition_display_name
 from corpus.permalinks import provision_permalink_url
 from corpus.seo import last_governed_day
 from corpus.transition_rules import RuleNotice

@@ -17,8 +17,8 @@ from core.models import (
     RegClause,
     Regulation,
 )
-from core.provision_notes import group_notes
 from corpus.lineage.provision_lineage import LineageDirection, LineageLink
+from data.provision_notes import group_notes
 
 ELAWS_SAMPLE = (
     '<p class="Psection-e">2.2.1.1. Objectives</p>'

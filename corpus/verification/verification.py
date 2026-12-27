@@ -33,7 +33,7 @@ from datetime import date, timedelta
 from typing import Any, Literal, NamedTuple, TypedDict
 
 from core.models import CodeEditionProvisionVersion, Consolidation, Regulation
-from core.regulation_citation import regulation_citation
+from data.regulation_citation import regulation_citation
 
 # ── The render contract (consumed by templates/partials/_attestation_rail.html) ──
 # ``from``/``to``/``until`` are reserved words in Python, so the geometry keys use
