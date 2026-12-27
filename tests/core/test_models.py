@@ -4,12 +4,15 @@ import pytest
 from django.utils import timezone
 
 from core.models import (
+    ApiKey,
     Code,
     CodeEdition,
     CodeEditionProvision,
     CodeEditionProvisionVersion,
     CodeEditionProvisionVersionRegClause,
     CorpusCurrency,
+    EngagementEvent,
+    ProvisionFetch,
     RegClause,
     Regulation,
     SearchHistory,
@@ -46,6 +49,43 @@ class TestSearchHistory:
         )
         assert entry.user is None
         assert entry.ip_address == "127.0.0.1"
+
+    def test_user_delete_preserves_audit_rows_and_cascades_provision_fetch(self):
+        """Deleting a user sets user=None on SearchHistory, EngagementEvent, and
+        ApiKey while cascading ProvisionFetch per the retention policy."""
+        history = SearchHistory.objects.create(
+            user=self.user,
+            query="guards",
+            parsed_params={"keywords": ["guards"]},
+            result_count=1,
+        )
+        event = EngagementEvent.objects.create(
+            user=self.user,
+            event_type=EngagementEvent.EventType.PROVISION_VERSION_VIEW,
+            object_type="CodeEditionProvisionVersion",
+            object_id=42,
+        )
+        api_key, _ = ApiKey.generate(self.user, "audit-key")
+        fetch = ProvisionFetch.objects.create(
+            user=self.user,
+            code_edition="OBC_2012",
+            division="B",
+            provision_id="9.8.8.1.",
+            version=0,
+            source=ProvisionFetch.Source.WEB,
+        )
+
+        self.user.delete()
+
+        history.refresh_from_db()
+        event.refresh_from_db()
+        api_key.refresh_from_db()
+        assert history.user is None
+        assert event.user is None
+        assert api_key.user is None
+        assert api_key.is_active is False
+        assert "audit-key" in str(api_key)
+        assert not ProvisionFetch.objects.filter(pk=fetch.pk).exists()
 
 
 @pytest.mark.django_db

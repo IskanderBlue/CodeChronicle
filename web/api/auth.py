@@ -18,6 +18,7 @@ from datetime import timedelta
 from typing import cast
 
 from coloured_logger import Logger
+from django.core.cache import cache
 from django.http import HttpRequest, HttpResponse
 from django.utils import timezone
 
@@ -96,7 +97,9 @@ def resolve_key(token: str) -> ApiKey | None:
     control an operator reaches for when a key leaks, so it has to act at once.
     """
     candidates = ApiKey.objects.filter(
-        lookup=token[: ApiKey.LOOKUP_LENGTH], revoked_at__isnull=True
+        lookup=token[: ApiKey.LOOKUP_LENGTH],
+        revoked_at__isnull=True,
+        user__isnull=False,
     ).select_related("user")
     digest = ApiKey.hash_token(token)
     for key in candidates:
@@ -144,7 +147,7 @@ def require_api_key(request):
         }
 
     key = resolve_key(token)
-    if key is None:
+    if key is None or key.user is None:
         return 401, {
             "success": False,
             "results": [],
@@ -220,10 +223,16 @@ def apply_search_throttle(request: HttpRequest, response: HttpResponse):
         user=user, source=SearchHistory.Source.API
     ).latest("timestamp")
     remaining = delay - (timezone.now() - last.timestamp).total_seconds()
+    pace_seconds = math.ceil(delay)
     if remaining <= 0:
-        return None
-
-    wait = math.ceil(remaining)
+        # Atomically reserve the pacing slot before SearchHistory is written so
+        # concurrent requests from the same account cannot slip past the gap.
+        pace_key = f"api-search-pace:{user.pk}"
+        if cache.add(pace_key, 1, timeout=pace_seconds):
+            return None
+        wait = pace_seconds
+    else:
+        wait = math.ceil(remaining)
     logger.info(
         "Throttling API search for %s: %s used today, retry after %ss",
         user.email,

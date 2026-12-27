@@ -7,6 +7,7 @@ from django.test import Client
 
 from core.models import EngagementEvent, User
 from search.llm.llm_parser import ParserUnavailableError
+from web.failed_searches import failed_searches_today, record_outcome
 
 READER = "203.0.113.7"
 PARSER = "search.service.parse_user_query"
@@ -72,3 +73,25 @@ class TestFailedSearches:
         client.force_login(User.objects.create_user(email="a@example.com", password="pw"))
         with patch(PARSER, side_effect=ValueError("no keywords")):
             assert {self._search(client, f"n{i}") for i in range(5)} == {200}
+
+    def test_record_outcome_uses_atomic_add_and_incr_without_cache_set(self):
+        """Failed-search counts use atomic cache.add/incr, never read-modify-write set."""
+        ip = "203.0.113.99"
+        with patch("web.failed_searches.cache.set") as mock_set:
+            record_outcome(ip, "bad 1", "", {"search_history_id": None})
+            record_outcome(ip, "bad 1", "", {"search_history_id": None})
+            record_outcome(
+                ip,
+                "out of range",
+                "1850-01-01",
+                {"search_history_id": None, "parsed_params": {"date": "1850-01-01"}},
+            )
+            record_outcome(
+                ip,
+                "out of range",
+                "1850-01-01",
+                {"search_history_id": None, "parsed_params": {"date": "1850-01-01"}},
+            )
+
+        mock_set.assert_not_called()
+        assert failed_searches_today(ip) == 3

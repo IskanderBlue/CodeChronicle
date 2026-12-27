@@ -140,6 +140,24 @@ SECURE_BROWSER_XSS_FILTER = True
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = 'DENY'
 
+# Security headers emitted by web.middleware.SecurityHeadersMiddleware.
+# Report-Only CSP allows auditing third-party script/font/frame origins in
+# production before switching to enforcement.
+CONTENT_SECURITY_POLICY_REPORT_ONLY = "; ".join([
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline' 'unsafe-eval' "
+    "https://static.cloudflareinsights.com https://challenges.cloudflare.com",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com data:",
+    "img-src 'self' data:",
+    "connect-src 'self' https://cloudflareinsights.com https://challenges.cloudflare.com",
+    "frame-src https://challenges.cloudflare.com",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "frame-ancestors 'none'",
+])
+PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=()"
+
 # allauth counts login, signup and reset attempts for each address.  Every
 # request reaches gunicorn from nginx, so without this header all visitors share
 # the address 127.0.0.1 and one bot can use up everybody's logins.  See

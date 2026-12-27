@@ -343,9 +343,9 @@ class SearchHistory(models.Model):
 
     user = models.ForeignKey(
         User,
-        on_delete=models.CASCADE,
+        on_delete=models.SET_NULL,
         related_name="searches",
-        null=True,  # Allow anonymous searches
+        null=True,  # Allow anonymous searches and preserve history on user deletion
         blank=True,
     )
     ip_address = models.GenericIPAddressField(null=True, blank=True)
@@ -452,9 +452,9 @@ class EngagementEvent(models.Model):
 
     user = models.ForeignKey(
         User,
-        on_delete=models.CASCADE,
+        on_delete=models.SET_NULL,
         related_name="engagement_events",
-        null=True,  # Anonymous engagement
+        null=True,  # Anonymous engagement and preserve telemetry on user deletion
         blank=True,
     )
     ip_address = models.GenericIPAddressField(null=True, blank=True)
@@ -757,8 +757,9 @@ class ApiKey(models.Model):
     right one, which is better than a create that fails on a collision.
     """
 
-    # Auto pk, plugin-only — declared for Pyright.
+    # Auto pk + FK id-shadow, plugin-only — declared for Pyright.
     id: int
+    user_id: int | None
 
     #: Every token starts with this.  A fixed prefix makes a leaked key
     #: recognisable in a log or a paste, and is what a secret scanner matches.
@@ -768,8 +769,10 @@ class ApiKey(models.Model):
 
     user = models.ForeignKey(
         User,
-        on_delete=models.CASCADE,
+        on_delete=models.SET_NULL,
         related_name="api_keys",
+        null=True,
+        blank=True,
     )
     # What the key is for, in the holder's own words.  A key nobody can name
     # is a key nobody dares revoke.
@@ -791,7 +794,8 @@ class ApiKey(models.Model):
         indexes = [models.Index(fields=["user", "created_at"])]
 
     def __str__(self) -> str:
-        return f"{self.user.email}: {self.name}"
+        who = self.user.email if self.user else "deleted-user"
+        return f"{who}: {self.name}"
 
     @staticmethod
     def hash_token(token: str) -> str:
@@ -812,7 +816,7 @@ class ApiKey(models.Model):
 
     @property
     def is_active(self) -> bool:
-        return self.revoked_at is None
+        return self.revoked_at is None and self.user_id is not None
 
     def revoke(self) -> None:
         """Stop the key working.
@@ -889,6 +893,13 @@ class ProvisionFetch(models.Model):
 
     This is a record to read, not an alarm and not a limit.  Nothing here
     refuses a request.
+
+    **Retention policy (``on_delete=CASCADE``):** intentionally cascades on
+    account deletion for GDPR/erasure compliance.  Unlike ``SearchHistory``,
+    ``EngagementEvent``, and ``ApiKey`` (which preserve anonymized audit rows
+    via ``SET_NULL``), ``ProvisionFetch`` is a per-account reading-coverage
+    ledger enforced by ``UniqueConstraint(fields=["user", ...])`` whose rows
+    have no meaning once the account is erased.
     """
 
     # Auto pk + FK id-shadow, plugin-only — declared for Pyright.

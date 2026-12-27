@@ -1,8 +1,11 @@
 """
-Rate limiting middleware for search API, and the re-acceptance wall.
+Rate limiting middleware for search API, security headers, and the re-acceptance wall.
 """
 
+import secrets
+
 from django.conf import settings
+from django.core.cache import cache
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -16,6 +19,23 @@ from telemetry.events import record_event
 from web.failed_searches import failed_searches_today
 
 
+class SecurityHeadersMiddleware:
+    """Attach configured Content-Security-Policy-Report-Only and Permissions-Policy headers."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        response = self.get_response(request)
+        csp_report_only = getattr(settings, "CONTENT_SECURITY_POLICY_REPORT_ONLY", "")
+        if csp_report_only and "Content-Security-Policy-Report-Only" not in response:
+            response["Content-Security-Policy-Report-Only"] = csp_report_only
+        permissions_policy = getattr(settings, "PERMISSIONS_POLICY", "")
+        if permissions_policy and "Permissions-Policy" not in response:
+            response["Permissions-Policy"] = permissions_policy
+        return response
+
+
 class RateLimitMiddleware:
     """
     Enforce rate limits on search API endpoints.
@@ -25,17 +45,56 @@ class RateLimitMiddleware:
     - Authenticated users: Unlimited
     """
 
+    #: Seconds an in-flight anonymous search reservation lives in cache if the
+    #: worker dies before the ``finally`` block can release it.
+    INFLIGHT_TIMEOUT_SECONDS = 60
+
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
         # Only apply to write search endpoints.
         if request.method == "POST" and self._is_limited_search_path(request.path):
+            inflight_key = self._inflight_key_for_request(request)
+            if inflight_key is not None:
+                token = secrets.token_hex(8)
+                if not cache.add(inflight_key, token, timeout=self.INFLIGHT_TIMEOUT_SECONDS):
+                    return self._build_rate_limit_response(
+                        request,
+                        {
+                            "error": (
+                                "A search is already in progress. "
+                                "Please wait a moment and try again."
+                            ),
+                            "login_url": "/accounts/login/",
+                            "signup_url": "/accounts/signup/",
+                        },
+                        status_code=429,
+                    )
+                try:
+                    error_response = self.check_rate_limit(request)
+                    if error_response:
+                        return error_response
+                    return self.get_response(request)
+                finally:
+                    if cache.get(inflight_key) == token:
+                        cache.delete(inflight_key)
+
             error_response = self.check_rate_limit(request)
             if error_response:
                 return error_response
 
         return self.get_response(request)
+
+    def _inflight_key_for_request(self, request) -> str | None:
+        """Cache key reserving an in-flight search slot for an anonymous IP."""
+        user = getattr(request, "user", None)
+        if user is not None and getattr(user, "is_authenticated", False):
+            return None
+        ip = self.get_client_ip(request)
+        if not ip:
+            return None
+        return f"rate-limit-inflight:{visitor_range(ip)[0]}"
 
     def _is_limited_search_path(self, path: str) -> bool:
         """Return True for UI endpoints that execute a new search."""

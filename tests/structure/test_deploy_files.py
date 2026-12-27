@@ -96,3 +96,31 @@ def test_checkout_steps_disable_credential_persistence() -> None:
     assert len(checkouts) == 2
     for step in checkouts:
         assert step.get("with", {}).get("persist-credentials") is False
+
+
+def test_gunicorn_bind_defaults_to_loopback_and_compose_overrides_it() -> None:
+    entrypoint = (ROOT / "scripts/entrypoint.sh").read_text("utf-8")
+    assert '--bind "${GUNICORN_BIND:-127.0.0.1:8000}"' in entrypoint
+
+    compose = yaml.safe_load((ROOT / "docker-compose.prod.yml").read_text("utf-8"))
+    web_env = compose["services"]["web"]["environment"]
+    assert "GUNICORN_BIND=0.0.0.0:8000" in web_env
+
+
+def test_nginx_hardening_and_cloudflare_origin_restrictions() -> None:
+    conf = (ROOT / "nginx/nginx.conf").read_text("utf-8")
+    assert "server_tokens off;" in conf
+    assert "ssl_protocols TLSv1.2 TLSv1.3;" in conf
+    assert "client_max_body_size 10m;" in conf
+    assert "real_ip_header CF-Connecting-IP;" in conf
+    assert "set_real_ip_from 173.245.48.0/20;" in conf
+    assert "set_real_ip_from 2400:cb00::/32;" in conf
+    assert "geo $realip_remote_addr $is_cloudflare {" in conf
+    assert "173.245.48.0/20 1;" in conf
+    assert "2400:cb00::/32 1;" in conf
+    assert "if ($is_cloudflare = 0)" in conf
+    assert "return 403;" in conf
+    assert "deny all;" not in conf
+    assert "ssl_client_certificate" in conf
+    assert "ssl_verify_client on" in conf
+    assert 'Permissions-Policy "camera=(), microphone=(), geolocation=()"' in conf

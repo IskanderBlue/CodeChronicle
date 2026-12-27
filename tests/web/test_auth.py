@@ -261,6 +261,35 @@ class TestTheDailyAllowance:
         assert response.status_code == 200
         assert ran
 
+    def test_concurrent_throttled_request_before_history_write_is_rejected(self, monkeypatch):
+        """Once the pacing window opens, only one request may claim the slot
+        before SearchHistory is written."""
+        self._fill(API_SEARCHES_BEFORE_THROTTLE)
+        self._last_search_was(API_THROTTLE_STEP_SECONDS)
+
+        first, first_ran = self._search(monkeypatch)
+        # fake_run_search writes no SearchHistory row, mimicking a second
+        # request arriving concurrently before the first completes.
+        second, second_ran = self._search(monkeypatch)
+
+        assert first.status_code == 200
+        assert first_ran
+        assert second.status_code == 429
+        assert not second_ran
+        assert second["Retry-After"] == str(int(API_THROTTLE_STEP_SECONDS))
+
+    def test_orphaned_api_key_cannot_authenticate(self):
+        """Deleting the owning user preserves the ApiKey audit row with
+        user=None, and that key must never authenticate."""
+        self.user.delete()
+        self.key.refresh_from_db()
+        assert self.key.user is None
+
+        response = self.client.get("/api/codes", headers=self.headers)
+
+        assert response.status_code == 401
+        assert response.json()["success"] is False
+
     def test_a_retry_that_comes_too_soon_does_not_extend_the_wait(self, monkeypatch):
         self._fill(API_SEARCHES_BEFORE_THROTTLE)
 
