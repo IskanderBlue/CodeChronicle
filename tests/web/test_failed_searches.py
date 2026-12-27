@@ -35,10 +35,21 @@ class TestFailedSearches:
         with patch(PARSER, side_effect=ValueError("no keywords")):
             assert [self._search(client, "same") for _ in range(4)][-1] == 429
 
-    def test_a_parse_that_ends_in_a_bad_date_counts(self, client):
-        parsed = {"keywords": ["fire"], "date": "2010-06-01", "province": "ON"}
-        with patch(PARSER, side_effect=lambda query: dict(parsed)):
+    def test_a_bad_date_override_stops_before_the_parser_and_does_not_count(self, client):
+        with patch(PARSER, side_effect=AssertionError("parser should not run")) as parse:
             codes = [self._search(client, f"q{i}", date="never") for i in range(4)]
+        assert codes == [200, 200, 200, 200]
+        assert parse.call_count == 0
+
+    def test_a_parse_that_ends_in_a_bad_date_counts(self, client, settings):
+        settings.ANTHROPIC_API_KEY = "test-key"
+        with patch("anthropic.Anthropic") as mock_anthropic:
+            tool_block = type("Block", (), {
+                "type": "tool_use",
+                "input": {"date": "never", "keywords": ["fire"], "province": "ON"},
+            })()
+            mock_anthropic.return_value.messages.create.return_value.content = [tool_block]
+            codes = [self._search(client, f"q{i}") for i in range(4)]
         assert codes == [200, 200, 200, 429]
 
     def test_a_reload_of_one_out_of_range_question_counts_once(self, client):

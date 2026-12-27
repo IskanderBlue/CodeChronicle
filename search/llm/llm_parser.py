@@ -351,13 +351,15 @@ def parse_user_query(query: str) -> Dict[str, Any]:
 
             # Validate date before caching so a malformed model date can never
             # poison QueryCache and break subsequent searches in execute_search.
+            # Raise ValueError (not ParserUnavailableError) because the parse
+            # already ran and must still count against the anonymous failure cap.
             raw_date = params.get("date")
             if not isinstance(raw_date, str):
-                raise ParserUnavailableError("LLM returned a missing or non-string date.")
+                raise ValueError("LLM returned a missing or non-string date.")
             try:
                 parsed_date = datetime.date.fromisoformat(raw_date)
             except ValueError as err:
-                raise ParserUnavailableError(
+                raise ValueError(
                     f"LLM returned an invalid date: {raw_date!r}."
                 ) from err
             params["date"] = parsed_date.isoformat()
@@ -386,14 +388,11 @@ def parse_user_query(query: str) -> Dict[str, Any]:
                     f"LLM returned an invalid province: {raw_province!r}."
                 )
 
-            # Validate optional occupancy against allowed code occupancies.
+            # Drop any unrecognized occupancy instead of failing the search;
+            # occupancy is an optional ranking hint.
             raw_occupancy = params.get("occupancy")
-            if raw_occupancy is None:
+            if not isinstance(raw_occupancy, str) or raw_occupancy not in _VALID_OCCUPANCIES:
                 params.pop("occupancy", None)
-            elif not isinstance(raw_occupancy, str) or raw_occupancy not in _VALID_OCCUPANCIES:
-                raise ParserUnavailableError(
-                    f"LLM returned an invalid occupancy: {raw_occupancy!r}."
-                )
 
             # Validate the model's keywords against the corpus words, then put
             # the reader's own words back in front of them.  The union is what

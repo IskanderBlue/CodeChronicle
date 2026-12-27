@@ -9,10 +9,7 @@ from django.contrib.auth.models import AnonymousUser
 from django.test import Client, RequestFactory
 
 from core.models import EngagementEvent, SearchHistory, User
-from data.search_limits import (
-    ANONYMOUS_QUERY_MAX_CHARS,
-    AUTHENTICATED_QUERY_MAX_CHARS,
-)
+from data.search_limits import ANONYMOUS_QUERY_MAX_CHARS
 from search.service import run_search
 from shared.ip import extract_client_ip, visitor_range
 from web.api.views import BEACON_CONTEXT_MAX_CHARS
@@ -110,22 +107,6 @@ class TestQueryLength:
     def test_an_account_may_send_a_long_query(self, parse):
         user = User.objects.create_user(email="long@example.com", password="pw")
         run_search(self.LONG, user=user)
-        parse.assert_called_once()
-
-    @patch("search.service.parse_user_query", side_effect=ValueError("parser ran"))
-    def test_an_account_query_over_authenticated_limit_never_reaches_the_parser(self, parse):
-        user = User.objects.create_user(email="too-long@example.com", password="pw")
-        over = "x" * (AUTHENTICATED_QUERY_MAX_CHARS + 1)
-        result = run_search(over, user=user)
-        assert result["success"] is False
-        assert result["not_charged"] is True
-        assert str(AUTHENTICATED_QUERY_MAX_CHARS) in result["error"]
-        parse.assert_not_called()
-
-    @patch("search.service.parse_user_query", side_effect=ValueError("parser ran"))
-    def test_the_authenticated_limit_itself_is_allowed(self, parse):
-        user = User.objects.create_user(email="at-limit@example.com", password="pw")
-        run_search("x" * AUTHENTICATED_QUERY_MAX_CHARS, user=user)
         parse.assert_called_once()
 
     @patch("search.service.parse_user_query", side_effect=ValueError("parser ran"))

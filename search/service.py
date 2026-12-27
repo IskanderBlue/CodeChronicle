@@ -14,7 +14,6 @@ from core.models import CorpusCurrency, SearchHistory
 from data.part_applicability import DEFAULT_AREA_UNIT, Building, coerce_building
 from data.search_limits import (
     ANONYMOUS_QUERY_MAX_CHARS,
-    AUTHENTICATED_QUERY_MAX_CHARS,
     CLOSE_MATCH_THRESHOLD,
     coerce_match_threshold,
 )
@@ -101,17 +100,6 @@ def run_search(
                 f"Without an account, a search can have {ANONYMOUS_QUERY_MAX_CHARS} "
                 f"characters at most, and this one has {len(query)}. Make it "
                 "shorter, or sign in to search with the full text."
-            ),
-            "results": [],
-            "not_charged": True,
-        }
-    if user is not None and len(query) > AUTHENTICATED_QUERY_MAX_CHARS:
-        return {
-            "success": False,
-            "error": (
-                f"A search can have {AUTHENTICATED_QUERY_MAX_CHARS} characters "
-                f"at most, and this one has {len(query)}. Shorten the query "
-                "and try again."
             ),
             "results": [],
             "not_charged": True,

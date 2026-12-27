@@ -18,11 +18,6 @@ SEARCH_RESULT_CAP = 100
 #: language-model parse, and the cost grows with the text.
 ANONYMOUS_QUERY_MAX_CHARS = 500
 
-#: Hard ceiling on query length for signed-in and API callers.  Still leaves
-#: room for a full multi-sentence question while bounding LLM token cost and
-#: keeping rows well inside database limits.
-AUTHENTICATED_QUERY_MAX_CHARS = 2000
-
 #: Relevance floor below which a match isn't reported as a *close* match.
 #:
 #: Chosen against the real corpus (2026-07-28) rather than picked round.  Top
