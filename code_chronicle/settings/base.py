@@ -169,8 +169,8 @@ R2_ENDPOINT_URL = os.environ.get("R2_ENDPOINT_URL", "") or (
 )
 
 # Off-host encrypted DB backups (manage.py backup_userdata — see
-# docs/security/disaster-recovery-plan.md §7).  A *separate* bucket from the
-# public assets one is strongly preferred; falls back to R2_BUCKET if unset.
+# docs/security/disaster-recovery-plan.md §7).  Requires its own dedicated
+# bucket (never falls back to the public assets bucket).
 # BACKUP_AGE_RECIPIENT is an age *public* key ("age1…") — the backup box
 # encrypts to it but never holds the private key, which stays offline for restore.
 R2_BACKUP_BUCKET = os.environ.get("R2_BACKUP_BUCKET", "")
@@ -375,6 +375,7 @@ RATE_LIMIT_ANONYMOUS_FAILED = 3
 # below; Pro (active subscription or pro_courtesy) is unrestricted.
 # Canonical edition names (CodeEdition.code_name, e.g. "OBC_2006") in the
 # free scope.  Env-backed so the free window can widen without a deploy.
+
 # ===================
 # Signup notice (accounts.signals.signup_notice)
 # ===================
@@ -408,3 +409,10 @@ FREE_TIER_CODE_NAMES = [
     for name in os.environ.get("FREE_TIER_CODE_NAMES", "OBC_2006").split(",")
     if name.strip()
 ]
+
+
+# ===================
+# Email
+# ===================
+# Cap outbound SMTP socket operations so a stalled relay cannot tie up a worker.
+EMAIL_TIMEOUT = 10

@@ -1,4 +1,5 @@
 from datetime import date
+from unittest.mock import patch
 
 import pytest
 
@@ -10,6 +11,8 @@ from core.models import (
     ProvinceCode,
 )
 from search.engine import execute_search
+from search.llm.llm_parser import ParserUnavailableError
+from search.service import run_search
 
 
 def _create_obc_fixtures():
@@ -120,3 +123,39 @@ def test_execute_search_no_codes():
 
     assert response["results"] == []
     assert response["result_count"] == 0
+
+
+class TestRunSearchErrorSanitization:
+    @patch("search.service.parse_user_query")
+    def test_parser_unavailable_error_is_sanitized(self, mock_parse):
+        mock_parse.side_effect = ParserUnavailableError(
+            "ANTHROPIC_API_KEY rejected: sk-ant-secret-key"
+        )
+        result = run_search("fire separation")
+
+        assert result["success"] is False
+        assert result["not_charged"] is True
+        assert result["error"] == "Search is temporarily unavailable. Please try again."
+        assert "sk-ant-secret-key" not in result["error"]
+        assert "ANTHROPIC_API_KEY" not in result["error"]
+
+    @patch("search.service.parse_user_query")
+    def test_unexpected_exception_is_sanitized(self, mock_parse):
+        mock_parse.side_effect = RuntimeError("db connection failed on 10.0.0.5")
+        result = run_search("fire separation")
+
+        assert result["success"] is False
+        assert (
+            result["error"]
+            == "An unexpected error occurred while searching. Please try again."
+        )
+        assert "10.0.0.5" not in result["error"]
+
+    @patch("search.service.parse_user_query")
+    def test_user_facing_value_error_is_preserved(self, mock_parse):
+        mock_parse.side_effect = ValueError("Could not identify building code keywords.")
+        result = run_search("asdfghjkl")
+
+        assert result["success"] is False
+        assert result["not_charged"] is False
+        assert "Could not identify building code keywords." in result["error"]

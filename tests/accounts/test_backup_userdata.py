@@ -189,6 +189,70 @@ def test_an_empty_history_reads_as_stale(settings):
     assert state["last_good"] is None
 
 
+def test_r2_client_requires_backup_bucket_even_when_assets_bucket_is_set(settings):
+    """Backups must never silently fall back to the public assets bucket."""
+    settings.R2_ENDPOINT_URL = "https://example.r2.cloudflarestorage.com"
+    settings.R2_ACCESS_KEY_ID = "key"
+    settings.R2_SECRET_ACCESS_KEY = "secret"
+    settings.R2_BUCKET = "public-assets-bucket"
+    settings.R2_BACKUP_BUCKET = ""
+
+    with pytest.raises(CommandError, match="R2_BACKUP_BUCKET"):
+        Command()._r2_client()
+
+
+def test_ping_rejects_non_http_scheme(settings, monkeypatch):
+    """Only http/https healthcheck URLs may be opened."""
+    settings.BACKUP_HEALTHCHECK_URL = "file:///etc/passwd"
+    called = False
+
+    def boom(*args, **kwargs):
+        nonlocal called
+        called = True
+        raise AssertionError("urlopen must not be called for non-http(s) URLs")
+
+    monkeypatch.setattr(urllib.request, "urlopen", boom)
+    Command()._ping(ok=True, detail="ok")
+    assert not called
+
+
+@pytest.mark.django_db
+def test_failed_backup_ping_sanitizes_exception_detail(stub_pipeline, settings, monkeypatch):
+    """External healthcheck failure pings must not receive raw pg_dump stderr."""
+    settings.BACKUP_AGE_RECIPIENT = "age1stub"
+    settings.BACKUP_HEALTHCHECK_URL = "https://hc.example.invalid/ping"
+    sent_bodies: list[bytes] = []
+
+    class DummyResp:
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    def fake_urlopen(req, timeout=None):
+        sent_bodies.append(req.data)
+        return DummyResp()
+
+    def boom(self, out_path, skip_rows=()):
+        raise CommandError("pg_dump failed: host=secret.db.internal bucket=private")
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(Command, "_pg_dump", boom)
+
+    with pytest.raises(CommandError):
+        call_command("backup_userdata", dest=str(stub_pipeline))
+
+    assert len(sent_bodies) == 1
+    body = sent_bodies[0].decode("utf-8")
+    assert body == "backup failed (CommandError)"
+    assert "secret.db.internal" not in body
+    # Full detail stays in the internal BackupRun record.
+    assert "secret.db.internal" in BackupRun.objects.get().error
+
+
 # ---------------------------------------------------------------------------
 # The reading events go into one upload a week.
 # ---------------------------------------------------------------------------

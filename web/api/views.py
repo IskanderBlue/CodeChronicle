@@ -14,6 +14,7 @@ import json
 import time
 from datetime import date
 
+from coloured_logger import Logger
 from django.core.cache import cache
 from django.db import connection
 from django.http import HttpRequest, HttpResponse
@@ -38,6 +39,8 @@ from web.api.schemas import (
     result_out,
     transition_rule_out,
 )
+
+logger = Logger(__name__)
 
 api = NinjaAPI(
     title="CodeChronicle API",
@@ -177,11 +180,12 @@ def list_codes(request):
 
     try:
         rows = _load_code_rows_from_db()
-    except Exception as exc:
+    except Exception:
+        logger.exception("Failed to load code metadata from database")
         return 503, {
             "success": False,
             "results": [],
-            "error": f"Code metadata is unavailable from the database: {exc}",
+            "error": "Code metadata is temporarily unavailable.",
         }
 
     if not rows:
@@ -201,8 +205,13 @@ def health_check(request):
         with connection.cursor() as cursor:
             cursor.execute("SELECT 1")
             cursor.fetchone()
-    except Exception as exc:
-        return 503, {"status": "error", "database": "unavailable", "detail": str(exc)}
+    except Exception:
+        logger.exception("Health check database query failed")
+        return 503, {
+            "status": "error",
+            "database": "unavailable",
+            "detail": "database unavailable",
+        }
 
     return {"status": "ok", "database": "ok"}
 
@@ -239,13 +248,15 @@ def _extract_search_params_from_request(request) -> dict[str, str | None]:
         params["province"] = _normalize_province(request.POST.get("province"))
         return params
 
-    raw_body = request.body.decode("utf-8").strip() if request.body else ""
-    if not raw_body:
+    if not request.body:
         return params
 
     try:
+        raw_body = request.body.decode("utf-8").strip()
+        if not raw_body:
+            return params
         body = json.loads(raw_body)
-    except json.JSONDecodeError:
+    except (UnicodeDecodeError, json.JSONDecodeError):
         return params
 
     if not isinstance(body, dict):

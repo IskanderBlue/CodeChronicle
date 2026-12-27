@@ -229,6 +229,27 @@ class TestCheckoutWithNoPriceConfigured:
         # it none, and an `error` key the template has never read.
         assert "Ontario Building Code 2006" in body
 
+    def test_checkout_exception_does_not_leak_stripe_detail(
+        self, client, settings, monkeypatch
+    ):
+        settings.STRIPE_PRO_PRICE_ID = "price_pro_test"
+        client.force_login(
+            User.objects.create_user(email="buyer2@example.com", password="pw")
+        )
+
+        def boom(*args, **kwargs):
+            raise RuntimeError("No such price: price_secret_123")
+
+        monkeypatch.setattr("web.views.billing._stripe_customer_for", lambda org, u: "cus_1")
+        monkeypatch.setattr("stripe.checkout.Session.create", boom)
+
+        response = client.post(reverse("web:create_checkout_session"), follow=True)
+        body = response.content.decode()
+
+        assert response.redirect_chain[-1][0] == reverse("web:pricing")
+        assert "Unable to start checkout right now. Please try again." in body
+        assert "price_secret_123" not in body
+
 
 @pytest.mark.django_db
 class TestTheFourColumns:

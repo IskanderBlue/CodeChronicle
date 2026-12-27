@@ -293,3 +293,31 @@ class TestRateLimitMiddleware:
 
         response = self.middleware.check_rate_limit(request)
         assert response is None
+
+    def test_missing_ip_fails_closed_when_debug_is_false(self, settings):
+        """Production must not let anonymous traffic bypass rate limits on missing IP."""
+        settings.DEBUG = False
+        request = self.factory.post(
+            "/search-results/",
+            HTTP_HX_REQUEST="true",
+            REMOTE_ADDR="",
+        )
+        request.user = AnonymousUser()
+
+        response = self.middleware.check_rate_limit(request)
+        assert response is not None
+        assert response.status_code == 429
+        assert "Unable to verify your client address" in response.content.decode()
+
+    def test_missing_ip_allowed_when_debug_is_true(self, settings):
+        """Local development preserves permissive behavior when IP is absent."""
+        settings.DEBUG = True
+        request = self.factory.post(
+            "/search-results/",
+            HTTP_HX_REQUEST="true",
+            REMOTE_ADDR="",
+        )
+        request.user = AnonymousUser()
+
+        response = self.middleware.check_rate_limit(request)
+        assert response is None
