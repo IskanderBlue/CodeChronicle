@@ -1354,10 +1354,12 @@ def answer_lines(
             continue
         told = replace(permit, kind=permit.kind or kinds[0]).facts()
         limit, facts = None, told
-        if not _one_text(version, told, loader):
+        if not _one_text(version, told, loader, stop=stop):
             for day in _open_limits(version, told, loader):
+                if monotonic() > stop:
+                    break
                 later = replace(told, answers={**told.answers, f"{APPLIED}:{day}": False})
-                if not _one_text(version, later, loader):
+                if not _one_text(version, later, loader, stop=stop):
                     break
                 limit, facts = day, later
             if limit is None:
@@ -1368,22 +1370,40 @@ def answer_lines(
     return answers
 
 
-def _one_text(version: CodeEditionProvisionVersion, facts: Facts, loader: RuleLoader) -> bool:
+def _one_text(
+    version: CodeEditionProvisionVersion,
+    facts: Facts,
+    loader: RuleLoader,
+    *,
+    stop: float | None = None,
+) -> bool:
     """Whether every way to answer the open questions leads to the same texts."""
+    visited: set[Hashable] = set()
+    first: frozenset[tuple[str, ...]] | None = None
 
-    def _texts(facts: Facts) -> Iterator[frozenset[tuple[str, ...]]]:
-        check = check_permit(version, facts, loader)
+    def _same(current: Facts) -> bool:
+        nonlocal first
+        if stop is not None and monotonic() > stop:
+            return False
+        key = current.gist
+        if key in visited:
+            return True
+        visited.add(key)
+        check = check_permit(version, current, loader)
         step = check.question
         if step is None:
-            yield _texts_that_apply(version, check)
-            return
+            texts = _texts_that_apply(version, check)
+            if first is None:
+                first = texts
+                return True
+            return texts == first
         for answer in (True, False):
-            yield from _texts(replace(facts, answers={**facts.answers, step.key: answer}))
+            if not _same(replace(current, answers={**current.answers, step.key: answer})):
+                return False
+        return True
 
-    # The first difference ends it: a full tree can have hundreds of ways.
-    found = _texts(facts)
-    first = next(found)
-    return all(texts == first for texts in found)
+    # The first difference or deadline expiration ends it.
+    return _same(facts)
 
 
 def _open_limits(

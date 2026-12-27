@@ -40,6 +40,7 @@ link change with every edition and are typed on the command line; the last two
 never change and live here.
 """
 
+from datetime import date
 from typing import Any
 from urllib.parse import urlencode
 
@@ -226,8 +227,15 @@ class Command(BaseCommand):
             )
 
         params = {"q": query}
-        if options["date"].strip():
-            params["d"] = options["date"].strip()
+        raw_date = options["date"].strip()
+        if raw_date:
+            try:
+                date.fromisoformat(raw_date)
+            except ValueError as exc:
+                raise CommandError(
+                    f"Invalid --date {raw_date!r}: expected ISO format YYYY-MM-DD."
+                ) from exc
+            params["d"] = raw_date
         return f"https://{domain}/search/?{urlencode(params)}"
 
     def _group(

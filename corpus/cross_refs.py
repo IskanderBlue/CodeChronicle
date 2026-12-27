@@ -365,9 +365,18 @@ def linkify(
                 with_chips=is_last,
             )))
 
-    # Apply right-to-left so earlier offsets stay valid.
+    # Apply right-to-left so earlier offsets stay valid, skipping any run that
+    # overlaps an already-accepted span so corrupted DB rows cannot scramble HTML.
+    non_overlapping: list[tuple[int, int, str]] = []
+    last_end = 0
+    for start, end, replacement in sorted(edits, key=lambda edit: (edit[0], edit[1])):
+        if start < last_end:
+            continue
+        non_overlapping.append((start, end, replacement))
+        last_end = end
+
     out = html
-    for start, end, replacement in sorted(edits, reverse=True):
+    for start, end, replacement in reversed(non_overlapping):
         out = out[:start] + replacement + out[end:]
     return out
 
@@ -379,9 +388,10 @@ def _record_runs(
 ) -> list[tuple[int, int, bool]]:
     """Where one record anchors: ``(start, end, is_last_run)`` per anchor."""
     if record.start is not None and record.end is not None:
-        if record.end > len(html):
+        if record.start < 0 or record.start >= record.end or record.end > len(html):
             # The html and its spans ship together, so this means the stored
-            # rows outlived the body they indexed (an edited/partial reload).
+            # rows outlived the body they indexed (an edited/partial reload)
+            # or the span itself is malformed.
             return []
         runs = _span_runs(html, record.start, record.end)
     else:

@@ -24,7 +24,7 @@ from core.models import (
     CodeEditionProvision,
     CodeEditionProvisionVersion,
 )
-from corpus.subtrees import CONTENTS_THRESHOLD
+from corpus.subtrees import CONTENTS_THRESHOLD, descendant_count
 
 
 def _version(provision, version=0, title="Scope", html="<p>Text</p>"):
@@ -388,3 +388,28 @@ class TestTheSearchOverlayIsBoundedToo:
 
         assert CONTENTS_MARKER not in body
         assert "Sub 1" in body, "it fits, so it is rendered"
+
+
+@pytest.mark.django_db
+class TestDescendantCountCycleGuard:
+    def test_self_parenting_cycle_terminates(self, edition):
+        node = CodeEditionProvision.objects.create(
+            edition=edition, provision_id="9.99.", level="section", division="B",
+        )
+        node.parent = node
+        node.save(update_fields=["parent"])
+
+        assert descendant_count(node, "B") == 0
+
+    def test_two_node_cycle_terminates(self, edition):
+        first = CodeEditionProvision.objects.create(
+            edition=edition, provision_id="9.98.", level="section", division="B",
+        )
+        second = CodeEditionProvision.objects.create(
+            edition=edition, provision_id="9.98.1.", level="subsection",
+            division="B", parent=first,
+        )
+        first.parent = second
+        first.save(update_fields=["parent"])
+
+        assert descendant_count(first, "B") == 1
