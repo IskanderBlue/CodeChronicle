@@ -2,6 +2,7 @@
 Claude-based query parser to extract structured search parameters from natural language.
 """
 
+import datetime
 import hashlib
 import re
 from datetime import date
@@ -9,6 +10,7 @@ from typing import Any, Dict, cast
 
 import anthropic
 from django.conf import settings
+from django.db.models import F
 
 from core.models import QueryCache, QueryPrompt
 from data.part_applicability import OCCUPANCIES
@@ -158,6 +160,17 @@ PARSE_QUERY_TOOL = {
     },
 }
 
+# Allowed province codes, derived from the tool schema so the validator and
+# schema cannot drift apart.
+_VALID_PROVINCES: frozenset[str] = frozenset(
+    cast(Any, PARSE_QUERY_TOOL)["input_schema"]["properties"]["province"]["enum"]
+)
+_VALID_OCCUPANCIES: frozenset[str] = frozenset(OCCUPANCIES)
+
+# Fail fast on sync WSGI workers rather than using the SDK's 10-minute default.
+ANTHROPIC_TIMEOUT_SECONDS = 15.0
+ANTHROPIC_MAX_RETRIES = 1
+
 # The prompt does not carry the corpus vocabulary.  It once did, 7,000 words in
 # every call, which was over 90% of the tokens.  ``parse_user_query`` drops a
 # word the corpus does not use anyway, and 30 questions compared on 2026-12-25
@@ -280,8 +293,7 @@ def parse_user_query(query: str) -> Dict[str, Any]:
     ).first()
 
     if cached and not _parse_is_stale(cached):
-        cached.hits += 1
-        cached.save(update_fields=["hits"])
+        QueryCache.objects.filter(pk=cached.pk).update(hits=F("hits") + 1)
         params = cached.parsed_params
         # Merge, don't overwrite: the cached parse may already carry LLM-extracted
         # table references that the regex doesn't reproduce. Re-applying the regex
@@ -295,7 +307,11 @@ def parse_user_query(query: str) -> Dict[str, Any]:
     if not settings.ANTHROPIC_API_KEY:
         raise ParserUnavailableError("ANTHROPIC_API_KEY is not configured.")
 
-    client = anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY)
+    client = anthropic.Anthropic(
+        api_key=settings.ANTHROPIC_API_KEY,
+        timeout=ANTHROPIC_TIMEOUT_SECONDS,
+        max_retries=ANTHROPIC_MAX_RETRIES,
+    )
 
     try:
         # The extracted words go to the model as a list to build on.  "none
@@ -322,27 +338,72 @@ def parse_user_query(query: str) -> Dict[str, Any]:
     except anthropic.AuthenticationError:
         raise ParserUnavailableError(
             "Invalid Anthropic API Key. Please verify the ANTHROPIC_API_KEY in your .env file."
-        )
+        ) from None
     except Exception as e:
-        raise ParserUnavailableError(f"LLM parsing failed: {str(e)}")
+        raise ParserUnavailableError(f"LLM parsing failed: {str(e)}") from e
 
-    # Extract tool use
+    # Extract and strictly validate tool use before anything can reach QueryCache.
     for block in response.content:
         if block.type == "tool_use":
-            # tool_use input is JSON typed as ``object`` by the SDK; it is a
-            # dict by construction of our tool schema.
-            params = cast(dict[str, Any], block.input)
+            if not isinstance(block.input, dict):
+                raise ParserUnavailableError("LLM returned a non-object tool payload.")
+            params = dict(block.input)
+
+            # Validate date before caching so a malformed model date can never
+            # poison QueryCache and break subsequent searches in execute_search.
+            raw_date = params.get("date")
+            if not isinstance(raw_date, str):
+                raise ParserUnavailableError("LLM returned a missing or non-string date.")
+            try:
+                parsed_date = datetime.date.fromisoformat(raw_date)
+            except ValueError as err:
+                raise ParserUnavailableError(
+                    f"LLM returned an invalid date: {raw_date!r}."
+                ) from err
+            params["date"] = parsed_date.isoformat()
+
+            # Validate keywords is a list of strings before iterating.
+            raw_keywords = params.get("keywords")
+            if not isinstance(raw_keywords, list) or not all(
+                isinstance(k, str) for k in raw_keywords
+            ):
+                raise ParserUnavailableError("LLM returned invalid keywords.")
+
+            # Validate optional table_references is a list of strings.
+            raw_table_refs = params.pop("table_references", None)
+            if raw_table_refs is not None:
+                if not isinstance(raw_table_refs, list) or not all(
+                    isinstance(r, str) for r in raw_table_refs
+                ):
+                    raise ParserUnavailableError("LLM returned invalid table_references.")
+
+            # Validate province against the tool schema enum.
+            raw_province = params.get("province")
+            if raw_province is None:
+                params["province"] = "ON"
+            elif not isinstance(raw_province, str) or raw_province not in _VALID_PROVINCES:
+                raise ParserUnavailableError(
+                    f"LLM returned an invalid province: {raw_province!r}."
+                )
+
+            # Validate optional occupancy against allowed code occupancies.
+            raw_occupancy = params.get("occupancy")
+            if raw_occupancy is None:
+                params.pop("occupancy", None)
+            elif not isinstance(raw_occupancy, str) or raw_occupancy not in _VALID_OCCUPANCIES:
+                raise ParserUnavailableError(
+                    f"LLM returned an invalid occupancy: {raw_occupancy!r}."
+                )
 
             # Validate the model's keywords against the corpus words, then put
             # the reader's own words back in front of them.  The union is what
             # makes "supplement, never replace" a property of the code rather
             # than a request the model may or may not honour: a model that
             # returns nothing still leaves the typed words searched.
-            keywords = params.get("keywords", [])
             valid_keywords = _merge_keywords(
                 direct,
                 variants,
-                [k for k in keywords if k.lower() in KEYWORD_SET],
+                [k for k in raw_keywords if k.lower() in KEYWORD_SET],
             )
 
             # Add the LLM's table picks to the regex-extracted references and
@@ -351,7 +412,7 @@ def parse_user_query(query: str) -> Dict[str, Any]:
             # regex missed (descriptive phrasing, odd spacing); duplicates of a
             # regex hit are de-duped by _merge_refs.
             llm_table_refs = [
-                _as_table_ref(r) for r in (params.pop("table_references", None) or [])
+                _as_table_ref(r) for r in (raw_table_refs or []) if r.strip()
             ]
             references = _merge_refs(references, llm_table_refs)
 
@@ -371,8 +432,6 @@ def parse_user_query(query: str) -> Dict[str, Any]:
             params["direct_keywords"] = direct
             if references:
                 params["section_references"] = references
-            if "province" not in params:
-                params["province"] = "ON"
 
             # 3. Save to Cache
             prompt_obj, _ = QueryPrompt.objects.get_or_create(
@@ -396,4 +455,4 @@ def parse_user_query(query: str) -> Dict[str, Any]:
 
             return params
 
-    raise ValueError("Could not parse query parameters.")
+    raise ParserUnavailableError("Could not parse query parameters.")

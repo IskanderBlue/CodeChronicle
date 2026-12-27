@@ -14,6 +14,7 @@ from core.models import CorpusCurrency, SearchHistory
 from data.part_applicability import DEFAULT_AREA_UNIT, Building, coerce_building
 from data.search_limits import (
     ANONYMOUS_QUERY_MAX_CHARS,
+    AUTHENTICATED_QUERY_MAX_CHARS,
     CLOSE_MATCH_THRESHOLD,
     coerce_match_threshold,
 )
@@ -104,6 +105,34 @@ def run_search(
             "results": [],
             "not_charged": True,
         }
+    if user is not None and len(query) > AUTHENTICATED_QUERY_MAX_CHARS:
+        return {
+            "success": False,
+            "error": (
+                f"A search can have {AUTHENTICATED_QUERY_MAX_CHARS} characters "
+                f"at most, and this one has {len(query)}. Shorten the query "
+                "and try again."
+            ),
+            "results": [],
+            "not_charged": True,
+        }
+    # Validate manual date override before paying for an LLM parse so bad
+    # picker/API input never incurs an Anthropic call. ``invalid_date`` lets
+    # the template point the user back at the date selector.
+    if date_override:
+        try:
+            date.fromisoformat(date_override)
+        except ValueError:
+            return {
+                "success": False,
+                "error": (
+                    f'"{date_override}" is not a valid date. Please pick a '
+                    "date with the date selector (YYYY-MM-DD) and search again."
+                ),
+                "results": [],
+                "invalid_date": date_override,
+                "not_charged": True,
+            }
     try:
         # Step 1: Parse natural language with LLM
         params = parse_user_query(query)
@@ -153,25 +182,8 @@ def run_search(
                     "search_history_id": None,
                 }
 
-        # Apply manual overrides. The date override is the one piece of raw
-        # user input that reaches the date math, so validate it here and return
-        # a specific, correctable message rather than letting
-        # ``date.fromisoformat`` raise deep in execute_search (which would
-        # surface as a cryptic "unexpected error"). ``invalid_date`` lets the
-        # template point the user back at the date selector.
+        # Apply manual overrides (date_override was validated before the LLM call).
         if date_override:
-            try:
-                date.fromisoformat(date_override)
-            except ValueError:
-                return {
-                    "success": False,
-                    "error": (
-                        f'"{date_override}" is not a valid date. Please pick a '
-                        "date with the date selector (YYYY-MM-DD) and search again."
-                    ),
-                    "results": [],
-                    "invalid_date": date_override,
-                }
             params["date"] = date_override
         if province_override:
             params["province"] = province_override

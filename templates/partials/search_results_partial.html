@@ -179,6 +179,10 @@ Edition names are display prose resolved in the view — the raw code_name
         <input type="hidden" name="query" value="{{ export_query }}">
         <input type="hidden" name="date" value="{{ export_date }}">
         <input type="hidden" name="province" value="{{ export_province }}">
+        {% if building.occupancy %}<input type="hidden" name="occupancy" value="{{ building.occupancy }}">{% endif %}
+        {% if building.storeys %}<input type="hidden" name="storeys" value="{{ building.storeys }}">{% endif %}
+        {% if building.area %}<input type="hidden" name="area" value="{{ building.area }}">{% endif %}
+        {% if building.area_unit %}<input type="hidden" name="area_unit" value="{{ building.area_unit }}">{% endif %}
         <button type="submit" class="ui-action !text-[11px] !tracking-[0.04em]" title="Download these results as a CSV — one row per result, with the dates, the score and a link">CSV</button>
     </form>
     {% endif %}

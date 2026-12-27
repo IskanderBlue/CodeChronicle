@@ -132,7 +132,7 @@ def _building_control_context() -> dict[str, Any]:
     }
 
 
-def _building_from(source: Any) -> Building:
+def building_from(source: Any) -> Building:
     """The building the reader told us about, validated.
 
     ``source`` is ``request.POST`` or ``request.GET`` — the control posts these
@@ -359,7 +359,7 @@ def search_page(request):
             # *order* of the results and not only the words.  Validated by the
             # same function the post uses, so a hand-edited address cannot
             # seed a value the control could not draw.
-            "initial_building": _building_from(request.GET),
+            "initial_building": building_from(request.GET),
             "example_queries": EXAMPLE_QUERIES,
             # The BUILDING control, which lives in the search form so a reader
             # meets it before the first search rather than hunting for it.
@@ -908,7 +908,7 @@ def search_results(request):
     # What the reader has told us about their building.  Ranking only: it
     # prefers the part the code says governs such a building, and none of it
     # reaches the scored keywords.
-    building = _building_from(request.POST)
+    building = building_from(request.POST)
     # Whether the reader named an occupancy themselves.  Read here because
     # ``building`` is reassigned below to the *effective* one, which carries
     # the parser's reading too and so can never answer this question.
@@ -958,7 +958,7 @@ def search_results(request):
     # and what the control must draw.  Read back out of the parse rather than
     # from the post, or a first search whose occupancy the model supplied
     # would rank one way and hand out a link that ranks another.
-    building = _building_from(result.get("parsed_params") or {})
+    building = building_from(result.get("parsed_params") or {})
 
     # Band 2 of the anonymous allowance (web.middleware): the search ran, but
     # the text is withheld.  Returns before the full context is built — the

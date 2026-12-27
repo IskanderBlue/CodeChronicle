@@ -50,3 +50,21 @@ def test_word_boundaries_avoid_partial_matches():
 def test_multiple_distinct_terms():
     out = highlight_terms("<p>fire separation and exit</p>", ["fire separation", "exit"])
     assert out.count(MARK_OPEN) == 2
+
+
+def test_html_entities_are_not_corrupted_while_real_words_still_highlight():
+    html = (
+        "<p>A &amp; amp, 3&times;4 times, &copy; copy, &reg; reg, "
+        "&sub; sub, &para; para, &#123; 123, &#x1f; x1f, &#X1F; X1F</p>"
+    )
+    terms = ["amp", "times", "copy", "reg", "sub", "para", "123", "x1f"]
+    out = highlight_terms(html, terms)
+    for entity in (
+        "&amp;", "&times;", "&copy;", "&reg;", "&sub;", "&para;",
+        "&#123;", "&#x1f;", "&#X1F;",
+    ):
+        assert entity in out
+    for word in terms:
+        assert f"{MARK_OPEN}{word}{MARK_CLOSE}" in out
+    assert f"{MARK_OPEN}X1F{MARK_CLOSE}" in out
+    assert out.count(MARK_OPEN) == len(terms) + 1

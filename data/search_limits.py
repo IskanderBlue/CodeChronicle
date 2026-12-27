@@ -15,10 +15,13 @@ so the constants can't live there without a cycle.
 SEARCH_RESULT_CAP = 100
 
 #: Longest query a caller with no account may search.  Each new query costs a
-#: language-model parse, and the cost grows with the text.  It applies to
-#: anonymous callers only: a long query from a known account can show a use we
-#: did not plan for, and ``SearchHistory.query`` keeps it in full.
+#: language-model parse, and the cost grows with the text.
 ANONYMOUS_QUERY_MAX_CHARS = 500
+
+#: Hard ceiling on query length for signed-in and API callers.  Still leaves
+#: room for a full multi-sentence question while bounding LLM token cost and
+#: keeping rows well inside database limits.
+AUTHENTICATED_QUERY_MAX_CHARS = 2000
 
 #: Relevance floor below which a match isn't reported as a *close* match.
 #:
