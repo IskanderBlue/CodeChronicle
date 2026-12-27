@@ -22,8 +22,12 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 from djstripe.models import Customer, Subscription
 
-from accounts.teams import access_membership, organization_for_checkout
-from core.models import Organization
+from accounts.teams import (
+    access_membership,
+    organization_for_checkout,
+    personal_organization,
+)
+from core.models import Membership, Organization
 
 logger = Logger(__name__)
 
@@ -48,12 +52,15 @@ def _use_stripe_key() -> None:
     """Point the stripe client at the key for this environment.
 
     Called at the top of every view that talks to Stripe.  The key is set per
-    call rather than once at import because ``settings.DEBUG`` is what selects
-    between the test and live key, and a test that flips it with
-    ``override_settings`` must change which account is charged.
+    call rather than once at import because ``settings.STRIPE_LIVE_MODE`` is
+    what selects between the live and test key (matching ``dj-stripe``), and a
+    test that flips it with ``override_settings`` must change which account is
+    charged.
     """
     stripe.api_key = (
-        settings.STRIPE_TEST_SECRET_KEY if settings.DEBUG else settings.STRIPE_LIVE_SECRET_KEY
+        settings.STRIPE_LIVE_SECRET_KEY
+        if settings.STRIPE_LIVE_MODE
+        else settings.STRIPE_TEST_SECRET_KEY
     )
 
 
@@ -156,6 +163,14 @@ def create_checkout_session(request):
             request.user,
             name=(request.POST.get("organization_name") or "").strip(),
         )
+        if organization.has_active_subscription:
+            messages.info(
+                request,
+                "This organization already has an active subscription. "
+                "Manage it from your billing settings.",
+            )
+            return redirect(reverse("web:user_settings") + "#account")
+
         customer_id = _stripe_customer_for(organization, request.user)
 
         checkout_session = stripe.checkout.Session.create(
@@ -197,15 +212,65 @@ def stripe_success(request):
             # their purchase succeeded.
             verified = str(session.client_reference_id) == str(request.user.id)
             if verified and isinstance(session.customer, str):
-                organization = organization_for_checkout(request.user)
-                _sync_customer_after_checkout(organization, session.customer)
+                _sync_customer_after_checkout(request.user, session.customer)
         except Exception as e:
             logger.warning("stripe_success sync error: %s", e)
 
     return render(request, "stripe_success.html", {"verified": verified})
 
 
-def _sync_customer_after_checkout(organization: Organization, stripe_customer_id: str):
+def _organization_for_stripe_customer(
+    user, stripe_customer: Any
+) -> Organization | None:
+    """Resolve the target organization from a Stripe customer's metadata.
+
+    Verifies that ``user`` administers the named organization so a checkout
+    cannot link a Stripe customer to another user's organization.  Falls back
+    to ``organization_for_checkout(user)`` only when metadata is absent and
+    the user has a single personal organization.
+    """
+    metadata = (
+        stripe_customer.get("metadata")
+        if hasattr(stripe_customer, "get")
+        else getattr(stripe_customer, "metadata", None)
+    ) or {}
+    raw_org_id = metadata.get("django_organization_id")
+
+    if raw_org_id:
+        try:
+            org_id = int(raw_org_id)
+        except (TypeError, ValueError):
+            logger.warning(
+                "Stripe customer has non-integer django_organization_id %r",
+                raw_org_id,
+            )
+            return None
+
+        membership = (
+            Membership.objects.select_related("organization")
+            .filter(
+                organization_id=org_id,
+                user=user,
+                role__in=Membership.ADMIN_ROLES,
+            )
+            .first()
+        )
+        if membership is None:
+            logger.warning(
+                "User %s is not an admin of organization %s named on Stripe customer",
+                user.id,
+                org_id,
+            )
+            return None
+        return membership.organization
+
+    personal = personal_organization(user)
+    if personal is not None and user.memberships.count() == 1:
+        return personal
+    return None
+
+
+def _sync_customer_after_checkout(user, stripe_customer_id: str) -> None:
     """Pull the customer and its subscriptions back from Stripe, and link them.
 
     The link is set here rather than in the gate, because a property that
@@ -214,21 +279,23 @@ def _sync_customer_after_checkout(organization: Organization, stripe_customer_id
     purchase instead of on the second.
     """
     try:
+        stripe_customer = stripe.Customer.retrieve(stripe_customer_id)
+        organization = _organization_for_stripe_customer(user, stripe_customer)
+
         customer, _ = Customer.objects.get_or_create(
             id=stripe_customer_id,
-            defaults={"livemode": not settings.DEBUG},
+            defaults={"livemode": settings.STRIPE_LIVE_MODE},
         )
-        if not customer.subscriber:
+        if organization is not None and not customer.subscriber:
             customer.subscriber = organization
             customer.save(update_fields=["subscriber"])
 
-        stripe_customer = stripe.Customer.retrieve(stripe_customer_id)
         Customer.sync_from_stripe_data(stripe_customer)
 
         # sync_from_stripe_data rewrites the row from the payload, which
         # carries no subscriber, so the link is set again after it runs.
         customer.refresh_from_db()
-        if not customer.subscriber:
+        if organization is not None and not customer.subscriber:
             customer.subscriber = organization
             customer.save(update_fields=["subscriber"])
 
@@ -256,7 +323,21 @@ def create_customer_portal_session(request):
     """
     _use_stripe_key()
 
-    organization = billing_organization(request.user)
+    raw_org_id = (request.POST.get("organization_id") or "").strip()
+    if raw_org_id:
+        try:
+            org_id = int(raw_org_id)
+        except (TypeError, ValueError):
+            return redirect(reverse("web:pricing"))
+        membership = (
+            request.user.memberships.select_related("organization")
+            .filter(organization_id=org_id, role__in=Membership.ADMIN_ROLES)
+            .first()
+        )
+        organization = membership.organization if membership is not None else None
+    else:
+        organization = billing_organization(request.user)
+
     if organization is None:
         return redirect(reverse("web:pricing"))
 
@@ -264,10 +345,18 @@ def create_customer_portal_session(request):
     if customer is None:
         return redirect(reverse("web:pricing"))
 
-    portal_session = stripe.billing_portal.Session.create(
-        customer=customer.id,
-        return_url=request.build_absolute_uri(reverse("web:user_settings") + "#account"),
-    )
+    try:
+        portal_session = stripe.billing_portal.Session.create(
+            customer=customer.id,
+            return_url=request.build_absolute_uri(reverse("web:user_settings") + "#account"),
+        )
+    except stripe.StripeError as exc:
+        logger.error("Stripe billing portal error for org %s: %s", organization.id, exc)
+        messages.error(
+            request,
+            "Billing portal is temporarily unavailable. Please try again later.",
+        )
+        return redirect(reverse("web:user_settings") + "#account")
     return redirect(portal_session.url, code=303)
 
 
@@ -277,11 +366,26 @@ def billing_organization(user) -> Organization | None:
     An administrator (either administering role) manages the firm.  Everybody
     else reaches billing only for an organization of one, which is their own
     purchase and nobody else's.
+
+    Prefers an eligible organization that has an active subscription, then one
+    that has any Stripe customer, before falling back to the oldest eligible
+    organization — so an abandoned personal checkout never locks a firm admin
+    out of their paid firm's billing portal.
     """
-    for membership in user.memberships.select_related("organization"):
-        if membership.is_admin or membership.organization.is_personal:
-            return membership.organization
-    return None
+    eligible: list[Organization] = [
+        membership.organization
+        for membership in user.memberships.select_related("organization")
+        if membership.is_admin or membership.organization.is_personal
+    ]
+    if not eligible:
+        return None
+    for organization in eligible:
+        if organization.has_active_subscription:
+            return organization
+    for organization in eligible:
+        if organization.djstripe_customers.exists():
+            return organization
+    return eligible[0]
 
 
 def sync_subscription_status(user):

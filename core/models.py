@@ -2733,7 +2733,9 @@ class Organization(models.Model):
             self.seats_bought <= 1
             and self.memberships.count() <= 1
             and not self.invites.filter(
-                accepted_at__isnull=True, revoked_at__isnull=True
+                accepted_at__isnull=True,
+                revoked_at__isnull=True,
+                expires_at__gt=timezone.now(),
             ).exists()
         )
 
