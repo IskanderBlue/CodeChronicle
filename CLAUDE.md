@@ -27,10 +27,10 @@ uv pip compile pyproject.toml --extra dev -c requirements.lock --universal \
 # Run development server
 python manage.py runserver
 
-# Run all tests (parallel; CCM drift tests deselected by default)
+# Run all tests (parallel; CCM drift tests run when ../CodeChronicleMapping exists, skip otherwise)
 pytest -n auto
 
-# Run CCM drift tests (requires sibling CodeChronicleMapping clone)
+# Run only CCM drift tests (requires sibling CodeChronicleMapping clone)
 pytest -m ccm
 
 # Run a single test file

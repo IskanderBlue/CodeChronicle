@@ -17,6 +17,7 @@ A copy can drift, so two guards run, and they fail on different things:
 """
 
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -30,11 +31,26 @@ from data.query_keywords import (
     typed_keywords,
 )
 
+
 #: The sibling clone and the interpreter that can import it.  CCM's own venv is
 #: used rather than this one: the point is to run the real function against its
 #: real dependencies, and adding BeautifulSoup here to import it in-process
 #: would make the test pass against a second-hand copy of the environment.
-_CCM = Path(__file__).resolve().parents[2].parent / "CodeChronicleMapping"
+def _find_ccm() -> Path:
+    env_dir = os.environ.get("CCM_DIR")
+    if env_dir:
+        return Path(env_dir)
+    repo_root = Path(__file__).resolve().parents[2]
+    for base in (repo_root.parent, repo_root.parent.parent):
+        candidate = base / "CodeChronicleMapping"
+        if (candidate / "venv" / "Scripts" / "python.exe").is_file() or (
+            candidate / "venv" / "bin" / "python"
+        ).is_file():
+            return candidate
+    return repo_root.parent / "CodeChronicleMapping"
+
+
+_CCM = _find_ccm()
 _CCM_PYTHON = _CCM / "venv" / "Scripts" / "python.exe"
 _CCM_POSIX_PYTHON = _CCM / "venv" / "bin" / "python"
 
