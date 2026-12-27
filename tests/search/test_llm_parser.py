@@ -348,6 +348,10 @@ class TestParserHardening:
         [
             ["not", "a", "dict"],
             None,
+            {"keywords": ["fire"], "province": "ON"},  # missing date
+            {"date": 20200101, "keywords": ["fire"], "province": "ON"},
+            {"date": "2024-02-30", "keywords": ["fire"], "province": "ON"},
+            {"date": "today", "keywords": ["fire"], "province": "ON"},
             {"date": "2020-01-01", "keywords": None, "province": "ON"},
             {"date": "2020-01-01", "keywords": "fire", "province": "ON"},
             {"date": "2020-01-01", "keywords": ["fire", 123], "province": "ON"},
@@ -367,23 +371,7 @@ class TestParserHardening:
             {"date": "2020-01-01", "keywords": ["fire"], "province": 123},
         ],
     )
-    def test_malformed_tool_payload_raises_and_never_caches(self, bad_payload):
-        with patch("anthropic.Anthropic") as mock_anthropic:
-            self._mock_tool_payload(mock_anthropic, bad_payload)
-            with pytest.raises(ParserUnavailableError):
-                parse_user_query("fire safety in 2020")
-        assert QueryCache.objects.count() == 0
-
-    @pytest.mark.parametrize(
-        "bad_payload",
-        [
-            {"keywords": ["fire"], "province": "ON"},  # missing date
-            {"date": 20200101, "keywords": ["fire"], "province": "ON"},
-            {"date": "2024-02-30", "keywords": ["fire"], "province": "ON"},
-            {"date": "today", "keywords": ["fire"], "province": "ON"},
-        ],
-    )
-    def test_invalid_model_date_raises_value_error_and_never_caches(self, bad_payload):
+    def test_malformed_tool_payload_raises_value_error_and_never_caches(self, bad_payload):
         with patch("anthropic.Anthropic") as mock_anthropic:
             self._mock_tool_payload(mock_anthropic, bad_payload)
             with pytest.raises(ValueError) as excinfo:
@@ -407,15 +395,16 @@ class TestParserHardening:
         assert "occupancy" not in result
         assert QueryCache.objects.count() == 1
 
-    def test_missing_tool_use_block_raises_parser_unavailable(self):
+    def test_missing_tool_use_block_raises_value_error(self):
         with patch("anthropic.Anthropic") as mock_anthropic:
             response = MagicMock()
             text_block = MagicMock()
             text_block.type = "text"
             response.content = [text_block]
             mock_anthropic.return_value.messages.create.return_value = response
-            with pytest.raises(ParserUnavailableError):
+            with pytest.raises(ValueError) as excinfo:
                 parse_user_query("fire safety in 2020")
+        assert not isinstance(excinfo.value, ParserUnavailableError)
         assert QueryCache.objects.count() == 0
 
     def test_authentication_error_suppresses_cause(self):

@@ -343,10 +343,13 @@ def parse_user_query(query: str) -> Dict[str, Any]:
         raise ParserUnavailableError(f"LLM parsing failed: {str(e)}") from e
 
     # Extract and strictly validate tool use before anything can reach QueryCache.
+    # The API call has already succeeded and cost a parse, so malformed model
+    # output raises ValueError (counting against the anonymous failure cap)
+    # rather than ParserUnavailableError.
     for block in response.content:
         if block.type == "tool_use":
             if not isinstance(block.input, dict):
-                raise ParserUnavailableError("LLM returned a non-object tool payload.")
+                raise ValueError("LLM returned a non-object tool payload.")
             params = dict(block.input)
 
             # Validate date before caching so a malformed model date can never
@@ -369,7 +372,7 @@ def parse_user_query(query: str) -> Dict[str, Any]:
             if not isinstance(raw_keywords, list) or not all(
                 isinstance(k, str) for k in raw_keywords
             ):
-                raise ParserUnavailableError("LLM returned invalid keywords.")
+                raise ValueError("LLM returned invalid keywords.")
 
             # Validate optional table_references is a list of strings.
             raw_table_refs = params.pop("table_references", None)
@@ -377,14 +380,14 @@ def parse_user_query(query: str) -> Dict[str, Any]:
                 if not isinstance(raw_table_refs, list) or not all(
                     isinstance(r, str) for r in raw_table_refs
                 ):
-                    raise ParserUnavailableError("LLM returned invalid table_references.")
+                    raise ValueError("LLM returned invalid table_references.")
 
             # Validate province against the tool schema enum.
             raw_province = params.get("province")
             if raw_province is None:
                 params["province"] = "ON"
             elif not isinstance(raw_province, str) or raw_province not in _VALID_PROVINCES:
-                raise ParserUnavailableError(
+                raise ValueError(
                     f"LLM returned an invalid province: {raw_province!r}."
                 )
 
@@ -454,4 +457,4 @@ def parse_user_query(query: str) -> Dict[str, Any]:
 
             return params
 
-    raise ParserUnavailableError("Could not parse query parameters.")
+    raise ValueError("Could not parse query parameters.")
