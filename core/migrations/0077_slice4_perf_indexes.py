@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('core', '0075_merge_what_changed_and_moves'),
+        ('core', '0076_remove_searchhistory_search_hist_user_id_aae1c0_idx'),
     ]
 
     operations = [
