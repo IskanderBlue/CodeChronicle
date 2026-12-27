@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('core', '0075_merge_what_changed_and_moves'),
+        ('core', '0077_slice4_perf_indexes'),
     ]
 
     operations = [
