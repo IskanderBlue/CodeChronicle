@@ -8,7 +8,7 @@ from django.test import RequestFactory
 from django.utils import timezone
 
 from core.models import EngagementEvent, SearchHistory, User
-from web.middleware import RateLimitMiddleware
+from web.middleware import RateLimitMiddleware, SecurityHeadersMiddleware
 
 
 @pytest.mark.django_db
@@ -321,3 +321,81 @@ class TestRateLimitMiddleware:
 
         response = self.middleware.check_rate_limit(request)
         assert response is None
+
+    def test_concurrent_anonymous_search_is_blocked_while_first_is_in_flight(self, settings):
+        """A second concurrent POST from the same IP cannot slip past before
+        SearchHistory is written."""
+        settings.RATE_LIMIT_ANONYMOUS = 1
+        settings.RATE_LIMIT_ANONYMOUS_TEASER = 10
+        nested_responses = []
+
+        def slow_view(req):
+            # Simulate a second request from the same IP arriving mid-flight.
+            second = self._asking("second question", "2010-06-01")
+            nested_responses.append(self.middleware(second))
+            return JsonResponse({"status": "ok"})
+
+        middleware = RateLimitMiddleware(slow_view)
+        self.middleware = middleware
+        first = self._asking("first question", "2010-06-01")
+
+        first_response = middleware(first)
+
+        assert first_response.status_code == 200
+        assert len(nested_responses) == 1
+        assert nested_responses[0].status_code == 429
+
+        # Once the first request finishes, the in-flight slot is released.
+        third = self._asking("third question", "2010-06-01")
+        third_response = RateLimitMiddleware(
+            MagicMock(return_value=JsonResponse({"status": "ok"}))
+        )(third)
+        assert third_response.status_code == 200
+
+    def test_inflight_slot_is_released_when_view_raises(self, settings):
+        """An unhandled view exception must still release the IP's slot."""
+        settings.RATE_LIMIT_ANONYMOUS = 1
+        settings.RATE_LIMIT_ANONYMOUS_TEASER = 10
+
+        def failing_view(req):
+            raise RuntimeError("boom")
+
+        middleware = RateLimitMiddleware(failing_view)
+        with pytest.raises(RuntimeError, match="boom"):
+            middleware(self._asking("first", "2010-06-01"))
+
+        ok_middleware = RateLimitMiddleware(
+            MagicMock(return_value=JsonResponse({"status": "ok"}))
+        )
+        response = ok_middleware(self._asking("second", "2010-06-01"))
+        assert response.status_code == 200
+
+
+class TestSecurityHeadersMiddleware:
+    def setup_method(self):
+        self.factory = RequestFactory()
+
+    def test_emits_csp_report_only_and_permissions_policy_when_configured(self, settings):
+        settings.CONTENT_SECURITY_POLICY_REPORT_ONLY = (
+            "default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+        )
+        settings.PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=()"
+        middleware = SecurityHeadersMiddleware(lambda req: JsonResponse({"ok": True}))
+
+        response = middleware(self.factory.get("/"))
+
+        csp = response["Content-Security-Policy-Report-Only"]
+        assert "object-src 'none'" in csp
+        assert "base-uri 'self'" in csp
+        assert "frame-ancestors 'none'" in csp
+        assert response["Permissions-Policy"] == "camera=(), microphone=(), geolocation=()"
+
+    def test_omits_headers_when_unconfigured(self, settings):
+        settings.CONTENT_SECURITY_POLICY_REPORT_ONLY = ""
+        settings.PERMISSIONS_POLICY = ""
+        middleware = SecurityHeadersMiddleware(lambda req: JsonResponse({"ok": True}))
+
+        response = middleware(self.factory.get("/"))
+
+        assert "Content-Security-Policy-Report-Only" not in response
+        assert "Permissions-Policy" not in response

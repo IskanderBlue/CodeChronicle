@@ -1,12 +1,16 @@
 """Two failed searches a day are free; the third is the last."""
 
+import pickle
+import time
 from unittest.mock import patch
 
 import pytest
+from django.core.cache.backends.filebased import FileBasedCache
 from django.test import Client
 
 from core.models import EngagementEvent, User
 from search.llm.llm_parser import ParserUnavailableError
+from web.failed_searches import failed_searches_today, record_outcome
 
 READER = "203.0.113.7"
 PARSER = "search.service.parse_user_query"
@@ -72,3 +76,35 @@ class TestFailedSearches:
         client.force_login(User.objects.create_user(email="a@example.com", password="pw"))
         with patch(PARSER, side_effect=ValueError("no keywords")):
             assert {self._search(client, f"n{i}") for i in range(5)} == {200}
+
+    def test_record_outcome_preserves_day_ttl_on_file_based_cache(self, tmp_path):
+        """Repeated failures on FileBasedCache keep the 24-hour TTL (not 300s)."""
+        fb_cache = FileBasedCache(str(tmp_path), {"MAX_ENTRIES": 100})
+        ip = "203.0.113.99"
+        with (
+            patch("web.failed_searches.cache", fb_cache),
+            patch("shared.cache_lock.cache", fb_cache),
+        ):
+            record_outcome(ip, "bad 1", "", {"search_history_id": None})
+            record_outcome(ip, "bad 1", "", {"search_history_id": None})
+            record_outcome(
+                ip,
+                "out of range",
+                "1850-01-01",
+                {"search_history_id": None, "parsed_params": {"date": "1850-01-01"}},
+            )
+            record_outcome(
+                ip,
+                "out of range",
+                "1850-01-01",
+                {"search_history_id": None, "parsed_params": {"date": "1850-01-01"}},
+            )
+            assert failed_searches_today(ip) == 3
+
+        cache_files = list(tmp_path.glob("*.djcache"))
+        assert len(cache_files) == 2
+        now = time.time()
+        for path in cache_files:
+            with path.open("rb") as fh:
+                exp = pickle.load(fh)
+            assert exp - now > 80_000

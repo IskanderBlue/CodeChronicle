@@ -19,7 +19,7 @@ python manage.py refresh_corpus_currency
 # See code_chronicle/wsgi.py.
 exec gunicorn code_chronicle.wsgi:application \
   --preload \
-  --bind 127.0.0.1:8000 \
+  --bind "${GUNICORN_BIND:-127.0.0.1:8000}" \
   --workers "${GUNICORN_WORKERS:-2}" \
   --access-logfile - \
   --error-logfile -

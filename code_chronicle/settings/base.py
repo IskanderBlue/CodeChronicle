@@ -60,6 +60,7 @@ MIDDLEWARE = [
     # responses web.http_cache marked public.  See web.http_cache.
     "web.http_cache.PublicCacheVary",
     "django.middleware.security.SecurityMiddleware",
+    "web.middleware.SecurityHeadersMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -410,9 +411,16 @@ FREE_TIER_CODE_NAMES = [
     if name.strip()
 ]
 
-
 # ===================
 # Email
 # ===================
 # Cap outbound SMTP socket operations so a stalled relay cannot tie up a worker.
 EMAIL_TIMEOUT = 10
+
+# ===================
+# Security response headers (web.middleware.SecurityHeadersMiddleware)
+# ===================
+# Empty in base/development so local dev and tests stay unaffected unless
+# explicitly configured.  production.py populates both.
+CONTENT_SECURITY_POLICY_REPORT_ONLY = ""
+PERMISSIONS_POLICY = ""

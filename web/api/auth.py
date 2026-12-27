@@ -23,6 +23,7 @@ from django.utils import timezone
 
 from accounts.access import api_access_allowed
 from core.models import ApiKey, SearchHistory, User
+from shared.cache_lock import cache_add_atomic, cache_refresh_if_equal
 from telemetry.throttle_notice import notify_api_throttle
 
 logger = Logger(__name__)
@@ -71,6 +72,12 @@ API_THROTTLE_STEP_SECONDS = 2.0
 #: about three searches a minute, which is far below any bulk rate and far
 #: above a person's.
 API_THROTTLE_MAX_SECONDS = 20.0
+
+#: How long an in-flight throttled API search holds its pacing slot while
+#: ``run_search`` is executing.  Longer than the shortest pacing gap (2 s) so a
+#: second request cannot slip in while a slow search is still running; shrunk to
+#: the actual pacing gap in ``release_search_throttle`` once the search ends.
+API_THROTTLE_INFLIGHT_SECONDS = 60
 
 
 def bearer_token(request) -> str | None:
@@ -220,10 +227,21 @@ def apply_search_throttle(request: HttpRequest, response: HttpResponse):
         user=user, source=SearchHistory.Source.API
     ).latest("timestamp")
     remaining = delay - (timezone.now() - last.timestamp).total_seconds()
+    pace_seconds = math.ceil(delay)
     if remaining <= 0:
-        return None
-
-    wait = math.ceil(remaining)
+        # Atomically reserve the pacing slot for the in-flight duration so a
+        # slow search cannot let a concurrent request slip past a 2-second gap;
+        # ``release_search_throttle`` shrinks the TTL to ``pace_seconds`` when
+        # the search completes.
+        pace_key = f"api-search-pace:{user.pk}"
+        token = secrets.token_hex(8)
+        inflight_timeout = max(pace_seconds, API_THROTTLE_INFLIGHT_SECONDS)
+        if cache_add_atomic(pace_key, token, timeout=inflight_timeout):
+            request._api_throttle_reservation = (pace_key, token, pace_seconds)  # type: ignore[attr-defined]
+            return None
+        wait = pace_seconds
+    else:
+        wait = math.ceil(remaining)
     logger.info(
         "Throttling API search for %s: %s used today, retry after %ss",
         user.email,
@@ -241,3 +259,12 @@ def apply_search_throttle(request: HttpRequest, response: HttpResponse):
         ),
         "meta": {**_HELP, "retry_after_seconds": str(wait)},
     }
+
+
+def release_search_throttle(request: HttpRequest) -> None:
+    """Shrink an in-flight API throttle reservation down to its pacing gap."""
+    reservation = getattr(request, "_api_throttle_reservation", None)
+    if not reservation:
+        return
+    pace_key, token, pace_seconds = reservation
+    cache_refresh_if_equal(pace_key, token, timeout=pace_seconds)

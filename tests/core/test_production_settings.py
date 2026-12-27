@@ -47,3 +47,16 @@ def test_a_real_key_starts_with_the_shared_login_counts():
         "CF-Connecting-IP",
         "django.core.cache.backends.filebased.FileBasedCache",
     ]
+
+
+def test_production_configures_csp_report_only_and_permissions_policy():
+    result = _load(
+        "a-private-key",
+        "print(s.CONTENT_SECURITY_POLICY_REPORT_ONLY)\nprint(s.PERMISSIONS_POLICY)",
+    )
+    assert result.returncode == 0, result.stderr
+    csp, permissions = result.stdout.strip().splitlines()
+    assert "object-src 'none'" in csp
+    assert "base-uri 'self'" in csp
+    assert "frame-ancestors 'none'" in csp
+    assert permissions == "camera=(), microphone=(), geolocation=()"

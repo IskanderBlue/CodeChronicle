@@ -452,9 +452,9 @@ class EngagementEvent(models.Model):
 
     user = models.ForeignKey(
         User,
-        on_delete=models.CASCADE,
+        on_delete=models.SET_NULL,
         related_name="engagement_events",
-        null=True,  # Anonymous engagement
+        null=True,  # Anonymous engagement and preserve telemetry on user deletion
         blank=True,
     )
     ip_address = models.GenericIPAddressField(null=True, blank=True)
@@ -599,9 +599,8 @@ class ProvisionFeedback(models.Model):
     ``web.views.feedback`` refuses a submission with neither.
     """
 
-    # Auto pk + FK id-shadow, plugin-only — declared for Pyright.
+    # Auto pk, plugin-only — declared for Pyright.
     id: int
-    user_id: int | None
 
     class Surface(models.TextChoices):
         PERMALINK = "permalink", "Provision permalink"
@@ -889,6 +888,13 @@ class ProvisionFetch(models.Model):
 
     This is a record to read, not an alarm and not a limit.  Nothing here
     refuses a request.
+
+    **Retention policy (``on_delete=CASCADE``):** intentionally cascades on
+    account deletion for GDPR/erasure compliance.  Unlike ``EngagementEvent``
+    (which preserves anonymized telemetry rows via ``SET_NULL``),
+    ``ProvisionFetch``, ``SearchHistory``, and ``ApiKey`` cascade so per-account
+    reading records, query text, and free-text key names are erased with the
+    account.
     """
 
     # Auto pk + FK id-shadow, plugin-only — declared for Pyright.
