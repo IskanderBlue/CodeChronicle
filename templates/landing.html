@@ -416,11 +416,11 @@
 .lp-mount { margin-top: 14px; }
 .lp-mount-centre { max-width: var(--ws-centre); }
 .lp-mount-rail { max-width: var(--ws-rail); }
-/* 04 — real provision html. Nothing to style: elaws.css supplies the provision
+/* 05 — real provision html. Nothing to style: elaws.css supplies the provision
    classes and base.html already styles `.cross-ref` and `.cross-ref-chip`. A
    local copy of those rules here would be the imitation this row exists to
    avoid, and would drift from the real one the first time either changed. */
-/* 05 — outward source chips */
+/* 06 — outward source chips */
 .lp-spec .srcs { display: flex; flex-wrap: wrap; gap: 7px; }
 .lp-spec .srcs .chip {
     display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px;
@@ -451,11 +451,12 @@
     font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 9.5px;
     font-weight: 600; letter-spacing: .16em; color: rgb(var(--ink-3));
 }
-.lp-row p {
+/* The flowchart and the captions bring their own type. `:where` keeps the weight of this rule. */
+.lp-row p:not(:where(.walk *, .lp-spec-cap)) {
     margin: 0; font-family: 'Source Serif 4', Georgia, serif; font-size: 16px;
     line-height: 1.62; color: rgb(var(--ink-2));
 }
-.lp-row p + p { margin-top: 12px; }
+.lp-row p + p:not(:where(.walk *, .lp-spec-cap)) { margin-top: 12px; }
 
 /* ── Coverage table ─────────────────────────────────────────────────────── */
 .lp-table { width: 100%; border-collapse: collapse; margin-top: 30px; }
@@ -626,12 +627,13 @@
                 {% if span_start and span_end %}
                 Continuous from {{ span_start|date:"Y" }} to {{ span_end|date:"Y" }}.
                 {% else %}Continuous, edition to edition.{% endif %}
-                <em>No gaps between editions.</em>
+                <em>Transition rules included.</em>
             </h2>
             <p class="lp-lede lp-rise" style="--d:110ms">
-                One edition ends the day the next begins, and the changeover is covered from both
-                sides &mdash; because during a transition two editions&rsquo; versions genuinely
-                co-exist, and a search dated inside that window returns both.
+                Around a code change, an earlier edition can still govern a permit in progress. We
+                turn the transition regulations into a step-by-step flowchart alongside the cited
+                text, so you can work out which edition applies to a project without wading through
+                cross-references.
             </p>
 
             {% if band %}
@@ -790,13 +792,13 @@
 
             <div class="lp-rows">
                 <div class="lp-row lp-rise grid gap-3 sm:gap-6 md:grid-cols-[5fr_7fr] md:gap-12">
-                    <h3><span class="no">01</span>Ask in English, dated</h3>
+                    <h3><span class="no">01</span>Search in plain language, dated</h3>
                     <div>
                         <p>
-                            Type the question the way you would ask a colleague &mdash;
-                            &ldquo;fire separation between a garage and a house, 2009&rdquo;. The
-                            date is not a filter applied afterwards; it selects the versions that
-                            were actually in force that day, across every edition then live.
+                            Search in plain language and give it a date &mdash;
+                            &ldquo;fire separation between a garage and a house&rdquo; as of
+                            June 2009. Every result is the edition and exact wording that were in
+                            force on that day, not today&rsquo;s consolidated text.
                         </p>
                     </div>
                     {% comment %} Full row width (`md:col-span-2`), because that is the
@@ -821,13 +823,14 @@
                     </div>
                 </div>
                 <div class="lp-row lp-rise grid gap-3 sm:gap-6 md:grid-cols-[5fr_7fr] md:gap-12">
-                    <h3><span class="no">02</span>The chain, down to the clause</h3>
+                    <h3><span class="no">02</span>The chain, down to the regulation&rsquo;s clause</h3>
                     <div>
                         <p>
                             Every provision carries its own history: what it said, over which
-                            dates, and the exact regulation &mdash; down to the clause &mdash;
-                            that made each change. Amendments are shown as redlines, so you can
-                            see precisely which words moved.
+                            dates, and the clause of the amending regulation that made each
+                            change. Amendments are shown as redlines, so you can see precisely
+                            which words moved. When a rule moves to another number, the history
+                            follows the rule and not the number.
                         </p>
                         {% comment %} The REAL rail, not a drawing of one: the same
                            partial a search result and the permalink page render, fed by
@@ -860,7 +863,36 @@
                     </div>
                 </div>
                 <div class="lp-row lp-rise grid gap-3 sm:gap-6 md:grid-cols-[5fr_7fr] md:gap-12">
-                    <h3><span class="no">03</span>Proof on the face of it</h3>
+                    <h3><span class="no">03</span>Which text applies to your permit</h3>
+                    <div>
+                        <p>
+                            When the Code changes, a permit that is already in progress can keep
+                            the old text. Answer yes, no or &ldquo;I don&rsquo;t know&rdquo;, and
+                            see which version applies, with the rule that says so. Print the
+                            flowchart for your file.
+                        </p>
+                    </div>
+                    {% comment %} The real flowchart, from the partial that the permit check
+                       uses, with one worked permit. `read_only` shows the answers as words:
+                       an answer button would store this permit in the browser of the reader.
+                       A fold stays live, because it only reads. The mount has the width of
+                       the panel, for the reason that row 01 gives. {% endcomment %}
+                    {% if permit_specimen %}
+                    <div class="md:col-span-2">
+                        <p class="lp-spec-cap">
+                            Example: a permit applied for on {{ permit_specimen.permit.applied_on|date:"Y-m-d" }} and
+                            issued on {{ permit_specimen.permit.issued_on|date:"Y-m-d" }}, for
+                            <a class="ui-link" href="{{ permit_specimen.url }}">Article
+                            {{ permit_specimen.cite }}, &ldquo;{{ permit_specimen.title }}&rdquo;</a>
+                        </p>
+                        <div class="lp-mount permit-modal">
+                            {% include "partials/_permit_walk.html" with walk=permit_specimen.walk permit=permit_specimen.permit branch_query=permit_specimen.branch_query read_only=True %}
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+                <div class="lp-row lp-rise grid gap-3 sm:gap-6 md:grid-cols-[5fr_7fr] md:gap-12">
+                    <h3><span class="no">04</span>Proof on the face of it</h3>
                     <div>
                         <p>
                             Each result carries a verification rail: a band running the length of
@@ -888,7 +920,7 @@
                            copy control and (through the band's own `--backdrop`
                            declaration) the correctly filled ring.
 
-                           Same provision as rows 02 and 04, from the same result mapping,
+                           Same provision as rows 02 and 05, from the same result mapping,
                            so all three are facets of one record rather than three
                            unrelated illustrations.
 
@@ -909,7 +941,7 @@
                     </div>
                 </div>
                 <div class="lp-row lp-rise grid gap-3 sm:gap-6 md:grid-cols-[5fr_7fr] md:gap-12">
-                    <h3><span class="no">04</span>Citations that resolve</h3>
+                    <h3><span class="no">05</span>Citations that resolve</h3>
                     <div>
                         <p>
                             &ldquo;Subject to Article 1.3.1.2.&rdquo; is a dead reference on
@@ -939,7 +971,7 @@
                     </div>
                 </div>
                 <div class="lp-row lp-rise grid gap-3 sm:gap-6 md:grid-cols-[5fr_7fr] md:gap-12">
-                    <h3><span class="no">05</span>Links back to the source</h3>
+                    <h3><span class="no">06</span>Links back to the source</h3>
                     <div>
                         <p>
                             Every version is a stable permalink, and every regulation links out to

@@ -4,13 +4,14 @@
    box. The main arrow goes on at the left of them. Context: `box`, a
    corpus.permit_check.Box; `branch_query`; and in the panel `check_url`,
    `version_ref`, `permit`, `permit_query`, `saved`, `next_box`. On paper
-   the controls are words. {% endcomment %}{% load permit_tags %}
+   the controls are words, and with `read_only` also on the screen (the landing
+   page). {% endcomment %}{% load permit_tags %}
 <div class="walk-row" data-permit-box>
     <div class="walk-box{% if box.state %} is-{{ box.state }}{% elif box.exits %} is-next{% endif %}"{% if changed and box.key == next_box.key %} x-data x-init="$el.scrollIntoView({ block: 'nearest' })"{% endif %}>
         <p>{{ box.text|mono_refs }}</p>
-        {% if box.exits and not permit.is_empty %}<p class="walk-note print-only">{% if box.chosen == "Yes" or box.chosen == "No" %}Your answer: <strong>{{ box.chosen }}</strong>{% elif box.chosen %}Not known{% else %}Not answered{% endif %}</p>{% endif %}
-        {% if box.exits %}<div class="walk-exits print-hide">{% for exit in box.exits %}<button type="button" id="permit-exit-{{ box.number }}-{{ forloop.counter }}" class="ui-btn-ghost" aria-pressed="{% if exit.chosen %}true{% else %}false{% endif %}" hx-get="{{ check_url }}?v={{ version_ref }}&amp;{{ permit_query }}&amp;set={{ exit.fact }}">{{ exit.label }}</button>{% endfor %}</div>{% endif %}
-        {% if box.day %}<div class="print-hide">{% include "partials/_permit_day.html" with day=box.day url=check_url saved=saved %}</div>{% endif %}
+        {% if box.exits and not permit.is_empty %}<p class="walk-note{% if not read_only %} print-only{% endif %}">{% if box.chosen == "Yes" or box.chosen == "No" %}Your answer: <strong>{{ box.chosen }}</strong>{% elif box.chosen %}Not known{% else %}Not answered{% endif %}</p>{% endif %}
+        {% if box.exits and not read_only %}<div class="walk-exits print-hide">{% for exit in box.exits %}<button type="button" id="permit-exit-{{ box.number }}-{{ forloop.counter }}" class="ui-btn-ghost" aria-pressed="{% if exit.chosen %}true{% else %}false{% endif %}" hx-get="{{ check_url }}?v={{ version_ref }}&amp;{{ permit_query }}&amp;set={{ exit.fact }}">{{ exit.label }}</button>{% endfor %}</div>{% endif %}
+        {% if box.day and not read_only %}<div class="print-hide">{% include "partials/_permit_day.html" with day=box.day url=check_url saved=saved %}</div>{% endif %}
     </div>
     {% if box.beside %}
     <div class="walk-sides">

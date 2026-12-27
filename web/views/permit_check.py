@@ -102,11 +102,11 @@ def _walk_context(
         # One kind that agrees with the permit is no question.
         "kinds": in_order({*kinds, kind} - {""}) if kinds and kinds != [kind] else [],
         "walk": walk_permit(version, current.permit, loader) if kinds and kind else None,
-        "branch_query": _branch_query(ref, kind),
+        "branch_query": branch_query(ref, kind),
     }
 
 
-def _branch_query(ref: str, kind: str) -> str:
+def branch_query(ref: str, kind: str) -> str:
     """The start of a link that opens a fold.  The fold adds ``b``, its answers."""
     return urlencode({"v": ref, "kind": kind}, safe="/")
 
@@ -129,7 +129,7 @@ def permit_branch(request: HttpRequest) -> HttpResponse:
         RuleLoader([version], edition_gate(request.user)),
     )
     return render(request, "partials/_permit_box.html", {
-        "box": box, "branch_query": _branch_query(request.GET["v"], kind),
+        "box": box, "branch_query": branch_query(request.GET["v"], kind),
     })
 
 

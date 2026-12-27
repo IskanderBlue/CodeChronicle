@@ -32,7 +32,7 @@ from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 
-from accounts.access import edition_allowed, free_tier_code_names
+from accounts.access import edition_allowed, edition_gate, free_tier_code_names
 from core.models import (
     CodeEdition,
     CodeEditionProvision,
@@ -42,7 +42,12 @@ from core.models import (
     Regulation,
 )
 from corpus.cross_refs import annotate_versions
+from corpus.lineage.compare import version_ref
+from corpus.permalinks import provision_permalink_url
+from corpus.permit_check import RuleLoader, walk_permit
+from corpus.permits import BUILDING, Permit
 from web.http_cache import nginx_kept
+from web.views.permit_check import branch_query
 from web.views.regulation import provenance_result
 from web.views.search import EXAMPLE_QUERIES
 
@@ -51,13 +56,13 @@ from web.views.search import EXAMPLE_QUERIES
 #:
 #: One provision, not five hand-drawn pictures.  Rows 02 and 04 render the
 #: *shipping* partials against this record, so a specimen cannot promise a
-#: surface the product no longer has; row 03 already did this through
+#: surface the product no longer has; row 04 already did this through
 #: ``rail_legend``.  It earns the job on three counts: it is inside the free
 #: tier, so the "open it" link works for the visitor reading the page; it has a
 #: three-regulation amendment chain and a mapped OBC 1997 predecessor, so the
 #: provenance rail shows lineage, base and amendments rather than a stub; and
 #: one of its citations (to 1.3.1.2.) resolves to two candidate versions, which
-#: is the fan-out case row 04 is about.  A different provision would need all
+#: is the fan-out case row 05 is about.  A different provision would need all
 #: three properties again.
 SPECIMEN: tuple[str, str, str, int] = ("2006", "A", "1.1.2.4.", 2)
 
@@ -73,6 +78,13 @@ SPECIMEN_DATE = date(2010, 6, 1)
 #: template literal would have to be a string.
 SPECIMEN_QUERY = "fire separation between a garage and a house"
 SPECIMEN_QUERY_DATE = date(2009, 6, 1)
+
+#: The provision and the permit of the flowchart in row 03: the emergency
+#: operation of elevators, OBC 2006 Division B.  It is in the free edition, its
+#: way has three questions, and it ends at another number (3.2.6.8.), so it also
+#: shows that the history follows the rule.
+PERMIT_SPECIMEN: tuple[str, str, str, int] = ("2006", "B", "3.2.6.4.", 1)
+PERMIT_SPECIMEN_FACTS = "on.applied:2010-03-10,on.issued:2010-05-15,yes.start:6"
 
 #: The difference classes CCM's parity report is allowed to close a version on
 #: (``known_safe_kind`` in ``<CODE>_<EDITION>-parity.json``).  The point of the
@@ -299,6 +311,23 @@ def _free_tier_examples() -> list[dict[str, str]]:
     return offered[:3]
 
 
+def _specimen_version(
+    address: tuple[str, str, str, int],
+) -> CodeEditionProvisionVersion | None:
+    edition_id, division, provision_id, version = address
+    return (
+        CodeEditionProvisionVersion.objects.select_related("provision__edition__code")
+        .filter(
+            provision__edition__code__code="OBC",
+            provision__edition__edition_id=edition_id,
+            provision__division=division,
+            provision__provision_id=provision_id,
+            version=version,
+        )
+        .first()
+    )
+
+
 def _specimen(user: Any) -> dict[str, Any]:
     """The real record behind the section III specimens, or ``{}``.
 
@@ -312,29 +341,17 @@ def _specimen(user: Any) -> dict[str, Any]:
     corpus without OBC 2006).  The template then falls back to prose, because a
     front page must render before the data does.
     """
-    edition_id, division, provision_id, version_number = SPECIMEN
-    provision = (
-        CodeEditionProvision.objects.select_related("edition__code")
-        .filter(
-            edition__code__code="OBC",
-            edition__edition_id=edition_id,
-            division=division,
-            provision_id=provision_id,
-        )
-        .first()
-    )
-    if provision is None:
-        return {}
-    version = provision.versions.filter(version=version_number).first()
+    version = _specimen_version(SPECIMEN)
     if version is None:
         return {}
-
+    provision = version.provision
+    division, provision_id = provision.division, provision.provision_id
     code_name = provision.edition.code_name
-    # fan_out=True is the point of row 04: where the cited provision changed
+    # fan_out=True is the point of row 05: where the cited provision changed
     # inside this version's life, every candidate is offered rather than one
     # being guessed at silently.
     annotate_versions([version], code_name, on_date=SPECIMEN_DATE, fan_out=True)
-    # Row 04 is about one sentence — the citation inside it — and the article's
+    # Row 05 is about one sentence — the citation inside it — and the article's
     # clause list underneath is noise on a landing page. Split on the first
     # closing paragraph rather than by character count, so the excerpt is always
     # a whole block and can never end mid-tag. The caption links to the rest.
@@ -347,14 +364,33 @@ def _specimen(user: Any) -> dict[str, Any]:
         "lead_html": lead_html + sep,
         "title": version.title,
         "cite": provision_id,
-        "url": reverse(
-            "web:provision_permalink",
-            kwargs={
-                "code_edition": code_name,
-                "division": division,
-                "provision_id": provision_id,
-                "version": version_number,
-            },
+        "url": provision_permalink_url(code_name, division, provision_id, version.version),
+    }
+
+
+def _permit_specimen(user: Any) -> dict[str, Any]:
+    """The flowchart of row 03 with one worked permit, or ``{}``.
+
+    The same walk that the permit check draws, so the answer on this page is the
+    answer of the product.  Empty when the provision or its rules are not loaded.
+    """
+    version = _specimen_version(PERMIT_SPECIMEN)
+    if version is None:
+        return {}
+    provision = version.provision
+    permit = Permit.read(BUILDING, PERMIT_SPECIMEN_FACTS)
+    walk = walk_permit(version, permit, RuleLoader([version], edition_gate(user)))
+    if not walk.shows_result:
+        return {}
+    return {
+        "walk": walk,
+        "permit": permit,
+        "branch_query": branch_query(version_ref(version).path, permit.kind),
+        "title": version.title,
+        "cite": provision.provision_id,
+        "url": provision_permalink_url(
+            provision.edition.code_name, provision.division,
+            provision.provision_id, version.version,
         ),
     }
 
@@ -362,7 +398,7 @@ def _specimen(user: Any) -> dict[str, Any]:
 def _source_chips() -> list[Regulation]:
     """One regulation per publication source we link out to.
 
-    Real rows, so the two chips in row 05 carry the label and the URL the
+    Real rows, so the two chips in row 06 carry the label and the URL the
     provision pages carry.  The pairing is the claim: e-Laws for the modern
     record, Ontario Gazette scans for the years before e-Laws went online — a
     hand-typed pair could keep saying that after a source stopped being used.
@@ -494,6 +530,7 @@ def landing(request: HttpRequest, *, redirect_signed_in: bool = False) -> HttpRe
             "elaws_pit_start": elaws_pit_start,
             "try_examples": _free_tier_examples(),
             "specimen": _specimen(request.user),
+            "permit_specimen": _permit_specimen(request.user),
             "specimen_query": SPECIMEN_QUERY,
             "specimen_query_date": SPECIMEN_QUERY_DATE,
             "source_chips": _source_chips(),

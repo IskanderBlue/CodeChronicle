@@ -27,12 +27,13 @@ from core.models import (
     CodeEditionProvision,
     CodeEditionProvisionVersion,
     Regulation,
+    TransitionRule,
     User,
 )
 
 # The module, not the view: ``web.views.landing`` resolves to the re-exported
 # view function via ``web/views/__init__.py``.
-from web.views.landing import SPECIMEN, _free_tier_examples
+from web.views.landing import PERMIT_SPECIMEN, SPECIMEN, _free_tier_examples
 
 
 @pytest.fixture
@@ -59,7 +60,7 @@ def loaded_edition(db) -> CodeEdition:
         source_kind=Regulation.SourceKind.ELAWS,
         source_url="https://www.ontario.ca/laws/regulation/060350",
     )
-    # One regulation per publication source, so row 05's "one chip per source"
+    # One regulation per publication source, so row 06's "one chip per source"
     # wiring is exercised.  In the real corpus the Gazette scans belong to the
     # pre-2003 era, not to a 2007 regulation; the fixture pairs them here only
     # because it models a single edition.
@@ -258,12 +259,44 @@ class TestTheArticleIsReachable:
         assert all("guard-height-ontario" not in chip for chip in chips)
 
 
+@pytest.fixture
+def permit_specimen(loaded_edition: CodeEdition) -> CodeEditionProvisionVersion:
+    """The provision of row 03, its earlier text, and the rule that keeps it."""
+    _edition, division, provision_id, number = PERMIT_SPECIMEN
+    change = date(2010, 4, 1)
+
+    def _article(article_id: str, article_division: str) -> CodeEditionProvision:
+        return CodeEditionProvision.objects.create(
+            edition=loaded_edition, provision_id=article_id,
+            division=article_division, level="article",
+        )
+
+    source = CodeEditionProvisionVersion.objects.create(
+        provision=_article("4.1.3.1.", "C"), version=0, effective_date=change,
+    )
+    provision = _article(provision_id, division)
+    CodeEditionProvisionVersion.objects.create(
+        provision=provision, version=0, title="Emergency Operation of Elevators",
+        effective_date=date(2006, 12, 31), ineffective_date=change, html="<p>Old.</p>",
+    )
+    TransitionRule.objects.create(
+        edition=loaded_edition, rule_id="C|4.1.3.1.", title="Transition Rule",
+        cutoff_date=change, as_read_on=date(2010, 3, 31), permits=["building"],
+        application_before=change, construction_start_months=6, scope="whole_code",
+        prior_kind="same_edition", provision_quote="The words.", article=source,
+    )
+    return CodeEditionProvisionVersion.objects.create(
+        provision=provision, version=number, title="Emergency Operation of Elevators",
+        effective_date=change, html="<p>New.</p>", transition_rule_ids=["C|4.1.3.1."],
+    )
+
+
 @pytest.mark.django_db
 class TestSectionThreeSpecimens:
     """Section III shows the shipping components, not drawings of them.
 
     Row 01 renders ``_search_form.html`` — the same form the search page renders.
-    Rows 02, 03 and 04 render ``_provenance_rail.html``, ``_provenance_band.html``
+    Rows 02, 04 and 05 render ``_provenance_rail.html``, ``_provenance_band.html``
     and ``corpus.cross_refs`` output against one real provision. These tests are
     what stops a row quietly reverting to markup written on this page.
     """
@@ -289,6 +322,32 @@ class TestSectionThreeSpecimens:
         assert "partials/_provenance_rail.html" in rendered, (
             "row 02 is drawing its own amendment chain again"
         )
+
+    def test_the_permit_specimen_is_the_shipping_flowchart(
+        self, client, permit_specimen
+    ) -> None:
+        response = client.get(reverse("web:landing"))
+        walk = response.context["permit_specimen"]["walk"]
+
+        assert "partials/_permit_box.html" in [t.name for t in response.templates]
+        assert [box.chosen for box in walk.boxes] == ["Yes", "Yes"]
+        assert "as it read on 2010-03-31" in walk.outcomes[0].check.kept[0].texts[0].label
+
+    def test_the_permit_specimen_stores_nothing(self, client, permit_specimen) -> None:
+        """An answer button writes the permit into the browser of the reader."""
+        response = client.get(reverse("web:landing"))
+        body = response.content.decode()
+
+        assert "Your answer: <strong>Yes</strong>" in body
+        assert "permit-exit-" not in body
+        assert "&amp;set=" not in body
+        assert not response.cookies
+
+    def test_renders_without_the_permit_specimen(self, client, specimen_provision) -> None:
+        response = client.get(reverse("web:landing"))
+
+        assert response.context["permit_specimen"] == {}
+        assert "Which text applies to your permit" in response.content.decode()
 
     def test_the_rail_specimen_is_the_whole_in_force_band(
         self, client, specimen_provision

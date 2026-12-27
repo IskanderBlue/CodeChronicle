@@ -1,8 +1,11 @@
 # Say what the permit check does on the pages that describe the product
 
-Status (2026-12-27): **not started.** The owner wants this work after the review of
-2026-12 is done (`review-2026-12/plan.md`). The review can move the files and the line
-numbers below.
+Status (2026-12-27): **parts 1 to 4 are done.** Part 5 (optional) and part 6 (the new
+article) wait. Part 5 needs a link to the new article.
+
+The flowchart in part 2 uses OBC 2006 B 3.2.6.4. v1 with an application on 2010-03-10, an
+issue on 2010-05-15 and a start of construction within 6 months (`PERMIT_SPECIMEN` in
+`web/views/landing.py`).
 
 "Check your permit" and the moves inside an edition are live since 2026-12-27
 (`40cefe4`). The pages that describe the product do not name them. One sentence on the

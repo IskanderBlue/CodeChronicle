@@ -271,6 +271,7 @@ PRICING_FEATURES: dict[str, list[str]] = {
         # inside the free edition pass — a free reader really does get the
         # diff.  What they cannot do is put two editions side by side.
         "Compare versions & see the diff",
+        "Check which text applies to your permit — save one permit",
         "Unlimited searches with a free account — 1/day without one",
     ],
     # OBC 1997 leads, and is named before the other two.  It is the edition
@@ -283,7 +284,8 @@ PRICING_FEATURES: dict[str, list[str]] = {
     # corpus by inheritance.  Restating one of them said nothing new.
     "pro": [
         "Every covered edition — OBC 1997, 2006 and 2012",
-        "Compare across editions — lineage and transition diffs",
+        "Compare any two texts across editions, and follow a rule from one edition to the next",
+        "Save as many permits as you need",
         f"Direct API access — {API_SEARCHES_BEFORE_THROTTLE} searches a day, then slower",
     ],
     # What a firm adds is how it buys, not what anybody can read.
