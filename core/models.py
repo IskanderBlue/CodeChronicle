@@ -9,6 +9,7 @@ from datetime import date, timedelta
 from typing import TYPE_CHECKING, Any
 
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
+from django.contrib.postgres.indexes import GinIndex
 from django.db import models
 from django.db.models import Count, Max, Min
 from django.db.models.fields.json import KeyTextTransform
@@ -486,6 +487,7 @@ class EngagementEvent(models.Model):
             models.Index(fields=["event_type", "timestamp"]),
             models.Index(fields=["object_type", "object_id"]),
             models.Index(fields=["search"]),
+            models.Index(fields=["user", "event_type", "timestamp"]),
         ]
 
     def __str__(self):
@@ -963,6 +965,10 @@ class ProvisionFetch(models.Model):
             # The per-surface readings, which are the only correct ones now
             # that both surfaces write here.
             models.Index(fields=["user", "source", "first_fetched_at"]),
+            # Standalone timestamp indexes for global window scans (insights,
+            # ledger health, and retention purges).
+            models.Index(fields=["last_fetched_at"]),
+            models.Index(fields=["first_fetched_at"]),
         ]
 
     def __str__(self) -> str:
@@ -1744,6 +1750,7 @@ class CodeEditionProvisionVersion(models.Model):
         indexes = [
             models.Index(fields=["provision", "effective_date"]),
             models.Index(fields=["effective_date", "ineffective_date"]),
+            GinIndex(fields=["keyword_counts"], name="ver_kw_counts_gin"),
         ]
 
     def __str__(self):

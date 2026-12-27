@@ -269,6 +269,40 @@ class TestTheReadout:
         )
         assert reading_coverage()[0]["sittings"] == 2
 
+    def test_slow_scraper_cumulative_holdings_include_fetches_older_than_window(
+        self, corpus, reader
+    ):
+        """P1-10: a slow scraper with fetches >90 days ago + 1 fetch today must
+        still show its true cumulative ``held`` and ``coverage``."""
+        old_time = timezone.now() - timedelta(days=120)
+        ProvisionFetch.objects.create(
+            user=reader,
+            code_edition="OBC_2012",
+            division="B",
+            provision_id="9.8.1.",
+            version=0,
+            source=ProvisionFetch.Source.API,
+            fetch_count=1,
+            first_fetched_at=old_time,
+            last_fetched_at=old_time,
+        )
+        record_versions(_request(reader), [corpus["also_with_text"]])
+
+        rows = reading_coverage(days=90)
+        assert len(rows) == 1
+        row = rows[0]
+        assert row["email"] == reader.email
+        # Both the 120-day-old API fetch and today's web fetch count toward
+        # cumulative holdings and coverage (2 of 2 text-bearing versions = 100%).
+        assert row["held"] == 2
+        assert row["api_held"] == 1
+        assert row["web_held"] == 1
+        assert row["coverage"] == 100.0
+        # Only today's fetch is new in the 90-day window.
+        assert row["new_in_window"] == 1
+        assert row["fetches"] == 1
+        assert row["new_share"] == 100
+
 
 @pytest.mark.django_db
 class TestTheLedgerWatch:

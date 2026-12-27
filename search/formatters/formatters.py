@@ -12,7 +12,7 @@ from typing import Any, Dict, Iterable, List, Sequence, Tuple
 from django.db.models import Prefetch, Q
 
 from accounts.access import edition_gate
-from core.code_names import get_code_display_name
+from core.code_names import format_code_display_name, get_code_display_name
 from core.models import (
     CodeEdition,
     CodeEditionProvision,
@@ -330,6 +330,36 @@ def _build_code_display_name(code_edition: str) -> str:
     return f"{display} {year}".strip()
 
 
+def _resolve_code_display_name(
+    provision: CodeEditionProvision,
+    code_edition: str,
+    code_display_memo: Dict[str, str] | None = None,
+) -> str:
+    """Resolve ``code_edition``'s display name without per-result DB queries.
+
+    Reads ``provision.edition.code.display_name`` directly when those relations
+    are already loaded (the ``select_related("provision__edition__code")`` path),
+    and memoizes per ``code_edition`` across the result set.  Falls back to
+    :func:`_build_code_display_name` when the relation wasn't preloaded or
+    doesn't match ``code_edition``.
+    """
+    if code_display_memo is not None and code_edition in code_display_memo:
+        return code_display_memo[code_edition]
+
+    prefix, _, year = code_edition.partition("_")
+    edition = provision._state.fields_cache.get("edition")
+    code = edition._state.fields_cache.get("code") if edition is not None else None
+    if code is not None and code.code == prefix:
+        display = format_code_display_name(prefix, code.display_name)
+        resolved = f"{display} {year}".strip()
+    else:
+        resolved = _build_code_display_name(code_edition)
+
+    if code_display_memo is not None:
+        code_display_memo[code_edition] = resolved
+    return resolved
+
+
 def code_order_key(value: str) -> Tuple[Any, ...]:
     parts = re.split(r"(\d+)", value or "")
     key: list[Any] = []
@@ -638,6 +668,7 @@ def _format_single_result(
     replacement_memo: Dict[int, Any] | None = None,
     consolidation_memo: Dict[int, Any] | None = None,
     building: Mapping[str, Any] | None = None,
+    code_display_memo: Dict[str, str] | None = None,
 ) -> Dict[str, Any]:
     code_edition = result.get("code_edition", "Unknown")
     # Both required, not fetched with a default.  A result is built by walking
@@ -660,10 +691,13 @@ def _format_single_result(
     enacting_regulation = version.enacting_regulation
     # Full version chain: from prefetched provision.versions
     all_versions = list(provision.versions.all())
-    # Appendix notes: from prefetched provision.appendix_entries
+    # Appendix notes: from prefetched provision.appendix_entries__versions.
+    # Pick the latest version in Python rather than calling .order_by("-version").first(),
+    # which discards the prefetch cache and fires a query per appendix entry.
     appendix_notes = []
     for ap in provision.appendix_entries.all():
-        latest = ap.versions.order_by("-version").first() if ap.versions.all() else None
+        ap_versions = list(ap.versions.all())
+        latest = max(ap_versions, key=lambda v: v.version, default=None)
         appendix_notes.append({
             "id": ap.provision_id,
             "title": latest.title if latest else "",
@@ -789,7 +823,9 @@ def _format_single_result(
         "id": result.get("id"),
         "title": result.get("title", "No title"),
         "code": code_edition,
-        "code_display_name": _build_code_display_name(code_edition),
+        "code_display_name": _resolve_code_display_name(
+            provision, code_edition, code_display_memo
+        ),
         "code_edition": code_edition,
         "parent_id": parent_id,
         "source_date": result.get("source_date"),
@@ -1451,6 +1487,7 @@ def format_search_results(
     # edition's consolidation calendar once (consolidation_memo).
     replacement_memo: Dict[int, Any] = {}
     consolidation_memo: Dict[int, Any] = {}
+    code_display_memo: Dict[str, str] = {}
     formatted = [
         _format_single_result(
             result,
@@ -1459,6 +1496,7 @@ def format_search_results(
             replacement_memo,
             consolidation_memo,
             building,
+            code_display_memo,
         )
         for result in results
     ]

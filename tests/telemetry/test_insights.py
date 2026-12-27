@@ -255,3 +255,124 @@ class TestInsightsView:
             assert response.context["days"] == 90
         response = client.get(reverse("web:insights"), {"days": "30"})
         assert response.context["days"] == 30
+
+
+@pytest.mark.django_db
+class TestInsightsQueryOptimization:
+    """P2-24: bounded query counts and SQL window sitting aggregation."""
+
+    def test_collect_metrics_query_count_is_consolidated(self, searches):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        with CaptureQueriesContext(connection) as ctx:
+            metrics = collect_metrics(days=30)
+
+        assert len(metrics) == 11
+        # Consolidated from 22 queries down to 13.
+        assert len(ctx) <= 13
+
+    def test_export_counts_runs_single_query(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        from telemetry.insights import export_counts
+
+        EngagementEvent.objects.create(
+            event_type=EngagementEvent.EventType.EXPORT,
+            context={"kind": "citation", "format": "legal"},
+        )
+        EngagementEvent.objects.create(
+            event_type=EngagementEvent.EventType.EXPORT,
+            context={"kind": "provision_pdf"},
+        )
+
+        with CaptureQueriesContext(connection) as ctx:
+            rows = export_counts(days=30)
+
+        assert len(ctx) == 1
+        by_kind = {r["kind"]: r for r in rows}
+        assert by_kind["citation"]["total"] == 1
+        assert by_kind["provision_pdf"]["total"] == 1
+        citation_fmts = {f["format"]: f["total"] for f in by_kind["citation"]["formats"]}
+        assert citation_fmts["legal"] == 1
+        assert citation_fmts["report"] == 0
+
+    def test_feedback_reports_batches_regulation_lookups(self):
+        from datetime import date
+
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        from core.models import Code, CodeEdition, ProvisionFeedback, Regulation
+        from telemetry.insights import feedback_reports
+
+        code = Code.objects.create(code="OBC", display_name="Ontario Building Code")
+        edition = CodeEdition.objects.create(
+            code=code, edition_id="2006", year=2006, effective_date=date(2006, 12, 31),
+        )
+        for i in range(5):
+            reg = Regulation.objects.create(
+                reg_id=f"{350 + i}/06",
+                edition=edition,
+                role=Regulation.Role.AMENDMENT,
+                effective_date=date(2006, 12, 31),
+            )
+            ProvisionFeedback.objects.create(
+                code_edition="OBC_2006",
+                reg_id=reg.reg_id,
+                note=f"Issue {i}",
+                surface=ProvisionFeedback.Surface.REGULATION,
+            )
+
+        with CaptureQueriesContext(connection) as ctx:
+            rows = feedback_reports(days=30)
+
+        # 1 query for ProvisionFeedback + 1 batched query for Regulations.
+        assert len(ctx) == 2
+        assert len(rows) == 5
+        assert all(r["target_url"].startswith("/regulation/") for r in rows)
+
+    def test_sittings_in_window_uses_sql_window_lag(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        from core.models import ProvisionFetch
+        from telemetry.insights import _sittings_in_window
+
+        now = timezone.now()
+        u1 = User.objects.create_user(email="u1@example.com", password="x")
+        u2 = User.objects.create_user(email="u2@example.com", password="x")
+
+        # u1: 2 sittings (t-180m, t-175m) and (t-10m, t-5m)
+        for idx, mins_ago in enumerate((180, 175, 10, 5)):
+            at = now - timedelta(minutes=mins_ago)
+            ProvisionFetch.objects.create(
+                user=u1,
+                code_edition="OBC_2012",
+                division="B",
+                provision_id=f"3.1.{idx}.1.",
+                version=0,
+                source=ProvisionFetch.Source.WEB,
+                first_fetched_at=at,
+                last_fetched_at=at,
+            )
+        # u2: 1 sitting (t-20m, t-10m)
+        for idx, mins_ago in enumerate((20, 10)):
+            at = now - timedelta(minutes=mins_ago)
+            ProvisionFetch.objects.create(
+                user=u2,
+                code_edition="OBC_2012",
+                division="B",
+                provision_id=f"9.1.{idx}.1.",
+                version=0,
+                source=ProvisionFetch.Source.API,
+                first_fetched_at=at,
+                last_fetched_at=at,
+            )
+
+        with CaptureQueriesContext(connection) as ctx:
+            counts = _sittings_in_window(now - timedelta(days=1))
+
+        assert len(ctx) == 1
+        assert counts == {"u1@example.com": 2, "u2@example.com": 1}

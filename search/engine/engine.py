@@ -9,12 +9,14 @@ fuzzy matching.
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import date
 from math import log
 from typing import Any
 
-from django.db.models import Q, QuerySet
+from django.core.cache import cache
+from django.db.models import Count, Max, Q, QuerySet
 
-from core.models import CodeEditionProvisionVersion
+from core.models import CodeEditionProvisionVersion, CorpusCurrency
 from data.query_keywords import KEYWORD_SET
 from data.search_limits import SEARCH_RESULT_CAP
 from data.synonyms import SYNONYMS
@@ -22,7 +24,19 @@ from data.synonyms import SYNONYMS
 # Re-exported: the orchestrator and its tests read the render cap from here
 # alongside SEARCH_CANDIDATE_LIMIT, but the constant itself lives outside this
 # module — config has no Django imports, and this module imports core.models.
-__all__ = ["SEARCH_CANDIDATE_LIMIT", "SEARCH_RESULT_CAP", "ref_parts", "score_versions"]
+__all__ = [
+    "SEARCH_CANDIDATE_LIMIT",
+    "SEARCH_RESULT_CAP",
+    "get_corpus_stats",
+    "ref_parts",
+    "score_versions",
+]
+
+#: Cache TTL for ``CorpusStats`` (24 hours).  The cache key includes a
+#: lightweight corpus fingerprint (``CorpusCurrency.refreshed_at``, in-force
+#: count, and max version id), so corpus mutations invalidate immediately
+#: without waiting for expiry.
+CORPUS_STATS_CACHE_TTL = 60 * 60 * 24
 
 #: Floor on the scored candidate pool handed to the grouping stage.  Grouping
 #: can only pair results it can see, and pair members score identically (same
@@ -284,6 +298,46 @@ def _match_reference(
     return None
 
 
+def _corpus_stats_cache_key(
+    province: str,
+    search_date: date,
+    versions_qs: QuerySet[CodeEditionProvisionVersion],
+) -> str:
+    """Build a cache key that invalidates whenever the in-force corpus changes.
+
+    Combines ``CorpusCurrency.refreshed_at`` (bumped on production reloads)
+    with ``(count, max_id)`` of ``versions_qs`` (a fast indexed aggregate) so
+    tests or incremental edits that insert/delete versions without touching
+    ``CorpusCurrency`` never read stale IDF weights.
+    """
+    currency = CorpusCurrency.get_solo()
+    refreshed = (
+        currency.refreshed_at.isoformat()
+        if currency is not None and currency.refreshed_at is not None
+        else ""
+    )
+    agg = versions_qs.aggregate(n=Count("id"), max_id=Max("id"))
+    return (
+        f"corpus_stats:{province}:{search_date.isoformat()}:"
+        f"{refreshed}:{agg['n'] or 0}:{agg['max_id'] or 0}"
+    )
+
+
+def get_corpus_stats(
+    province: str,
+    search_date: date,
+    versions_qs: QuerySet[CodeEditionProvisionVersion],
+) -> CorpusStats:
+    """Return cached :class:`CorpusStats` for ``(province, search_date)``, computing on miss."""
+    key = _corpus_stats_cache_key(province, search_date, versions_qs)
+    cached = cache.get(key)
+    if isinstance(cached, CorpusStats):
+        return cached
+    stats = compute_corpus_stats(versions_qs)
+    cache.set(key, stats, timeout=CORPUS_STATS_CACHE_TTL)
+    return stats
+
+
 def score_versions(
     query: str,
     versions_qs: QuerySet[CodeEditionProvisionVersion],
@@ -292,6 +346,8 @@ def score_versions(
     limit: int | None = SEARCH_RESULT_CAP,
     raw_query: str = "",
     direct_keywords: Sequence[str] | None = None,
+    *,
+    lightweight: bool = False,
 ) -> list[dict[str, Any]]:
     """Score provision versions against a query using BM25 + fuzzy matching.
 
@@ -400,7 +456,9 @@ def score_versions(
     for version in candidates:
         provision = version.provision
         provision_id = provision.provision_id or ""
-        version_tables = list(version.tables.all())
+        version_tables = (
+            list(version.tables.all()) if (has_refs or not lightweight) else []
+        )
         title = version.title or ""
         kw_counts: dict[str, int] = version.keyword_counts or {}
         # Title-only counts, same tokenizer, shipped alongside the union.  NULL
@@ -512,14 +570,14 @@ def score_versions(
                 "matched_terms": matched_terms,
                 "matched_terms_indirect": matched_indirect,
                 "code_edition": provision.edition.code_name,
-                "html_content": version.html,
-                "page_images": version.page_images,
-                "tables": version_tables,
+                "html_content": "" if lightweight else version.html,
+                "page_images": None if lightweight else version.page_images,
+                "tables": [] if lightweight else version_tables,
                 # Templates show "amended by O. Reg. X cl. Y" using a
                 # single clause.  After the M2M migration the most
                 # recent amending clause is the last contributing clause
                 # in apply order; that's the one users want to see.
-                "reg_clause": version.last_contributing_reg_clause,
+                "reg_clause": None if lightweight else version.last_contributing_reg_clause,
                 "is_base": version.version == 0,
             })
 

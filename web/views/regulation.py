@@ -123,7 +123,11 @@ def _stated_label(reg_clause: RegClause) -> str:
     return f"{reg_clause.get_target_level_display()} {tid}".strip()
 
 
-def _fallback_targets(reg_clause: RegClause) -> list[dict[str, Any]]:
+def _fallback_targets(
+    reg_clause: RegClause,
+    *,
+    provisions_by_id: dict[str, list[CodeEditionProvision]] | None = None,
+) -> list[dict[str, Any]]:
     """A single target from the stated ``target_id`` when none materialised.
 
     Resolves the reduced target_id to a provision in the clause's edition and
@@ -134,10 +138,18 @@ def _fallback_targets(reg_clause: RegClause) -> list[dict[str, Any]]:
     tid = _reduce_target_id(reg_clause)
     if not tid:
         return []
-    qs = CodeEditionProvision.objects.filter(
-        edition=reg_clause.regulation.edition, provision_id=tid,
-    )
-    prov = qs.filter(division=reg_clause.target_division or "").first() or qs.first()
+    target_div = reg_clause.target_division or ""
+    if provisions_by_id is not None:
+        candidates = provisions_by_id.get(tid, [])
+        prov = next(
+            (p for p in candidates if p.division == target_div),
+            candidates[0] if candidates else None,
+        )
+    else:
+        qs = CodeEditionProvision.objects.filter(
+            edition=reg_clause.regulation.edition, provision_id=tid,
+        )
+        prov = qs.filter(division=target_div).first() or qs.first()
     versions = sorted(prov.versions.all(), key=lambda v: v.version) if prov else []
     if prov is None or not versions:
         return [{
@@ -179,7 +191,64 @@ def _reg_clause_self_address(reg_clause: RegClause) -> str:
     return base if base.endswith(".") else base + "."
 
 
-def _reg_clause_targets(reg_clause: RegClause) -> list[dict[str, Any]]:
+def _preload_clause_target_lookups(
+    regulation: Regulation,
+    reg_clauses: list[RegClause],
+) -> tuple[dict[str, Regulation], dict[str, list[CodeEditionProvision]]]:
+    """Batch-load regulation and fallback provision targets for a clause list.
+
+    Mirrors ``_link_commencement_provisions``: one ``Regulation`` query for all
+    regulation-level targets and one ``CodeEditionProvision`` query (with
+    ``edition__code`` and ``versions`` warmed) for all fallback targets, so
+    ``regulation_detail`` runs O(1) queries regardless of clause count.
+    """
+    reg_target_ids: set[str] = set()
+    fallback_tids: set[str] = set()
+
+    for reg_clause in reg_clauses:
+        if reg_clause.target_level == "regulation":
+            if reg_clause.target_id:
+                reg_target_ids.add(reg_clause.target_id)
+            continue
+        versions = list(reg_clause.contributed_to_versions.all())
+        needs_fallback = not versions
+        if not needs_fallback:
+            own_addr = _reg_clause_self_address(reg_clause)
+            if own_addr and all(v.provision.provision_id == own_addr for v in versions):
+                needs_fallback = True
+        if needs_fallback:
+            tid = _reduce_target_id(reg_clause)
+            if tid:
+                fallback_tids.add(tid)
+
+    regulations_by_id: dict[str, Regulation] = {}
+    if reg_target_ids:
+        regulations_by_id = {
+            reg.reg_id: reg
+            for reg in Regulation.objects.filter(reg_id__in=reg_target_ids)
+        }
+
+    provisions_by_id: dict[str, list[CodeEditionProvision]] = {}
+    if fallback_tids:
+        for prov in (
+            CodeEditionProvision.objects.filter(
+                edition=regulation.edition,
+                provision_id__in=fallback_tids,
+            )
+            .select_related("edition__code")
+            .prefetch_related("versions")
+        ):
+            provisions_by_id.setdefault(prov.provision_id, []).append(prov)
+
+    return regulations_by_id, provisions_by_id
+
+
+def _reg_clause_targets(
+    reg_clause: RegClause,
+    *,
+    regulations_by_id: dict[str, Regulation] | None = None,
+    provisions_by_id: dict[str, list[CodeEditionProvision]] | None = None,
+) -> list[dict[str, Any]]:
     """Every provision a clause affects, as hierarchy-ordered permalinks.
 
     One entry per distinct provision (the earliest version this clause
@@ -191,7 +260,10 @@ def _reg_clause_targets(reg_clause: RegClause) -> list[dict[str, Any]]:
     # Regulation-level target (e.g. a revocation): no provision versions —
     # link to the other regulation directly.
     if reg_clause.target_level == "regulation":
-        reg = Regulation.objects.filter(reg_id=reg_clause.target_id).first()
+        if regulations_by_id is not None:
+            reg = regulations_by_id.get(reg_clause.target_id)
+        else:
+            reg = Regulation.objects.filter(reg_id=reg_clause.target_id).first()
         return [{
             "label": regulation_citation(reg_clause.target_id),
             "url": reverse("web:regulation_detail", args=[reg.pk]) if reg else None,
@@ -205,7 +277,7 @@ def _reg_clause_targets(reg_clause: RegClause) -> list[dict[str, Any]]:
 
     versions = list(reg_clause.contributed_to_versions.all())
     if not versions:
-        return _fallback_targets(reg_clause)
+        return _fallback_targets(reg_clause, provisions_by_id=provisions_by_id)
 
     # Collapse to one version per provision — the earliest the clause produced
     # (v0 for a base enactment, v1+ for an amendment).  Keyed by provision pk.
@@ -229,7 +301,7 @@ def _reg_clause_targets(reg_clause: RegClause) -> list[dict[str, Any]]:
     if own_addr:
         chosen = [v for v in chosen if v.provision.provision_id != own_addr]
         if not chosen:
-            return _fallback_targets(reg_clause)
+            return _fallback_targets(reg_clause, provisions_by_id=provisions_by_id)
 
     ids = [(v.provision.provision_id, v.provision.division) for v in chosen]
 
@@ -818,8 +890,15 @@ def regulation_detail(request: HttpRequest, pk: int) -> HttpResponse:
     # Also flag staggered commencement — a clause whose own effective_date
     # is later than the regulation's blanket date — so the template can mark
     # it without a date comparison of its own.
+    regulations_by_id, provisions_by_id = _preload_clause_target_lookups(
+        regulation, reg_clauses
+    )
     for reg_clause in reg_clauses:
-        reg_clause.targets = _reg_clause_targets(reg_clause)  # type: ignore[attr-defined]
+        reg_clause.targets = _reg_clause_targets(  # type: ignore[attr-defined]
+            reg_clause,
+            regulations_by_id=regulations_by_id,
+            provisions_by_id=provisions_by_id,
+        )
         reg_clause.is_staggered = bool(  # type: ignore[attr-defined]
             reg_clause.effective_date
             and reg_clause.effective_date != regulation.effective_date

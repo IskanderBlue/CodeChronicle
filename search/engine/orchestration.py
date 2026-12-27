@@ -17,6 +17,7 @@ from core.models import (
     CodeEditionProvisionVersionRegClause,
     ProvinceCode,
     ProvisionMapping,
+    ProvisionVersionTable,
     RegClause,
 )
 from core.regulation_citation import regulation_citation
@@ -36,7 +37,7 @@ from data.search_limits import (
 from search.engine.engine import (
     SEARCH_CANDIDATE_LIMIT,
     SEARCH_RESULT_CAP,
-    compute_corpus_stats,
+    get_corpus_stats,
     score_versions,
 )
 from shared.html import HTML_TAG_RE
@@ -126,56 +127,52 @@ def execute_search(
     # Contract: filter out zero-width "as-filed but superseded same day"
     # emissions (``ineffective_date == effective_date``) — legal in the
     # JSON, never actually in force.
-    in_force_qs = CodeEditionProvisionVersion.objects.filter(
-        provision__edition__code_id__in=code_ids,
-        effective_date__lte=search_date,
-    ).filter(
-        Q(ineffective_date__isnull=True) | Q(ineffective_date__gt=search_date)
-    ).exclude(
-        ineffective_date=models.F("effective_date")
-    ).select_related(
-        "provision__edition__code",
-        "provision__parent",
-        "transition_provision__provision",
-    ).prefetch_related(
-        "tables",
-        # Within-edition citations + the provision each points at, so the
-        # formatter can link them inline without a query per result.  The
-        # alternate (curator's intended reading) rides along so the printed
-        # link can carry its corrected-reading chip without another query.
-        "cross_references__to_provision",
-        "cross_references__alternates__to_provision",
-        "contributing_reg_clauses__regulation",
-        # Through-set (apply_order ordered) so the result version's
-        # last_contributing_reg_clause reads from cache rather than re-querying.
-        _reg_clause_through_prefetch(),
-        # Full chain for the amendment-chain rail; each entry's
-        # last_contributing_reg_clause needs the through set too.
-        Prefetch(
-            "provision__versions",
-            queryset=CodeEditionProvisionVersion.objects
-                .prefetch_related(
-                    "contributing_reg_clauses__regulation",
-                    _reg_clause_through_prefetch(),
-                )
-                .order_by("version"),
-        ),
-        # Next-version-not-in-force lookup for the "Next amendment" line; its
-        # first_contributing_reg_clause names the upcoming regulation, so warm the
-        # through set here too (else one query per result).
-        Prefetch(
-            "provision__versions",
-            queryset=CodeEditionProvisionVersion.objects
-                .filter(effective_date__gt=search_date)
-                .prefetch_related(_reg_clause_through_prefetch())
-                .order_by("effective_date")[:1],
-            to_attr="next_versions",
-        ),
-        "provision__appendix_entries__versions",
-        "provision__edition__regulations",
+    #
+    # Stage 1 (scoring & ranking): keep the queryset lightweight — no heavy
+    # ``html``/``page_images`` columns and no formatter prefetches.  Stage 2
+    # (``_hydrate_results``) loads full relations only for the <= result_cap
+    # surviving cards (plus their transition-pair partners).
+    base_in_force_qs = (
+        CodeEditionProvisionVersion.objects.filter(
+            provision__edition__code_id__in=code_ids,
+            effective_date__lte=search_date,
+        )
+        .filter(
+            Q(ineffective_date__isnull=True) | Q(ineffective_date__gt=search_date)
+        )
+        .exclude(ineffective_date=models.F("effective_date"))
     )
 
-    corpus_stats = compute_corpus_stats(in_force_qs)
+    corpus_stats = get_corpus_stats(province, search_date, base_in_force_qs)
+
+    scoring_qs = (
+        base_in_force_qs.select_related("provision__edition__code")
+        .only(
+            "id",
+            "version",
+            "title",
+            "effective_date",
+            "ineffective_date",
+            "keyword_counts",
+            "title_keyword_counts",
+            "provision__id",
+            "provision__provision_id",
+            "provision__division",
+            "provision__edition__id",
+            "provision__edition__edition_id",
+            "provision__edition__code__id",
+            "provision__edition__code__code",
+        )
+    )
+    if provision_references:
+        scoring_qs = scoring_qs.prefetch_related(
+            Prefetch(
+                "tables",
+                queryset=ProvisionVersionTable.objects.only(
+                    "id", "version_id", "table_id"
+                ),
+            )
+        )
 
     # Score every match, split by access, group, *then* trim to the display
     # limit.  Every step of that order is load-bearing:
@@ -193,12 +190,13 @@ def execute_search(
     #    and render a transition as a lone version.
     scored = score_versions(
         query=" ".join(keywords),
-        versions_qs=in_force_qs,
+        versions_qs=scoring_qs,
         corpus_stats=corpus_stats,
         provision_references=provision_references,
         limit=None,
         raw_query=params.get("raw_query", ""),
         direct_keywords=params.get("direct_keywords"),
+        lightweight=True,
     )
 
     scored = _apply_part_boost(scored, params, search_date)
@@ -228,7 +226,7 @@ def execute_search(
     # sees a pool rather than the whole accessible list — deep enough that a
     # transition pair straddling the display cutoff still reunites.
     pool = max(SEARCH_CANDIDATE_LIMIT, result_cap * 2)
-    grouped = _group_transitions(accessible[:pool])
+    grouped = _group_transitions(accessible[:pool], defer_transition_text=True)
     results = _limit_with_pairs(grouped, result_cap)
 
     # Whether the cap actually held anything back, decided where the trimming
@@ -240,6 +238,10 @@ def execute_search(
     # truncated at ``pool`` before grouping, which transition pairs filling
     # ``result_cap`` could otherwise mask.
     cap_binds = (len(results) < len(grouped)) or (len(accessible) > pool)
+
+    # Stage 2: hydrate full content + formatter relations only for the
+    # surviving cards (including both members of every admitted transition pair).
+    results = _hydrate_results(results, search_date)
 
     results = _add_source_date(results, search_date)
 
@@ -435,7 +437,103 @@ def deduplicate_results(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return list(seen.values())
 
 
-def _group_transitions(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _hydrate_results(
+    results: list[dict[str, Any]],
+    search_date: date,
+) -> list[dict[str, Any]]:
+    """Stage 2 hydration: load full content and formatter relations for survivors.
+
+    Runs only on the ``<= result_cap`` cards that survived scoring, tier
+    gating, relevance flooring, transition pairing, and trimming.  Preserves
+    exact result ordering and all ``SearchResult`` metadata computed in Stage 1.
+    """
+    if not results:
+        return results
+
+    version_ids = [r["version"].pk for r in results]
+    hydrated_qs = (
+        CodeEditionProvisionVersion.objects.filter(pk__in=version_ids)
+        .select_related(
+            "provision__edition__code",
+            "provision__parent",
+            "transition_provision__provision",
+        )
+        .prefetch_related(
+            "tables",
+            # Within-edition citations + the provision each points at, so the
+            # formatter can link them inline without a query per result.  The
+            # alternate (curator's intended reading) rides along so the printed
+            # link can carry its corrected-reading chip without another query.
+            "cross_references__to_provision",
+            "cross_references__alternates__to_provision",
+            "contributing_reg_clauses__regulation",
+            # Through-set (apply_order ordered) so the result version's
+            # last_contributing_reg_clause reads from cache rather than re-querying.
+            _reg_clause_through_prefetch(),
+            # Full chain for the amendment-chain rail; each entry's
+            # last_contributing_reg_clause needs the through set too.
+            Prefetch(
+                "provision__versions",
+                queryset=CodeEditionProvisionVersion.objects
+                .prefetch_related(
+                    "contributing_reg_clauses__regulation",
+                    _reg_clause_through_prefetch(),
+                )
+                .order_by("version"),
+            ),
+            # Next-version-not-in-force lookup for the "Next amendment" line; its
+            # first_contributing_reg_clause names the upcoming regulation, so warm the
+            # through set here too (else one query per result).
+            Prefetch(
+                "provision__versions",
+                queryset=CodeEditionProvisionVersion.objects
+                .filter(effective_date__gt=search_date)
+                .prefetch_related(_reg_clause_through_prefetch())
+                .order_by("effective_date")[:1],
+                to_attr="next_versions",
+            ),
+            "provision__appendix_entries__versions",
+            "provision__edition__regulations",
+        )
+    )
+    by_id = {v.pk: v for v in hydrated_qs}
+
+    # Backfill transition_text from hydrated transition_provision for pairs
+    # where Stage 1 deferred loading transition_provision.
+    pair_transition_text: dict[str, str] = {}
+    for result in results:
+        version = by_id[result["version"].pk]
+        result["version"] = version
+        result["provision"] = version.provision
+        result["html_content"] = version.html
+        result["page_images"] = version.page_images
+        result["tables"] = list(version.tables.all())
+        result["reg_clause"] = version.last_contributing_reg_clause
+
+        ctx = result.get("transition_context")
+        if (
+            ctx
+            and ctx.get("is_primary")
+            and not ctx.get("transition_text")
+            and not ctx.get("same_edition")
+            and version.transition_provision is not None
+        ):
+            pair_transition_text[ctx["pair_key"]] = version.transition_provision.html
+
+    if pair_transition_text:
+        for result in results:
+            ctx = result.get("transition_context")
+            if ctx and ctx.get("pair_key") in pair_transition_text:
+                ctx["transition_text"] = pair_transition_text[ctx["pair_key"]]
+
+    return results
+
+
+def _group_transitions(
+    results: list[dict[str, Any]],
+    *,
+    defer_transition_text: bool = False,
+) -> list[dict[str, Any]]:
     """Group results where a provision has 2+ in-force versions (transition).
 
     During a transition period, the same provision has overlapping
@@ -472,7 +570,11 @@ def _group_transitions(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
         # Build transition context from the newer version's transition_provision FK
         transition_text = ""
         newer_version = newer.get("version")
-        if newer_version and newer_version.transition_provision:
+        if (
+            not defer_transition_text
+            and newer_version
+            and newer_version.transition_provision
+        ):
             transition_text = newer_version.transition_provision.html
 
         # Both members share a pair_key (the provision identity that
@@ -493,7 +595,9 @@ def _group_transitions(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
         output.append(older)
 
     # Cross- and intra-edition transitions via ProvisionMapping
-    output = _merge_provision_mapping_transitions(output)
+    output = _merge_provision_mapping_transitions(
+        output, defer_transition_text=defer_transition_text
+    )
 
     return output
 
@@ -527,6 +631,8 @@ def _truncate_clause_text(
 
 def _merge_provision_mapping_transitions(
     results: list[dict[str, Any]],
+    *,
+    defer_transition_text: bool = False,
 ) -> list[dict[str, Any]]:
     """Check for old↔new provision pairs via ProvisionMapping.
 
@@ -636,7 +742,11 @@ def _merge_provision_mapping_transitions(
                     mapping.what_moved, is_html=False
                 )
         else:
-            if new_version and hasattr(new_version, "transition_provision"):
+            if (
+                not defer_transition_text
+                and new_version
+                and hasattr(new_version, "transition_provision")
+            ):
                 tp = new_version.transition_provision
                 if tp:
                     transition_text = tp.html
