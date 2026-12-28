@@ -22,6 +22,7 @@
             class="bg-surface-2 py-8 px-4 sm:px-10 border border-rule">
             <form class="space-y-6" method="POST" action="{% url 'account_login' %}">
                 {% csrf_token %}
+                {{ redirect_field }}
 
                 {% if form.errors %}
                 <div

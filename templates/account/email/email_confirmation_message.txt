@@ -1,12 +1,10 @@
 {% extends "account/email/base_message.txt" %}
 
-{% block content %}{% autoescape off %}Confirm your email address to activate your CodeChronicle account ({{ user.email }}).
-
-Once confirmed, you have unlimited Ontario Building Code 2006 searches, saved search history, and one saved permit check.
+{% block content %}{% autoescape off %}Confirm this email address for your CodeChronicle account.
 
 {% if code %}Enter this verification code in your open browser window:
 
 {{ code }}{% else %}Confirm your email here:
 {{ activate_url }}{% endif %}
 
-If you did not create a CodeChronicle account, you can ignore this message.{% endautoescape %}{% endblock content %}
+If you did not request this, you can ignore this message.{% endautoescape %}{% endblock content %}
