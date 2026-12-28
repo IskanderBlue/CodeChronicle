@@ -149,31 +149,6 @@ class TestGatedViews:
         assert client.get(f"/edition/{locked.pk}/chain/").status_code == 403
         assert client.get(f"/edition/{free.pk}/chain/").status_code == 200
 
-    def test_viewer_section_content_locked_teaser(
-        self, settings, client: Client, two_editions
-    ):
-        self._enable(settings)
-        response = client.get(
-            "/viewer/section-content/",
-            {"code": "OBC", "edition_id": "2012", "division": "B",
-             "provision_id": "1.1.1.1."},
-        )
-        assert response.status_code == 200
-        content = response.content.decode()
-        assert "Ontario Building Code 2012 is Pro content" in content
-        assert "Scope text" not in content
-
-    def test_viewer_section_content_free_edition_renders(
-        self, settings, client: Client, two_editions
-    ):
-        self._enable(settings)
-        response = client.get(
-            "/viewer/section-content/",
-            {"code": "OBC", "edition_id": "2006", "division": "B",
-             "provision_id": "1.1.1.1."},
-        )
-        assert "Scope text" in response.content.decode()
-
 
 @pytest.mark.django_db
 class TestPricingPage:

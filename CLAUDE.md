@@ -728,26 +728,13 @@ condition rather than a second query. It stops on the generation that would
 breach the limit, so at worst it loads one generation too many — bare
 provision rows, where the cost avoided is their versions, tables and scans.
 
-**The search overlay walks the same way, from a different root.**
-`viewer_section_content` starts at the match's *parent*, so a reader sees the
-match among its siblings. That walk had no limit until 21 August 2026, and a
-search result is not always a leaf article: the candidate query does not
-exclude an empty body, and BM25F scores the title as its own field, so a part
-or a section can be the match.
-
-There the **context narrows before the panel changes character**: the overlay
-gives up the siblings first, and only when the match's *own* subtree is too big
-does it show the contents block. `subtree_root` must move with the walk, or the
-section list descends from a provision no longer in the set and the panel
-renders empty.
-
-**All three surfaces show one contents block**, from `corpus.subtrees.contents_view`
-through `templates/partials/_provision_contents.html` — the reading page, the
-exhibit and the overlay. `contents_view` answers the three context keys
-together because the total is not a by-product of the walk (the walk stops
-early on purpose), so a caller that builds the rows and then asks for the count
-separately can get the two out of step. The block's copy therefore names no
-surface: "too many to show at once", never "on one page".
+**Both surfaces show one contents block**, from `corpus.subtrees.contents_view`
+through `templates/partials/_provision_contents.html` — the reading page and
+the exhibit. `contents_view` answers the three context keys together because
+the total is not a by-product of the walk (the walk stops early on purpose), so
+a caller that builds the rows and then asks for the count separately can get
+the two out of step. The block's copy therefore names no surface: "too many to
+show at once", never "on one page".
 
 `corpus/subtrees.py` holds all of it — `CONTENTS_THRESHOLD`, `walk_subtree`,
 `descendant_count`, `related_links`, `plural`, `contents_view`. It sits below

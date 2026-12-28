@@ -122,54 +122,6 @@ class TestRegulationDetailTracking:
 
 
 @pytest.mark.django_db
-class TestViewerSectionTracking:
-    def test_records_view_attributed_to_search(self, client: Client, provision_fixtures):
-        version = provision_fixtures["version"]
-        search = SearchHistory.objects.create(
-            query="application of the code", parsed_params={}, result_count=1,
-        )
-        url = reverse("web:viewer_section_content")
-        response = client.get(url, {
-            "code": "OBC",
-            "edition_id": "1997",
-            "division": "",
-            "provision_id": "1.1.1.1.",
-            "query_date": "2020-01-01",
-            "search_id": str(search.pk),
-        }, HTTP_HX_REQUEST="true")
-        assert response.status_code == 200
-
-        event = EngagementEvent.objects.get()
-        assert event.event_type == EngagementEvent.EventType.PROVISION_VERSION_VIEW
-        assert event.object_id == version.pk
-        assert event.search_id == search.pk
-        assert event.context["surface"] == "search_viewer"
-
-    def test_bad_search_id_is_dropped_not_fatal(self, client: Client, provision_fixtures):
-        url = reverse("web:viewer_section_content")
-        response = client.get(url, {
-            "code": "OBC", "edition_id": "1997", "division": "",
-            "provision_id": "1.1.1.1.", "query_date": "2020-01-01",
-            "search_id": "not-a-number",
-        }, HTTP_HX_REQUEST="true")
-        assert response.status_code == 200
-        event = EngagementEvent.objects.get()
-        assert event.search_id is None
-
-    def test_non_htmx_get_is_not_counted(self, client: Client, provision_fixtures):
-        # A plain GET (crawler / link prefetch / refreshed URL) has no
-        # HX-Request header and must not inflate the click-through metric —
-        # only genuine htmx drill-ins are recorded.
-        url = reverse("web:viewer_section_content")
-        response = client.get(url, {
-            "code": "OBC", "edition_id": "1997", "division": "",
-            "provision_id": "1.1.1.1.", "query_date": "2020-01-01",
-        })
-        assert response.status_code == 200
-        assert not EngagementEvent.objects.exists()
-
-
-@pytest.mark.django_db
 class TestBeaconEndpoint:
     def test_records_result_link_click_with_search_link(self, client: Client):
         search = SearchHistory.objects.create(
@@ -302,29 +254,6 @@ class TestLockedContentTracking:
         )
         client.get(url, {"search_id": str(search.pk)})
         assert EngagementEvent.objects.get().search_id == search.pk
-
-    def test_viewer_drill_in_refusal_is_recorded(self, client: Client, locked_fixtures):
-        url = reverse("web:viewer_section_content")
-        response = client.get(url, {
-            "code": "OBC", "edition_id": "1997", "division": "",
-            "provision_id": "1.1.1.1.", "query_date": "2020-01-01",
-        }, HTTP_HX_REQUEST="true")
-        assert response.status_code == 200
-
-        event = EngagementEvent.objects.get()
-        assert event.event_type == EngagementEvent.EventType.LOCKED_CONTENT_VIEW
-        assert event.context["surface"] == "search_viewer"
-        assert event.context["provision_id"] == "1.1.1.1."
-
-    def test_non_htmx_viewer_refusal_is_not_counted(self, client: Client, locked_fixtures):
-        # Same rule as the view capture: a crawler or refreshed URL is not a
-        # user meeting the paywall, and must not inflate the signal.
-        url = reverse("web:viewer_section_content")
-        client.get(url, {
-            "code": "OBC", "edition_id": "1997", "division": "",
-            "provision_id": "1.1.1.1.", "query_date": "2020-01-01",
-        })
-        assert not EngagementEvent.objects.exists()
 
     def test_search_returning_locked_results_records_an_impression(
         self, client: Client, db, monkeypatch

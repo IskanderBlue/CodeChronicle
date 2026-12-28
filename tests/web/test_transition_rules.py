@@ -241,14 +241,6 @@ class TestPages:
         assert "An earlier law may apply to earlier work." in page
         assert "with an earlier permit" not in page
 
-    def test_the_overlay_shows_the_line(self, pro, corpus):
-        page = self._page(
-            pro,
-            "/viewer/section-content/?code=OBC&edition_id=2012&division=B"
-            "&provision_id=9.10.18.7.&query_date=2018-01-01",
-        )
-        assert "/permit-check/?v=OBC_2012/B/9.10.18.7./v1" in page
-
     def test_the_first_box_opens_with_no_cookie(self, client, corpus, other_words):
         page = self._page(client, self.PANEL)
 

@@ -30,10 +30,7 @@ from telemetry.events import record_event
 from telemetry.reading_ledger import record_reads
 from web.api.schemas import flatten
 from web.failed_searches import record_outcome
-from web.views.viewer import (
-    in_force_versions,
-    viewer_section_content,
-)
+from web.views.provision_permalink_helpers import in_force_versions
 
 __all__ = [
     "BUILDING_FIELDS",
@@ -42,7 +39,6 @@ __all__ = [
     "in_force_versions",
     "search_page",
     "search_results",
-    "viewer_section_content",
 ]
 
 #: What the building control posts, and what the address carries.  The

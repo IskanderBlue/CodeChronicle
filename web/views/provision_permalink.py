@@ -37,12 +37,12 @@ from web.views.provenance import (
 )
 from web.views.provision_permalink_helpers import (
     defers_text,
+    in_force_versions,
     print_response,
     provision_text,
     section_row,
     sibling_link,
 )
-from web.views.viewer import in_force_versions
 
 __all__ = ["provision_permalink", "provision_text"]
 

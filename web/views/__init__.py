@@ -46,7 +46,6 @@ from web.views.regulation import (
 from web.views.search import (
     search_page,
     search_results,
-    viewer_section_content,
 )
 from web.views.teams import (
     accept_invite_view,
@@ -104,5 +103,4 @@ __all__ = [
     "terms_of_service",
     "user_settings",
     "verification_guide",
-    "viewer_section_content",
 ]

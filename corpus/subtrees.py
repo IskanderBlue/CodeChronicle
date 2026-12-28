@@ -5,20 +5,9 @@ which is right at the leaf end — an article and its sentences read as one
 thing — and wrong at the top: ``OBC_2006/B/Part 9`` is 1,339 provisions and
 about 1.9 MB of database reads in one request.
 
-Two surfaces walk a subtree, and both have to stop in the same place and say
-the same thing when they do, so the whole rule lives here rather than in
-either of them:
-
-* ``web.views.regulation.provision_permalink`` — the reading page and the
-  exhibit.
-* ``web.views.search.viewer_section_content`` — the search overlay, which
-  walks the *parent's* subtree so a reader sees the match in context.
-
-They differ only in which provision they start from.  Both mount
-``templates/partials/_provision_contents.html`` over :func:`contents_view`,
-because a reader who meets the contents of Part 9 in the overlay and again on
-its own page must meet the same list; two lists of one thing that drift is the
-failure this module exists to prevent.
+Both the reading page and the print exhibit (``web.views.provision_permalink``)
+walk a provision's subtree and mount ``templates/partials/_provision_contents.html``
+over :func:`contents_view`, so the rule lives here in one place.
 """
 
 from __future__ import annotations

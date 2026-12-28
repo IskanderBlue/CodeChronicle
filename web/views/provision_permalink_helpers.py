@@ -34,6 +34,26 @@ from telemetry.attribution import crown_years_for_provisions
 from telemetry.reading_ledger import record_versions
 
 
+def in_force_versions(
+    provisions: Any, query_date: date,
+) -> list[CodeEditionProvisionVersion]:
+    """Return the in-force versions for each provision at ``query_date``.
+
+    Filters out the contract's zero-width "as-filed but superseded same
+    day" emissions (``ineffective_date == effective_date``) — those are
+    legal in the JSON but never apply.
+    """
+    versions = (
+        CodeEditionProvisionVersion.objects
+        .filter(provision__in=provisions)
+        .in_force_on(query_date)
+        .select_related("provision", "transition_provision__provision")
+        .prefetch_related("tables", "contributing_reg_clauses__regulation")
+        .order_by("provision_id", "version")
+    )
+    return list(versions)
+
+
 def sibling_link(
     provision: CodeEditionProvision, day: date, code_name: str
 ) -> dict[str, Any]:

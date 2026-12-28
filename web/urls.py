@@ -83,7 +83,6 @@ urlpatterns = [
     path("permits/select/", views.select_permit, name="select_permit"),
     path("permits/<int:pk>/", views.change_permit, name="change_permit"),
     path("permits/<int:pk>/delete/", views.delete_permit, name="delete_permit"),
-    path("viewer/section-content/", views.viewer_section_content, name="viewer_section_content"),
     path("create-checkout-session/", views.create_checkout_session, name="create_checkout_session"),
     path("stripe/success/", views.stripe_success, name="stripe_success"),
     path("stripe/cancel/", views.stripe_cancel, name="stripe_cancel"),
