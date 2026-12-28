@@ -306,3 +306,10 @@ class TestPublicApiMcpDocs:
         assert "GET /api/compare" in body
         assert "POST /api/permit-check" in body
         assert "CODECHRONICLE_API_KEY" in body
+
+    def test_openapi_declares_bearer_auth_for_compare_and_permit_check(self, client):
+        resp = client.get("/api/openapi.json")
+        assert resp.status_code == 200
+        schema = resp.json()
+        assert schema["paths"]["/api/compare"]["get"].get("security")
+        assert schema["paths"]["/api/permit-check"]["post"].get("security")

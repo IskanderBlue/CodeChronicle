@@ -22,7 +22,7 @@ from corpus.lineage.compare import (
     version_ref,
 )
 from search.formatters.formatters import diff_html_content, diff_is_empty, diff_similarity
-from web.api.auth import require_api_key
+from web.api.auth import api_key_auth
 from web.api.provisions import provision_out, record_fetch
 from web.api.schemas import ProvisionOut
 
@@ -86,6 +86,7 @@ class CompareResponse(Schema):
 
 @compare_router.get(
     "/compare",
+    auth=api_key_auth,
     response={
         200: CompareResponse,
         400: CompareErrorResponse,
@@ -106,10 +107,6 @@ def api_compare_versions(
     ``OBC_2006/B/3.2.6.4./v1``.  The pair is ordered earlier-to-later before
     diffing.  Both texts are recorded in the account's reading ledger.
     """
-    denied = require_api_key(request)
-    if denied:
-        return denied
-
     ref_a = parse_version_ref(a)
     ref_b = parse_version_ref(b)
     if ref_a is None or ref_b is None:

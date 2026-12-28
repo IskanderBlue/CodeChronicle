@@ -27,7 +27,7 @@ from corpus.permits import (
     Permit,
     is_step_key,
 )
-from web.api.auth import require_api_key
+from web.api.auth import api_key_auth
 from web.api.compare import COMPARE_HELP, CompareErrorResponse
 from web.api.schemas import TransitionRuleOut, transition_rule_out
 
@@ -140,6 +140,7 @@ def _build_permit(payload: PermitCheckPayload) -> tuple[Permit | None, str | Non
 
 @permit_check_router.post(
     "/permit-check",
+    auth=api_key_auth,
     response={
         200: PermitCheckResponse,
         400: CompareErrorResponse,
@@ -150,10 +151,6 @@ def _build_permit(payload: PermitCheckPayload) -> tuple[Permit | None, str | Non
 )
 def api_permit_check(request: Any, payload: PermitCheckPayload) -> Any:
     """Evaluate which code text applies to a permit for a given provision version."""
-    denied = require_api_key(request)
-    if denied:
-        return denied
-
     ref = parse_version_ref(payload.version_ref)
     if ref is None:
         return 400, {
