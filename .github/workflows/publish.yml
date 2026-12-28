@@ -234,16 +234,19 @@ jobs:
 
       # Before the deploy, because the deploy replaces the running image.  If the
       # VM does not answer here, the script says "all".
+      #
+      # The commit comes from RELEASE_SHA in the image, not from the image name:
+      # after a restart of the VM, startup.sh runs the image as `latest`.
       - name: Find the cached pages to replace
         run: |
           page_scope="${REFRESH_PAGES}"
           if [ "${page_scope}" = "auto" ]; then
-            live_image=$(gcloud compute ssh "${{ vars.GCP_INSTANCE_NAME }}" \
+            live=$(gcloud compute ssh "${{ vars.GCP_INSTANCE_NAME }}" \
               --project "${{ vars.GCP_PROJECT_ID }}" \
               --zone "${{ vars.GCP_ZONE }}" \
               --tunnel-through-iap \
-              --command "sudo docker inspect -f '{{.Config.Image}}' codechroniclenet-web") || live_image=""
-            page_scope=$(python3 scripts/page_cache_scope.py --live-image "${live_image}" --new "${DEPLOY_TAG}")
+              --command "sudo docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' codechroniclenet-web | sed -n 's/^RELEASE_SHA=//p'") || live=""
+            page_scope=$(python3 scripts/page_cache_scope.py --live "${live}" --new "${DEPLOY_TAG}")
           fi
           echo "Pages to replace: ${page_scope}"
           echo "PAGE_SCOPE=${page_scope}" >> "${GITHUB_ENV}"

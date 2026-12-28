@@ -56,7 +56,7 @@ def test_a_view_with_a_rule_feeds_only_the_pages_in_its_rule(name: str) -> None:
     assert importers == allowed
 
 
-def test_the_comparison_starts_at_the_running_image(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_comparison_starts_at_the_running_commit(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[tuple[str, str]] = []
 
     def fake(live: str, new: str) -> list[str]:
@@ -64,15 +64,15 @@ def test_the_comparison_starts_at_the_running_image(monkeypatch: pytest.MonkeyPa
         return ["templates/landing.html"]
 
     monkeypatch.setattr(page_cache_scope, "changed_files", fake)
-    assert deploy_scope(f"ghcr.io/iskanderblue/codechroniclenet:{OLD}\n", NEW) == "/,/about/"
+    assert deploy_scope(f"{OLD}\n", NEW) == "/,/about/"
     assert seen == [(OLD, NEW)]
 
 
 @pytest.mark.parametrize(
     ("live", "new"),
-    [("", NEW), ("ghcr.io/x/y:latest", NEW), (f"ghcr.io/x/y:{OLD}", "latest"),
+    [("", NEW), ("latest", NEW), (OLD, "latest"),
      # Two commits that git does not have.
-     (f"ghcr.io/x/y:{OLD}", NEW)],
+     (OLD, NEW)],
 )
 def test_an_unknown_commit_means_all(live: str, new: str) -> None:
     assert deploy_scope(live, new) == "all"
@@ -86,5 +86,10 @@ def test_the_workflow_finds_the_scope_before_it_replaces_the_image() -> None:
         "Deploy application container"
     )
     assert "'${PAGE_SCOPE}'" in steps["Deploy application container"]["run"]
+    # The image name is ``latest`` after a restart of the VM, so it is no source.
+    find = steps["Find the cached pages to replace"]["run"]
+    assert "RELEASE_SHA" in find
+    assert ".Config.Image" not in find
+    assert "RELEASE_SHA=${RELEASE_SHA}" in (ROOT / "Dockerfile").read_text("utf-8")
     # git diff needs the commit of the running image.
     assert steps["Check out repository"]["with"]["fetch-depth"] == 0

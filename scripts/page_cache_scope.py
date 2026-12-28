@@ -100,13 +100,13 @@ def changed_files(live: str, new: str) -> list[str] | None:
     return [name for name in result.stdout.split("\0") if name]
 
 
-def deploy_scope(live_image: str, new: str) -> str:
-    """The scope of a deploy over the image that runs on the VM now.
+def deploy_scope(live: str, new: str) -> str:
+    """The scope of a deploy over the commit that runs on the VM now.
 
-    The comparison starts at the running image and not at the previous commit,
+    The comparison starts at the running commit and not at the previous one,
     because a push can skip its deploy, and a deploy can fail.
     """
-    live = live_image.strip().rpartition(":")[2]
+    live = live.strip()
     if not all(re.fullmatch(r"[0-9a-f]{40}", sha) for sha in (live, new)):
         return "all"
     files = changed_files(live, new)
@@ -115,10 +115,10 @@ def deploy_scope(live_image: str, new: str) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--live-image", required=True, help="the image that runs on the VM")
+    parser.add_argument("--live", required=True, help="the commit that runs on the VM")
     parser.add_argument("--new", required=True, help="the commit to deploy")
     args = parser.parse_args()
-    print(deploy_scope(args.live_image, args.new))
+    print(deploy_scope(args.live, args.new))
 
 
 if __name__ == "__main__":
