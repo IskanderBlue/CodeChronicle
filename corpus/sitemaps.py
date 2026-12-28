@@ -68,6 +68,7 @@ STATIC_PAGE_NAMES: tuple[str, ...] = (
     "web:verification_guide",
     "web:list_punctuation",
     "web:guard_height",
+    "web:permit_transition",
     "web:terms_of_service",
     "web:privacy_policy",
 )

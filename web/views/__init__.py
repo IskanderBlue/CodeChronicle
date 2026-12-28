@@ -27,6 +27,7 @@ from web.views.pages import (
     verification_guide,
 )
 from web.views.permit_check import permit_branch, permit_check, permit_flowchart, permit_lines
+from web.views.permit_transition import permit_transition
 from web.views.permits import (
     change_permit,
     delete_permit,
@@ -80,6 +81,7 @@ __all__ = [
     "permit_branch",
     "permit_flowchart",
     "permit_lines",
+    "permit_transition",
     "change_permit",
     "delete_permit",
     "permit_bar",

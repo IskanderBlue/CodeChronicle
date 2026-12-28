@@ -1,0 +1,226 @@
+{% extends 'base.html' %}
+
+{% comment %} Proof article #2: how a transition goes wrong.
+   Card: tasks/a-say-what-the-permit-check-does.md §6.
+
+   Every text on this page sits in OBC 2006 (the free-tier edition), rendered
+   live from our corpus through the shipping partials.  No form and no
+   csrf_token, so the view stays cacheable under corpus_conditional.
+{% endcomment %}
+{% block canonical %}{% if canonical_path %}<link rel="canonical" href="{{ site_origin }}{{ canonical_path }}">{% endif %}{% endblock %}
+{% block content %}
+<article class="mx-auto max-w-4xl px-4 py-8">
+
+    <header class="mb-10">
+        <h1 class="font-serif text-4xl font-bold text-ink sm:text-5xl">How a Code transition goes wrong &mdash; and how to follow it</h1>
+        <p class="mt-4 text-lg text-ink-2">One permit from spring 2010, two easy answers that are wrong, and the rule that leads to the right text. Every text below is in OBC 2006, so every link opens without a subscription.</p>
+        <p class="mt-3 text-sm text-ink-3">Retrieved {{ retrieved|date:"Y-m-d" }}. Every provision, comparison, and flowchart below is rendered live from our corpus by the components the product ships.</p>
+    </header>
+
+    <section class="mb-10">
+        <p class="border-l-2 border-secondary bg-surface py-3 pl-4 pr-3 text-ink-2 [--backdrop:var(--surface)]">
+            A building permit is applied for on <strong class="text-ink">2010-03-10</strong>, issued on
+            <strong class="text-ink">2010-05-15</strong>, and construction starts within six months after issue.
+            Which text governs the <strong class="text-ink">emergency operation of elevators</strong> in OBC 2006 Division&nbsp;B?
+        </p>
+        <p class="mt-4 text-ink-2">
+            Between the application and the issue, O.&nbsp;Reg.&nbsp;205/08 came into force on
+            <strong class="text-ink">2010-04-01</strong> and renumbered seven consecutive Articles in
+            Subsection&nbsp;3.2.6. That creates two traps: looking up the Code on the day the permit was issued,
+            and backing up to the earlier version of the same Article number.
+        </p>
+        <div class="mt-4 overflow-x-auto">
+            <table class="w-full min-w-[44rem] text-left text-ink-2">
+                <thead>
+                    <tr class="border-b border-rule text-sm text-ink-3">
+                        <th class="py-2 pr-4 font-normal">Method</th>
+                        <th class="py-2 pr-4 font-normal">Text the reader gets</th>
+                        <th class="py-2 font-normal">Result</th>
+                    </tr>
+                </thead>
+                <tbody class="align-top">
+                    <tr class="border-b border-rule">
+                        <td class="py-2 pr-4">Search on the day of issue</td>
+                        <td class="py-2 pr-4 whitespace-nowrap"><strong class="text-ink">3.2.6.4.</strong> from 2010-04-01</td>
+                        <td class="py-2 text-sm">Wrong. Division&nbsp;C Article&nbsp;4.1.3.1. keeps the text of 2010-03-31, because the permit was applied for before 2010-04-01.</td>
+                    </tr>
+                    <tr class="border-b border-rule">
+                        <td class="py-2 pr-4">Open the earlier version of the same number</td>
+                        <td class="py-2 pr-4 whitespace-nowrap"><strong class="text-ink">3.2.6.4.</strong> of 2010-03-31<br><span class="text-ink-3">&ldquo;Sprinklered Buildings&rdquo;</span></td>
+                        <td class="py-2 text-sm">Wrong subject. That Article <strong class="text-ink">waives</strong> requirements and says nothing about the operation of elevators. <a class="ui-link" href="#wrong-subject">Compare</a></td>
+                    </tr>
+                    <tr>
+                        <td class="py-2 pr-4">Follow the transition rule and the subject</td>
+                        <td class="py-2 pr-4 whitespace-nowrap"><strong class="text-ink">3.2.6.8.</strong> of 2010-03-31<br><span class="text-ink-3">&ldquo;Emergency Operation of Elevators&rdquo;</span></td>
+                        <td class="py-2 text-sm"><strong class="text-ink">Correct.</strong> The rule moved from 3.2.6.8. to 3.2.6.4. on 2010-04-01. <a class="ui-link" href="#right-text">Compare</a></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    {% if flowchart %}
+    <section class="mb-10" id="flowchart">
+        <h2 class="mb-2 font-serif text-2xl font-bold text-ink">1. What the permit check does</h2>
+        <p class="mb-4 text-ink-2">
+            Start from <a class="ui-link" href="{{ flowchart.url }}">Article {{ flowchart.cite }}
+            (&ldquo;{{ flowchart.title }}&rdquo;)</a> as it read on the day of issue (2010-05-15).
+            CodeChronicle reads the transition rules attached to the provision, asks the factual questions
+            those rules depend on, and follows the subject across the renumbering to
+            <strong class="text-ink">3.2.6.8.</strong> of 2010-03-31.
+        </p>
+        <div class="border border-rule bg-surface-2 p-4 sm:p-6 [--backdrop:var(--surface-2)]">
+            <p class="mb-3 text-sm text-ink-3">
+                Worked permit: applied {{ flowchart.permit.applied_on|date:"Y-m-d" }}, issued
+                {{ flowchart.permit.issued_on|date:"Y-m-d" }}, construction started within 6 months.
+            </p>
+            {% include "partials/_permit_walk.html" with walk=flowchart.walk permit=flowchart.permit branch_query=flowchart.branch_query read_only=True %}
+        </div>
+    </section>
+    {% endif %}
+
+    {% if rule_4131 %}
+    <section class="mb-10" id="rule-4131">
+        <h2 class="mb-2 font-serif text-2xl font-bold text-ink">The transition rule behind it: C 4.1.3.1.</h2>
+        <p class="mb-4 text-ink-2">
+            O.&nbsp;Reg.&nbsp;205/08 added Article&nbsp;4.1.3.1. to Division&nbsp;C. Because our permit was
+            applied for on 2010-03-10 (before April&nbsp;1, 2010) and construction commenced within six
+            months after issue, the regulation as it read on <strong class="text-ink">March&nbsp;31, 2010</strong>
+            continues in force.
+        </p>
+        <div class="mb-4 border border-rule bg-surface-2 p-4 sm:p-6 [--backdrop:var(--surface-2)]">
+            <h3 class="font-serif text-xl font-bold text-ink">OBC {{ rule_4131.edition_year }} &mdash; Division {{ rule_4131.division }} {{ rule_4131.provision_id }} {{ rule_4131.version.title }}</h3>
+            <p class="mt-1 text-sm text-ink-3">
+                In force from {{ rule_4131.version.effective_date|date:"Y-m-d" }}{% if rule_4131.last_day %} to {{ rule_4131.last_day|date:"Y-m-d" }}{% endif %}.
+            </p>
+            <div class="mt-4">{% include "partials/_provenance_band.html" with result=rule_4131.provenance %}</div>
+            {% include "provenance/_provision_content.html" with version=rule_4131.version %}
+            <p class="mt-4 text-sm">
+                <a class="ui-link" href="{{ rule_4131.url }}">Open this provision</a>
+            </p>
+        </div>
+    </section>
+    {% endif %}
+
+    {% if wrong_subject_pair %}
+    <section class="mb-10" id="wrong-subject">
+        <h2 class="mb-2 font-serif text-2xl font-bold text-ink">2. The trap: opening the earlier version of 3.2.6.4.</h2>
+        <p class="mb-2 text-ink-2">
+            If you know C&nbsp;4.1.3.1. sends you back to 2010-03-31 and you step back one version on
+            Article&nbsp;3.2.6.4., you land on <strong class="text-ink">&ldquo;Sprinklered Buildings&rdquo;</strong>
+            &mdash; a completely different provision that waives other Subsection&nbsp;3.2.6. requirements
+            and never mentions elevators. Because the two texts share only about
+            {{ wrong_subject_pair.similarity_pct }}% of their words, CodeChronicle refuses to redline them
+            and places them side by side instead.
+        </p>
+        {% include "partials/_article_redline.html" with transition=wrong_subject_pair %}
+    </section>
+    {% endif %}
+
+    {% if renumbered_pair %}
+    <section class="mb-10" id="right-text">
+        <h2 class="mb-2 font-serif text-2xl font-bold text-ink">3. Following the subject: 3.2.6.8. (2010-03-31) vs 3.2.6.4. (2010-04-01)</h2>
+        <p class="mb-2 text-ink-2">
+            Following the rule rather than the number takes you to <strong class="text-ink">Article&nbsp;3.2.6.8.</strong>
+            as it read on 2010-03-31. Here the wording change itself is small: two cross-references to the
+            central alarm and control facility update from Article&nbsp;3.2.6.12. to 3.2.6.7. (because that
+            Article moved too), &ldquo;kept&rdquo; is added in Clause&nbsp;(4)(b), and Sentence&nbsp;(5) is
+            reordered. The real hazard of a renumbering is not a subtle edit inside the rule &mdash; it is
+            landing on the wrong subject altogether.
+        </p>
+        {% include "partials/_article_redline.html" with transition=renumbered_pair %}
+    </section>
+    {% endif %}
+
+    {% if renumbered_rows %}
+    <section class="mb-10" id="seven-articles">
+        <h2 class="mb-2 font-serif text-2xl font-bold text-ink">Seven numbers in a row changed their subject on 2010-04-01</h2>
+        <p class="mb-4 text-ink-2">
+            Article&nbsp;3.2.6.4. was not an isolated swap. O.&nbsp;Reg.&nbsp;205/08 shifted seven consecutive
+            Articles in Subsection&nbsp;3.2.6. on the same day.
+        </p>
+        <div class="overflow-x-auto">
+            <table class="w-full min-w-[36rem] text-left text-ink-2">
+                <thead>
+                    <tr class="border-b border-rule text-sm text-ink-3">
+                        <th class="py-2 pr-4 font-normal">Article</th>
+                        <th class="py-2 pr-4 font-normal">Until 2010-03-31</th>
+                        <th class="py-2 font-normal">From 2010-04-01</th>
+                    </tr>
+                </thead>
+                <tbody class="align-top">
+                    {% for row in renumbered_rows %}
+                    <tr class="border-b border-rule">
+                        <td class="py-2 pr-4 font-mono text-sm text-ink whitespace-nowrap">{{ row.provision_id }}</td>
+                        <td class="py-2 pr-4 text-sm"><a class="ui-link" href="{{ row.before_url }}">{{ row.before_title }}</a></td>
+                        <td class="py-2 text-sm"><a class="ui-link" href="{{ row.after_url }}">{{ row.after_title }}</a></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+    {% endif %}
+
+    <section class="mb-10" id="glass-in-guards">
+        <h2 class="mb-2 font-serif text-2xl font-bold text-ink">4. When one Article has two texts for one permit: glass in guards</h2>
+        <p class="mb-2 text-ink-2">
+            A transition rule does not always keep an entire Article at the earlier text. In OBC&nbsp;2006
+            Division&nbsp;B <strong class="text-ink">Article&nbsp;3.3.4.7.</strong> (&ldquo;Stairs, Handrails
+            and Guards for Dwelling Units&rdquo; &mdash; continuing the subject of our
+            <a class="ui-link" href="{% url 'web:guard_height' %}">guard-height article</a>),
+            O.&nbsp;Reg.&nbsp;159/12 introduced new glass-in-guards requirements on 2012-07-01.
+        </p>
+        <p class="mb-4 text-ink-2">
+            Division&nbsp;C <strong class="text-ink">Article&nbsp;4.1.5.1.(3)</strong> overrides the earlier
+            transition rules: <em>&ldquo;Despite Subsections&nbsp;4.1.1. to&nbsp;4.1.4.&rdquo;</em>, the new
+            requirements for glass in guards apply to any permit issued after <strong class="text-ink">2012-06-30</strong>.
+            If an older transition rule still keeps the earlier text for the rest of the Article, a single
+            permit is governed by two texts for the same Article &mdash; the post-2012-06-30 text for glass in
+            guards, and the earlier text for everything else.
+        </p>
+
+        {% if glass_guard_pair %}
+        {% include "partials/_article_redline.html" with transition=glass_guard_pair %}
+        {% endif %}
+
+        {% if rule_4151 %}
+        <div class="mt-6 border border-rule bg-surface-2 p-4 sm:p-6 [--backdrop:var(--surface-2)]">
+            <h3 class="font-serif text-xl font-bold text-ink">OBC {{ rule_4151.edition_year }} &mdash; Division {{ rule_4151.division }} {{ rule_4151.provision_id }} {{ rule_4151.version.title }}</h3>
+            <p class="mt-1 text-sm text-ink-3">
+                In force from {{ rule_4151.version.effective_date|date:"Y-m-d" }}{% if rule_4151.last_day %} to {{ rule_4151.last_day|date:"Y-m-d" }}{% endif %}.
+            </p>
+            <div class="mt-4">{% include "partials/_provenance_band.html" with result=rule_4151.provenance %}</div>
+            {% include "provenance/_provision_content.html" with version=rule_4151.version %}
+            <p class="mt-4 text-sm">
+                <a class="ui-link" href="{{ rule_4151.url }}">Open this provision</a>
+            </p>
+        </div>
+        {% endif %}
+    </section>
+
+    <section class="mb-10">
+        <h2 class="mb-3 font-serif text-2xl font-bold text-ink">Check this yourself</h2>
+        <p class="text-ink-2">
+            Every provision and comparison above names its in-force dates and amending regulation.
+            <a class="ui-link" href="{% url 'web:verification_guide' %}">How to read the band</a> explains
+            each mark. <a class="ui-link" href="{% url 'web:data_sources' %}">Our sources</a> lists what we
+            hold and where each edition was obtained.
+        </p>
+        <p class="mt-3 text-sm text-ink-3">
+            CodeChronicle is a research tool, not legal advice, and is not an official version of the Ontario
+            government. Confirm applicability with the authority having jurisdiction for your permit.
+        </p>
+    </section>
+
+    <section class="border border-secondary bg-secondary-soft p-6 [--backdrop:var(--secondary-soft)]">
+        <h2 class="font-serif text-2xl font-bold text-ink">Try it on your own permit</h2>
+        <p class="mt-2 text-ink-2">
+            Search OBC 2006 at the date your permit was issued, then open &ldquo;Check your permit&rdquo; on
+            the result to see whether a transition rule keeps an earlier text.
+        </p>
+        <p class="mt-4"><a class="ui-btn" href="{% url 'web:search' %}?q=emergency+operation+of+elevators&amp;d=2010-05-15">Try it at 2010-05-15</a></p>
+    </section>
+
+</article>
+{% endblock %}
