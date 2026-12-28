@@ -433,7 +433,7 @@ class VersionTimeline:
         return self.version_count > 2
 
 
-def _subject_breaks(provision_pks: Iterable[int]) -> dict[int, set[int]]:
+def subject_breaks(provision_pks: Iterable[int]) -> dict[int, set[int]]:
     """``{provision pk: the versions that start another subject at that number}``.
 
     A move inside an edition brought the subject, and nothing of the text that
@@ -461,7 +461,7 @@ def _subject_breaks(provision_pks: Iterable[int]) -> dict[int, set[int]]:
     return breaks
 
 
-def _is_between(breaks: Iterable[int], one: int, other: int) -> bool:
+def is_between(breaks: Iterable[int], one: int, other: int) -> bool:
     """Whether a break separates two versions of one provision."""
     low, high = sorted((one, other))
     return any(low < number <= high for number in breaks)
@@ -511,14 +511,14 @@ def version_timeline(
     pinned_by_prov: dict[int, list[CodeEditionProvisionVersion]] = {}
     for pinned in (earlier, later):
         pinned_by_prov.setdefault(pinned.provision_id, []).append(pinned)
-    break_versions = _subject_breaks(pinned_by_prov)
+    break_versions = subject_breaks(pinned_by_prov)
 
     def _same_subject_as_pinned(v: CodeEditionProvisionVersion) -> bool:
         pinned_list = pinned_by_prov.get(v.provision_id)
         if not pinned_list:
             return True
         breaks = break_versions.get(v.provision_id, set())
-        return any(not _is_between(breaks, v.version, p.version) for p in pinned_list)
+        return any(not is_between(breaks, v.version, p.version) for p in pinned_list)
 
     versions = [v for v in all_versions if _same_subject_as_pinned(v)]
     if not versions:
@@ -712,8 +712,8 @@ def pairing_basis(
     about the same mapping row.
     """
     if earlier.provision_id == later.provision_id:
-        breaks = _subject_breaks([earlier.provision_id]).get(earlier.provision_id, set())
-        if _is_between(breaks, earlier.version, later.version):
+        breaks = subject_breaks([earlier.provision_id]).get(earlier.provision_id, set())
+        if is_between(breaks, earlier.version, later.version):
             return PairingBasis("unmapped")
         return PairingBasis("same_provision")
 
@@ -730,8 +730,8 @@ def pairing_basis(
                 continue
             if link.provision.pk == target.provision.pk:
                 # The number can have another subject by the version that is shown.
-                breaks = _subject_breaks([target.provision_id]).get(target.provision_id, set())
-                if _is_between(breaks, link.version, target.version):
+                breaks = subject_breaks([target.provision_id]).get(target.provision_id, set())
+                if is_between(breaks, link.version, target.version):
                     continue
                 return PairingBasis("mapped", verb=link.verb, reversed_=is_reversed)
 
