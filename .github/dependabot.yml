@@ -1,0 +1,23 @@
+# Update the pinned actions in .github/workflows/.  GitHub sends no alert for an
+# action that is pinned to a commit, so without this file nothing reports a new
+# version.
+#
+# The Python packages are not here on purpose: `uv pip compile` locks them, and
+# a new release waits one week (see "Commands" in docs/architecture.md).
+# audit.yml checks them for known vulnerabilities.
+
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    # Most stolen releases are found within days, so wait one week.
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: chore
