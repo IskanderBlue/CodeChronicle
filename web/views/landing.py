@@ -133,7 +133,11 @@ class DifferenceClass(TypedDict):
     name: str
     gloss: str
     occurs_in: tuple[str, ...]
-    example: tuple[str, str, str, int]
+    # Anchored by ``effective_date`` rather than integer ``version`` index:
+    # CCM rebuilds can insert or split earlier versions and shift version
+    # numbers, whereas a version's filed effective_date is stable (matching
+    # CCM's parity-allowlist.json).
+    example: tuple[str, str, str, date]
 
 
 DIFFERENCE_CLASSES: list[DifferenceClass] = [
@@ -142,61 +146,61 @@ DIFFERENCE_CLASSES: list[DifferenceClass] = [
         "gloss": "e-Laws restyled the text — bolding, spacing, an added colon — "
                  "where no regulation said to",
         "occurs_in": ("1997", "2006", "2012"),
-        "example": ("2006", "A", "1.4.1.2.", 1),
+        "example": ("2006", "A", "1.4.1.2.", date(2007, 4, 2)),
     },
     {
         "name": "elaws-advance-notice",
         "gloss": "e-Laws printed an amendment before the day it commenced",
         "occurs_in": ("2006", "2012"),
-        "example": ("2006", "B", "1.3.1.2.", 2),
+        "example": ("2006", "B", "1.3.1.2.", date(2010, 1, 1)),
     },
     {
         "name": "elaws-note-marker-spacing",
         "gloss": "a footnote marker set as a superscript rather than plain text",
         "occurs_in": ("1997", "2006"),
-        "example": ("2006", "B", "9.12.2.2.", 0),
+        "example": ("2006", "B", "9.12.2.2.", date(2006, 12, 31)),
     },
     {
         "name": "elaws-drops-revoked-subtree",
         "gloss": "e-Laws stopped printing a provision whose parent was revoked",
         "occurs_in": ("1997",),
-        "example": ("1997", "", "2.11.1.", 1),
+        "example": ("1997", "", "2.11.1.", date(2003, 9, 1)),
     },
     {
         "name": "revoked-before-effect",
         "gloss": "a provision was revoked before its own commencement arrived",
         "occurs_in": ("1997", "2012"),
-        "example": ("2012", "C", "4.1.2.", 2),
+        "example": ("2012", "C", "4.1.2.", date(2017, 1, 1)),
     },
     {
         "name": "elaws-table-reformat",
         "gloss": "the same table, laid out differently",
         "occurs_in": ("1997", "2012"),
-        "example": ("2012", "B", "10.3.2.2.", 2),
+        "example": ("2012", "B", "10.3.2.2.", date(2015, 1, 1)),
     },
     {
         "name": "elaws-table-header-merge",
         "gloss": "two table header rows combined into one",
         "occurs_in": ("2012",),
-        "example": ("2012", "B", "3.1.4.7.", 1),
+        "example": ("2012", "B", "3.1.4.7.", date(2020, 1, 1)),
     },
     {
         "name": "elaws-rendering-omission",
         "gloss": "content the consolidation page did not render at all",
         "occurs_in": ("1997", "2012"),
-        "example": ("2012", "A", "1.4.1.2.", 4),
+        "example": ("2012", "A", "1.4.1.2.", date(2019, 5, 2)),
     },
     {
         "name": "elaws-notes-reflow",
         "gloss": "notes moved on the page, with no change of wording",
         "occurs_in": ("1997",),
-        "example": ("1997", "", "11.2.1.1.", 1),
+        "example": ("1997", "", "11.2.1.1.", date(2000, 4, 1)),
     },
     {
         "name": "table-format",
         "gloss": "a table's structure recovered differently from the scan",
         "occurs_in": ("1997",),
-        "example": ("1997", "", "3.12.4.5.", 0),
+        "example": ("1997", "", "3.12.4.5.", date(1998, 4, 6)),
     },
     {
         # The user-facing point, and the reason this one is tolerated rather
@@ -208,7 +212,7 @@ DIFFERENCE_CLASSES: list[DifferenceClass] = [
         "gloss": "OCR noise in a scanned table we show as the page image — "
                  "it never reaches what you read",
         "occurs_in": ("1997",),
-        "example": ("1997", "", "3.1.13.7.", 0),
+        "example": ("1997", "", "3.1.13.7.", date(1998, 4, 6)),
     },
 ]
 
@@ -224,46 +228,54 @@ def _resolve_examples(user: Any) -> list[dict[str, Any]]:
     """
     criteria = Q()
     for entry in DIFFERENCE_CLASSES:
-        edition_id, division, provision_id, version = entry["example"]
+        edition_id, division, provision_id, eff_date = entry["example"]
         criteria |= Q(
             provision__edition__code__code="OBC",
             provision__edition__edition_id=edition_id,
             provision__division=division,
             provision__provision_id=provision_id,
-            version=version,
+            effective_date=eff_date,
         )
 
-    loaded: dict[tuple[str, str, str, int], str] = {}
+    loaded: dict[tuple[str, str, str, date], tuple[str, int]] = {}
     if criteria:
-        for edition_id, division, provision_id, version, code_str in (
+        # Ascending by version so when two versions share an effective_date
+        # (e.g. a zero-width superseded-before-commencement v0 and an active v1),
+        # the later version wins.
+        for edition_id, division, provision_id, eff_date, version, code_str in (
             CodeEditionProvisionVersion.objects
             .filter(criteria)
+            .order_by("version")
             .values_list(
                 "provision__edition__edition_id",
                 "provision__division",
                 "provision__provision_id",
+                "effective_date",
                 "version",
                 "provision__edition__code__code",
             )
         ):
-            loaded[(edition_id, division, provision_id, version)] = (
-                f"{code_str}_{edition_id}"
+            loaded[(edition_id, division, provision_id, eff_date)] = (
+                f"{code_str}_{edition_id}",
+                version,
             )
 
     resolved: list[dict[str, Any]] = []
     for entry in DIFFERENCE_CLASSES:
-        edition_id, division, provision_id, version = entry["example"]
-        code_name = loaded.get((edition_id, division, provision_id, version))
+        edition_id, division, provision_id, eff_date = entry["example"]
+        match = loaded.get((edition_id, division, provision_id, eff_date))
 
         url = ""
-        if code_name is not None:
+        code_name: str | None = None
+        if match is not None:
+            code_name, matched_version = match
             # Division-less editions (OBC 1997 stores division="") take the
             # sibling route that omits the segment entirely — a URL path
             # segment cannot be empty, and there is no sentinel.
             kwargs = {
                 "code_edition": code_name,
                 "provision_id": provision_id,
-                "version": version,
+                "version": matched_version,
             }
             if division:
                 url = reverse(

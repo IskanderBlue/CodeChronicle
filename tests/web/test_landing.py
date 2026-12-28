@@ -233,6 +233,38 @@ class TestLandingRendering:
         assert classes, "the difference-class vocabulary vanished on an empty corpus"
         assert all(entry["url"] == "" for entry in classes)
 
+    def test_example_resolves_by_effective_date_not_version_number(
+        self, client
+    ) -> None:
+        """Version indices shift when CCM inserts earlier versions; anchoring on
+        effective_date keeps the exemplar pointed at the right version."""
+        obc = Code.objects.create(code="OBC", display_name="Ontario Building Code")
+        ed = CodeEdition.objects.create(
+            code=obc,
+            edition_id="2012",
+            year=2012,
+            effective_date=date(2014, 1, 1),
+            ineffective_date=date(2025, 1, 1),
+            verified=True,
+        )
+        prov = CodeEditionProvision.objects.create(
+            edition=ed, division="A", provision_id="1.4.1.2."
+        )
+        CodeEditionProvisionVersion.objects.create(
+            provision=prov, version=4, effective_date=date(2017, 7, 1)
+        )
+        CodeEditionProvisionVersion.objects.create(
+            provision=prov, version=6, effective_date=date(2019, 5, 2)
+        )
+
+        classes = {
+            e["name"]: e
+            for e in client.get(reverse("web:landing")).context["difference_classes"]
+        }
+        assert classes["elaws-rendering-omission"]["url"].endswith(
+            "/provision/OBC_2012/A/1.4.1.2./v6/"
+        )
+
 
 @pytest.mark.django_db
 class TestTheArticleIsReachable:
