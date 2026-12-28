@@ -15,12 +15,17 @@ from datetime import date
 from typing import Any
 
 from django.contrib.auth.views import redirect_to_login
+from django.db.models import Prefetch, prefetch_related_objects
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
 
 from accounts.access import edition_allowed, edition_gate
-from core.models import CodeEditionProvisionVersion, EngagementEvent
+from core.models import (
+    CodeEditionProvisionVersion,
+    CodeEditionProvisionVersionRegClause,
+    EngagementEvent,
+)
 from corpus.cross_refs import annotate_versions
 from corpus.lineage.compare import (
     REDLINE_FLOOR,
@@ -200,6 +205,16 @@ def compare_versions(request: HttpRequest, for_print: bool = False) -> HttpRespo
     # prompts.  Per side, because ``annotate_versions`` scopes the links to one
     # edition and a cross-edition pair has two — a citation in the 1997 text
     # must resolve inside OBC 1997, not inside the edition on the other side.
+    prefetch_related_objects(
+        [earlier, later],
+        "provision__edition__regulations",
+        Prefetch(
+            "codeeditionprovisionversionregclause_set",
+            queryset=CodeEditionProvisionVersionRegClause.objects.select_related(
+                "reg_clause__regulation"
+            ),
+        ),
+    )
     for version in (earlier, later):
         annotate_versions([version], version.provision.edition.code_name)
 

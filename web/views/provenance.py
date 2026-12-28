@@ -93,20 +93,26 @@ def provenance_result(
     """
     # Each version of the chain reads the regulations of the edition and its
     # contributing reg clauses (apply_order-ordered through set).
-    prefetch_related_objects([matched, target_version.provision], "edition__regulations")
-    chain = list(
-        matched.versions
-        .defer("html", "page_images", "keyword_counts", "title_keyword_counts", "notes")
-        .prefetch_related(
-            Prefetch(
-                "codeeditionprovisionversionregclause_set",
-                queryset=CodeEditionProvisionVersionRegClause.objects.select_related(
-                    "reg_clause__regulation"
-                ),
-            )
-        )
-        .order_by("version")
+    #
+    # One provision object holds all of it.  ``target_version`` came from its own
+    # query, so without the next line it loads a second copy of the provision,
+    # and each property below reads the versions and the clauses again.
+    target_version.provision = matched
+    clauses = Prefetch(
+        "codeeditionprovisionversionregclause_set",
+        queryset=CodeEditionProvisionVersionRegClause.objects.select_related(
+            "reg_clause__regulation"
+        ),
     )
+    prefetch_related_objects([matched], "edition__regulations")
+    prefetch_related_objects([matched], Prefetch(
+        "versions",
+        queryset=CodeEditionProvisionVersion.objects.defer(
+            "html", "page_images", "keyword_counts", "title_keyword_counts", "notes"
+        ).prefetch_related(clauses),
+    ))
+    prefetch_related_objects([target_version], clauses)
+    chain = sorted(matched.versions.all(), key=lambda v: v.version)
     # The provision's own base reg: edition base for a base original, the
     # introducing amendment for an amend-add-created provision (see
     # CodeEditionProvision.origin_regulation).

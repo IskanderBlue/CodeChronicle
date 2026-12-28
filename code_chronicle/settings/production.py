@@ -105,7 +105,13 @@ DATABASE_URL_SECRET_ID = os.environ.get("DATABASE_URL_SECRET_ID", "") or "databa
 DATABASE_URL = _get_secret(DATABASE_URL_SECRET_ID)
 if DATABASE_URL:
     DATABASES = {
-        'default': dj_database_url.parse(DATABASE_URL)
+        # Keep the connection of each worker open.  Neon is 28 ms away from the
+        # VM, and a new connection takes several of those trips: up to 0.4 s of
+        # each page.  Neon closes the connection when it sleeps, so Django tests
+        # the connection at the start of a request, and opens a new one if needed.
+        'default': dj_database_url.parse(
+            DATABASE_URL, conn_max_age=600, conn_health_checks=True
+        )
     }
 else:
     DATABASES = {

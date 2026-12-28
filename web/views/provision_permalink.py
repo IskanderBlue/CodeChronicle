@@ -189,6 +189,8 @@ def provision_permalink(
     active = in_force_versions(all_provisions, anchor_date)
     by_provision: dict[int, list[CodeEditionProvisionVersion]] = {}
     for v in active:
+        # The subtree is one edition.  Each row would load its own copy of it.
+        v.provision.edition = matched.edition
         by_provision.setdefault(v.provision_id, []).append(v)
 
     by_provision[matched.pk] = [target_version]

@@ -47,7 +47,7 @@ from core.models import (
     CodeEditionProvisionVersion,
     Regulation,
 )
-from corpus.code_names import get_code_display_name
+from corpus.code_names import format_code_display_name
 from corpus.permalinks import provision_permalink_url
 
 #: Longest description we emit. Search engines truncate around 155-160
@@ -140,6 +140,8 @@ def canonical_version_number(provision: CodeEditionProvision) -> int:
     Always a number: ``load_edition`` refuses a payload that ships a provision
     with no version, so the aggregate always has a row to read.
     """
+    if "versions" in getattr(provision, "_prefetched_objects_cache", {}):
+        return max(v.version for v in provision.versions.all())
     return CodeEditionProvisionVersion.objects.filter(provision=provision).aggregate(
         top=Max("version")
     )["top"]
@@ -211,7 +213,7 @@ def provision_page_meta(
     three other editions.
     """
     edition = provision.edition
-    code_label = f"{get_code_display_name(edition.code.code)} {edition.edition_id}".strip()
+    code_label = f"{format_code_display_name(edition.code.code, edition.code.display_name)} {edition.edition_id}".strip()
     heading = (version.title or "").strip()
     dates = _date_phrase(*effective_window(version, edition))
 
@@ -432,7 +434,7 @@ def _edition_node(edition: CodeEdition, origin: str) -> dict[str, Any]:
     """The ``isPartOf`` node — the edition a provision or regulation belongs to."""
     return {
         "@type": "Legislation",
-        "name": f"{get_code_display_name(edition.code.code)} {edition.edition_id}".strip(),
+        "name": f"{format_code_display_name(edition.code.code, edition.code.display_name)} {edition.edition_id}".strip(),
         "url": f"{origin}{reverse('web:edition_chain', args=[edition.pk])}",
     }
 

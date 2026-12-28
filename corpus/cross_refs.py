@@ -27,6 +27,8 @@ from __future__ import annotations
 from datetime import date
 from typing import Any, Iterable, Sequence
 
+from django.db.models import prefetch_related_objects
+
 from core.models import (
     CodeEditionProvision,
     CodeEditionProvisionVersion,
@@ -227,6 +229,9 @@ def annotate_versions(
     """
     if not versions:
         return
+    # The template reads ``tables`` after this.  Without a prefetch it gets new
+    # rows from the database, which do not have the links made below.
+    prefetch_related_objects(versions, "tables")
     records = (
         ProvisionCrossReference.objects
         .filter(from_version__in=versions)
