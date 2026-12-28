@@ -10,6 +10,14 @@ name: Build, publish, and deploy CodeChronicle
 on:
   push:
     branches: [main]
+    # A deploy empties the 30-day page cache on the VM, and the refill wakes the
+    # database.  So a push that changes only these files does not deploy.  Such a
+    # commit has no image, so it is not a valid rollback tag.
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "tasks/**"
+      - ".github/**"
   workflow_dispatch:
     inputs:
       deploy_tag:
