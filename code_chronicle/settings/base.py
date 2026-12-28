@@ -4,6 +4,7 @@ Django base settings for code_chronicle project.
 
 import os
 from pathlib import Path
+from typing import Any
 
 from dotenv import load_dotenv
 
@@ -429,7 +430,7 @@ PERMISSIONS_POLICY = ""
 # ===================
 # Plain stdout logging across all app packages so gunicorn / Docker capture
 # structured levels and timestamps without ANSI escape codes.
-LOGGING = {
+LOGGING: dict[str, Any] = {
     "version": 1,
     "disable_existing_loggers": False,
     "formatters": {

@@ -1,10 +1,12 @@
 """
 Django settings for production environment.
 """
+import copy
 import json
 import logging
 import os
 import tempfile
+from typing import Any
 
 import dj_database_url
 from django.core.exceptions import ImproperlyConfigured
@@ -18,6 +20,9 @@ from .base import (  # noqa: F811
     STRIPE_PRO_PRICE_ID,
     STRIPE_TEAM_PRICE_ID,
     STRIPE_TEST_SECRET_KEY,
+)
+from .base import (
+    LOGGING as BASE_LOGGING,
 )
 
 DEBUG = False
@@ -278,3 +283,22 @@ STORAGES = {
         "BACKEND": "django.contrib.staticfiles.storage.ManifestStaticFilesStorage",
     },
 }
+
+# Report ERROR+ log records (unhandled 500s and explicit logger.error calls) to
+# GCP Error Reporting when running on GCP.  Skipped when GCP_PROJECT_ID is empty
+# (e.g., CI deploy checks or local production-settings smoke runs).
+_logging: dict[str, Any] = copy.deepcopy(BASE_LOGGING)
+if GCP_PROJECT_ID:
+    _logging["handlers"]["gcp_error_reporting"] = {
+        "class": "shared.gcp_error_reporting.GcpErrorReportingHandler",
+        "level": "ERROR",
+        "project_id": GCP_PROJECT_ID,
+        "service": "codechronicle",
+        "version": os.environ.get("RELEASE_SHA", ""),
+    }
+    _logging["root"]["handlers"] = [*_logging["root"]["handlers"], "gcp_error_reporting"]
+    _logging["loggers"]["django.request"]["handlers"] = [
+        *_logging["loggers"]["django.request"]["handlers"],
+        "gcp_error_reporting",
+    ]
+LOGGING = _logging
