@@ -1323,7 +1323,7 @@ class TestBackdropKnockouts:
     KNOCKOUT_RULES = (".vrail .mk-ring", ".rail-legend .sw-ring::before")
 
     def _base_css(self) -> str:
-        return (settings.BASE_DIR / "templates" / "base.html").read_text(encoding="utf-8")
+        return (settings.BASE_DIR / "static" / "css" / "input.css").read_text(encoding="utf-8")
 
     def test_the_backdrop_token_has_a_page_default(self) -> None:
         """An undeclared container must still get the page background — that is
@@ -1354,7 +1354,7 @@ class TestBackdropKnockouts:
         """Section III mounts the shipping partials.  A fill on the specimen box
         would put them on a backdrop they were not built against — which is what
         made them look wrong — without declaring ``--backdrop`` to match."""
-        landing = (settings.BASE_DIR / "templates" / "landing.html").read_text(
+        landing = (settings.BASE_DIR / "static" / "css" / "landing.css").read_text(
             encoding="utf-8"
         )
         start = landing.index("\n.lp-spec {")
@@ -1426,9 +1426,9 @@ class TestOneOfEachComponent:
         assert "grid-cols-[" not in source, f"{template} declares its own tracks again"
 
     def test_the_column_tracks_are_declared_once(self) -> None:
-        base = self._template("base.html")
-        assert "grid-template-columns: var(--ws-nav) minmax(0, 1fr) var(--ws-rail);" in base
-        assert "--ws-centre: calc(" in base
+        base_css = (settings.BASE_DIR / "static" / "css" / "input.css").read_text(encoding="utf-8")
+        assert "grid-template-columns: var(--ws-nav) minmax(0, 1fr) var(--ws-rail);" in base_css
+        assert "--ws-centre: calc(" in base_css
 
     @pytest.mark.parametrize("rule", (".lp-mount-centre", ".lp-mount-rail"))
     def test_the_landing_specimens_read_the_grid_tokens(self, rule: str) -> None:
@@ -1436,7 +1436,7 @@ class TestOneOfEachComponent:
         real 933px, which put the attestation rail past the width at which it
         collapses its labels — so the specimen showed a layout no reader can
         reach."""
-        landing = self._template("landing.html")
+        landing = (settings.BASE_DIR / "static" / "css" / "landing.css").read_text(encoding="utf-8")
         start = landing.index(f"\n{rule} {{")
         assert "var(--ws-" in landing[start:landing.index("}", start)], (
             f"{rule} transcribes a width again"
