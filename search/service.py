@@ -316,6 +316,7 @@ def run_search(
             "error": "Search is temporarily unavailable. Please try again.",
             "results": [],
             "not_charged": True,
+            "unavailable": True,
         }
     except ValueError as e:
         # Known user-facing validation errors (e.g. unrecognized keywords).

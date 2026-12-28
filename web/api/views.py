@@ -19,6 +19,7 @@ from django.db import connection
 from django.http import HttpRequest, HttpResponse
 from django.utils import timezone
 from ninja import NinjaAPI, Schema
+from ninja.parser import Parser
 
 from accounts.access import edition_allowed
 from core.models import CodeEdition, EngagementEvent, SearchHistory
@@ -28,7 +29,12 @@ from shared.cache_lock import cache_increment_with_ttl
 from shared.dates import parse_iso_date
 from shared.ip import extract_client_ip, visitor_range
 from telemetry.events import record_event
-from web.api.auth import apply_search_throttle, release_search_throttle, require_api_key
+from web.api.auth import (
+    ApiAuthError,
+    api_key_auth,
+    apply_search_throttle,
+    release_search_throttle,
+)
 from web.api.provisions import find_provision, provision_out, record_fetch, version_in_force
 from web.api.schemas import (
     ProvisionMetaOut,
@@ -43,9 +49,34 @@ from web.api.schemas import (
 
 logger = logging.getLogger(__name__)
 
+class _FlexibleBodyParser(Parser):
+    """Parse JSON bodies normally, falling back to form data or empty dict.
+
+    Keeps OpenAPI ``SearchRequest`` accurate while remaining backward-compatible
+    with form-encoded POSTs and returning a clean 400 ``ApiErrorResponse`` on
+    malformed JSON / invalid UTF-8 instead of Ninja's generic error payload.
+    """
+
+    def parse_body(self, request: HttpRequest) -> dict[str, object]:
+        content_type = (request.content_type or "").lower()
+        if content_type in ("application/x-www-form-urlencoded", "multipart/form-data"):
+            return {k: v for k, v in request.POST.items()}
+        if not request.body:
+            return {}
+        try:
+            raw_body = request.body.decode("utf-8").strip()
+            if not raw_body:
+                return {}
+            parsed = json.loads(raw_body)
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return {}
+        return parsed if isinstance(parsed, dict) else {}
+
+
 api = NinjaAPI(
     title="CodeChronicle API",
     version="0.1.0",
+    parser=_FlexibleBodyParser(),
     description=(
         "Historical Canadian Building Code search. "
         "Authenticate with an API key issued from your CodeChronicle settings "
@@ -53,6 +84,11 @@ api = NinjaAPI(
         "subscription is required. `/health` needs no key."
     ),
 )
+
+
+@api.exception_handler(ApiAuthError)
+def _handle_api_auth_error(request: HttpRequest, exc: ApiAuthError) -> HttpResponse:
+    return api.create_response(request, exc.payload, status=exc.status)
 
 
 class ApiErrorResponse(Schema):
@@ -82,6 +118,14 @@ class CodesResponse(Schema):
     success: bool
     results: list[CodeRow]
     error: str | None = None
+
+
+class SearchRequest(Schema):
+    """Request body for ``POST /api/search``."""
+
+    query: str = ""
+    date: str | None = None
+    province: str | None = None
 
 
 class SearchResponse(Schema):
@@ -171,14 +215,11 @@ def _load_code_rows_from_db() -> list[dict[str, str | int]]:
 
 @api.get(
     "/codes",
+    auth=api_key_auth,
     response={200: CodesResponse, 401: ApiErrorResponse, 403: ApiErrorResponse, 503: ApiErrorResponse},
 )
 def list_codes(request):
     """List known code editions from DB-backed metadata."""
-    denied = require_api_key(request)
-    if denied:
-        return denied
-
     try:
         rows = _load_code_rows_from_db()
     except Exception:
@@ -278,15 +319,17 @@ def _extract_search_params_from_request(request) -> dict[str, str | None]:
 
 @api.post(
     "/search",
+    auth=api_key_auth,
     response={
         200: SearchResponse,
         400: ApiErrorResponse,
         401: ApiErrorResponse,
         403: ApiErrorResponse,
         429: ApiErrorResponse,
+        503: ApiErrorResponse,
     },
 )
-def search(request: HttpRequest, response: HttpResponse):
+def search(request: HttpRequest, response: HttpResponse, payload: SearchRequest | None = None):
     """
     Search building codes with natural language query.
 
@@ -298,10 +341,6 @@ def search(request: HttpRequest, response: HttpResponse):
     gets a 429. Wait for the number of seconds in the ``Retry-After`` header,
     then send the search again.
     """
-    denied = require_api_key(request)
-    if denied:
-        return denied
-
     # Only the search carries a daily allowance: it costs a language-model
     # parse.  Past the allowance a search that comes too soon is told to try
     # again in a few seconds.
@@ -310,8 +349,9 @@ def search(request: HttpRequest, response: HttpResponse):
         return too_soon
 
     try:
-        search_params = _extract_search_params_from_request(request)
-        query = search_params["query"]
+        query = (payload.query if payload else "").strip()
+        date_override = (payload.date or "").strip() or None if payload else None
+        province_override = _normalize_province(payload.province if payload else None)
         if not query:
             return 400, {
                 "success": False,
@@ -326,8 +366,8 @@ def search(request: HttpRequest, response: HttpResponse):
             query,
             user=request.user if request.user.is_authenticated else None,
             ip_address=ip if not request.user.is_authenticated else None,
-            date_override=search_params["date"],
-            province_override=search_params["province"],
+            date_override=date_override,
+            province_override=province_override,
             # Stamps the history row, which is both what the daily ceiling counts
             # and what makes a run of automated searches recognisable as one.
             source=SearchHistory.Source.API,
@@ -336,14 +376,13 @@ def search(request: HttpRequest, response: HttpResponse):
         release_search_throttle(request)
 
     if not result["success"]:
-        if result.get("invalid_date"):
-            return 400, {
-                "success": False,
-                "results": [],
-                "error": result["error"],
-                "meta": None,
-            }
-        return {"success": False, "results": [], "error": result["error"]}
+        status = 503 if result.get("unavailable") else 400
+        return status, {
+            "success": False,
+            "results": [],
+            "error": result["error"],
+            "meta": None,
+        }
 
     # The page's cards come apart into one entry per matched provision, and
     # each is projected onto ``ResultOut``.  Both steps live in ``web.api.schemas``
@@ -365,8 +404,8 @@ def search(request: HttpRequest, response: HttpResponse):
         # which date was used cannot check the answer.
         "meta": {
             "query": query,
-            "date": search_params["date"] or parsed.get("date"),
-            "province": search_params["province"] or parsed.get("province") or "",
+            "date": date_override or parsed.get("date"),
+            "province": province_override or parsed.get("province") or "",
             "keywords": parsed.get("keywords") or [],
             "editions_searched": result["applicable_codes"],
             "result_count": len(rows),
@@ -374,13 +413,13 @@ def search(request: HttpRequest, response: HttpResponse):
     }
 
 
-@api.get("/history", response={200: HistoryResponse, 401: ApiErrorResponse, 403: ApiErrorResponse})
+@api.get(
+    "/history",
+    auth=api_key_auth,
+    response={200: HistoryResponse, 401: ApiErrorResponse, 403: ApiErrorResponse},
+)
 def get_search_history(request):
     """Return user's recent searches."""
-    denied = require_api_key(request)
-    if denied:
-        return denied
-
     history = (
         SearchHistory.objects.filter(user=request.user)
         .only("query", "timestamp", "result_count")
@@ -462,6 +501,7 @@ class ProvisionResponse(Schema):
 
 @api.get(
     "/provision",
+    auth=api_key_auth,
     response={
         200: ProvisionResponse,
         400: ApiErrorResponse,
@@ -493,10 +533,6 @@ def get_provision(
     This is the only endpoint that serves provision text, and every text it
     serves is recorded against the account (``core.models.ProvisionFetch``).
     """
-    denied = require_api_key(request)
-    if denied:
-        return denied
-
     if on and version is not None:
         return 400, {
             "success": False,

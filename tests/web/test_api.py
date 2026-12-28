@@ -261,6 +261,52 @@ class TestApiEndpoints:
         assert data["success"] is False
         assert "2015-13-01" in data["error"]
 
+    @patch("search.service.parse_user_query", autospec=True)
+    def test_search_returns_503_on_parser_unavailable(self, mock_parse):
+        """ParserUnavailableError maps to HTTP 503 with ApiErrorResponse."""
+        from search.llm.llm_parser import ParserUnavailableError
+
+        mock_parse.side_effect = ParserUnavailableError("upstream timeout")
+        response = self.client.post(
+            "/api/search",
+            data=json.dumps({"query": "fire separation"}),
+            content_type="application/json",
+            headers=self.paid_headers,
+        )
+        assert response.status_code == 503
+        data = response.json()
+        assert data["success"] is False
+        assert "temporarily unavailable" in data["error"].lower()
+
+    @patch("search.service.parse_user_query", autospec=True)
+    def test_search_returns_400_on_validation_error(self, mock_parse):
+        """Validation errors from search map to HTTP 400."""
+        mock_parse.side_effect = ValueError("No valid keywords extracted")
+        response = self.client.post(
+            "/api/search",
+            data=json.dumps({"query": "??? ???"}),
+            content_type="application/json",
+            headers=self.paid_headers,
+        )
+        assert response.status_code == 400
+        data = response.json()
+        assert data["success"] is False
+        assert "No valid keywords extracted" in data["error"]
+
+    def test_openapi_exposes_bearer_security_and_search_request_schema(self):
+        """OpenAPI schema declares HttpBearer securitySchemes and SearchRequest body."""
+        response = self.client.get("/api/openapi.json")
+        assert response.status_code == 200
+        spec = response.json()
+        schemes = spec["components"]["securitySchemes"]
+        assert "ApiKeyBearer" in schemes
+        assert schemes["ApiKeyBearer"]["type"] == "http"
+        assert schemes["ApiKeyBearer"]["scheme"] == "bearer"
+        search_post = spec["paths"]["/api/search"]["post"]
+        assert "requestBody" in search_post
+        assert "SearchRequest" in spec["components"]["schemas"]
+        assert "503" in search_post["responses"]
+
 
 class TestExtractSearchParams:
     """Unit tests for _extract_search_params_from_request (no DB)."""

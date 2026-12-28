@@ -16,10 +16,11 @@ import logging
 import math
 import secrets
 from datetime import timedelta
-from typing import cast
+from typing import Any, cast
 
 from django.http import HttpRequest, HttpResponse
 from django.utils import timezone
+from ninja.security import HttpBearer
 
 from accounts.access import api_access_allowed
 from core.models import ApiKey, SearchHistory, User
@@ -173,6 +174,39 @@ def require_api_key(request):
     stamp_used(key)
     request.user = key.user
     return None
+
+
+class ApiAuthError(Exception):
+    """Raised by :class:`ApiKeyBearer` so Ninja emits our ``ApiErrorResponse``."""
+
+    def __init__(self, status: int, payload: dict[str, Any]) -> None:
+        super().__init__(payload.get("error", "Unauthorized"))
+        self.status = status
+        self.payload = payload
+
+
+class ApiKeyBearer(HttpBearer):
+    """Django Ninja ``HttpBearer`` auth delegating to :func:`require_api_key`.
+
+    Using a ``HttpBearer`` subclass registers ``securitySchemes`` in OpenAPI
+    so ``/api/docs`` displays the Swagger "Authorize" button, while raising
+    :class:`ApiAuthError` preserves the exact 401/403 ``ApiErrorResponse``
+    envelope via the API's exception handler.
+    """
+
+    def __call__(self, request: HttpRequest) -> Any:
+        denied = require_api_key(request)
+        if denied is not None:
+            status, payload = denied
+            raise ApiAuthError(status, payload)
+        return request.user
+
+    def authenticate(self, request: HttpRequest, token: str) -> Any:
+        # Handled in __call__ so missing/malformed headers also raise ApiAuthError.
+        return None
+
+
+api_key_auth = ApiKeyBearer()
 
 
 def searches_today(user: User) -> int:
