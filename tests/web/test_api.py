@@ -293,6 +293,37 @@ class TestApiEndpoints:
         assert data["success"] is False
         assert "No valid keywords extracted" in data["error"]
 
+    @patch("search.service.parse_user_query", autospec=True)
+    def test_search_returns_500_on_unexpected_server_error(self, mock_parse):
+        """Unexpected server faults map to HTTP 500 rather than 400."""
+        mock_parse.side_effect = RuntimeError("db connection lost")
+        response = self.client.post(
+            "/api/search",
+            data=json.dumps({"query": "fire separation"}),
+            content_type="application/json",
+            headers=self.paid_headers,
+        )
+        assert response.status_code == 500
+        data = response.json()
+        assert data["success"] is False
+        assert "unexpected error" in data["error"].lower()
+        assert "db connection lost" not in data["error"]
+
+    def test_search_returns_api_error_envelope_on_type_validation_error(self):
+        """Ninja ValidationError (e.g. non-string query) returns 422 in ApiErrorResponse envelope."""
+        response = self.client.post(
+            "/api/search",
+            data=json.dumps({"query": 123}),
+            content_type="application/json",
+            headers=self.paid_headers,
+        )
+        assert response.status_code == 422
+        data = response.json()
+        assert data["success"] is False
+        assert data["results"] == []
+        assert isinstance(data["error"], str) and data["error"]
+        assert "detail" not in data
+
     def test_openapi_exposes_bearer_security_and_search_request_schema(self):
         """OpenAPI schema declares HttpBearer securitySchemes and SearchRequest body."""
         response = self.client.get("/api/openapi.json")

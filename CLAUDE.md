@@ -89,7 +89,7 @@ docker-compose up -d
 
 ### Frontend CSS
 
-Tailwind is built by the **v4.3.0 standalone CLI** (one self-contained binary, no Node) for both dev and prod — the same binary CI uses, so the two can't skew. The built file `static/css/tailwind.css` is gitignored; dev must build it (without it, pages render with the always-present inline CSS in `base.html` but no Tailwind utilities).
+Tailwind is built by the **v4.3.0 standalone CLI** (one self-contained binary, no Node) for both dev and prod — the same binary CI uses, so the two can't skew. The built file `static/css/tailwind.css` is gitignored; dev must build it.
 
 ```bash
 # One-time: download the standalone CLI for your OS from
@@ -116,7 +116,7 @@ Tailwind is built by the **v4.3.0 standalone CLI** (one self-contained binary, n
 > npm route instead — `npm i -D @tailwindcss/cli` then `npx @tailwindcss/cli …`
 > (needs Node, but ships as plain `.js` that AV doesn't behavior-flag).
 
-Hand-written, non-utility CSS (component classes, `x-cloak`, htmx/diff helpers) lives inline + always-present in `base.html`; the colour role tokens live in `tailwind.config.js`. `input.css` is only the Tailwind entrypoint (`@import "tailwindcss"; @config`).
+Design theme tokens (`:root` / `.dark`) and hand-written, non-utility CSS (component classes, `x-cloak`, htmx/diff helpers) live in `static/css/input.css` (compiled into `static/css/tailwind.css`), and landing-page styles live in `static/css/landing.css`; the colour role tokens live in `tailwind.config.js`.
 
 ## Architecture
 
@@ -306,13 +306,10 @@ somebody all reproduce the search. Three rules:
 - **A failed search writes nothing.** Nothing ran, so there is nothing to
   reproduce.
 
-**Back reloads.** One `popstate` handler in `templates/search.html` does two
-jobs in order: it closes the viewer overlay if the overlay is open and stops
-there, because the overlay pushes an entry carrying the same address; then it
-reloads. The reload runs whatever the address says, so the page cannot show
-one search while the address names another. It reuses the seeded auto-run
-rather than restoring the results in JavaScript, which would be a second copy
-of that logic.
+**Back reloads.** A `popstate` handler in `static/js/search.js` reloads the
+page so it runs whatever the address says and cannot show one search while the
+address names another. It reuses the seeded auto-run rather than restoring the
+results in JavaScript, which would be a second copy of that logic.
 
 **A reload costs an anonymous reader nothing.** `RateLimitMiddleware` counts
 *questions*, not requests — see `_other_questions_today`. A question is the

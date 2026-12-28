@@ -1,68 +1,19 @@
 // Search-page client behaviour: HTMX 429 handling, example-query chips,
 // auto-run for ?q= links, KaTeX math rendering, popstate reload, engagement
 // beacons, and Alpine component factories (ccBuilding, ccDatum).
+//
+// Loaded synchronously in <head> before Alpine (defer) so global factories
+// (ccBuilding, ccDatum, ccPostEvent, ccRecordView) are defined when Alpine
+// initialises. Listeners that touch document.body or DOM nodes wait for
+// DOMContentLoaded via onReady().
 
-// Allow HTMX to swap the response body on 429 (rate limit) so the
-// notification banner replaces the loading spinner.
-document.body.addEventListener('htmx:beforeSwap', function (evt) {
-    if (evt.detail.xhr.status === 429) {
-        evt.detail.shouldSwap = true;
-        evt.detail.isError = false;
+function onReady(fn) {
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', fn);
+    } else {
+        fn();
     }
-});
-
-// Example-query chips: fill the query box and run the search through the
-// normal form path, so the loading spinner + hx-post behave exactly as a
-// typed-and-submitted search would. Delegated so it also covers chips in
-// any future re-rendered empty state.
-document.addEventListener('click', function (e) {
-    const chip = e.target.closest('[data-example-query]');
-    if (!chip) return;
-    const form = document.querySelector('form[hx-post]');
-    const input = document.getElementById('query');
-    if (!form || !input) return;
-    input.value = chip.getAttribute('data-example-query');
-    // If the example names a date, set the AS-OF picker to match — the
-    // picker is the date the search actually uses, so without this the
-    // "2016" in the chip text would be ignored.
-    const exDate = chip.getAttribute('data-example-date');
-    if (exDate) {
-        const dateInput = form.querySelector('input[name="date"]');
-        if (dateInput) dateInput.value = exDate;
-    }
-    document.getElementById('results-area').innerHTML =
-        document.getElementById('loading-tpl').innerHTML;
-    htmx.trigger(form, 'submit');
-});
-
-// A link that carries ?q= runs its own search, so a reader who follows one
-// from the front page, from their history, or out of an email lands on results
-// rather than on a filled-in box.
-document.addEventListener('DOMContentLoaded', function () {
-    if (!document.querySelector('[data-autorun-search]')) return;
-    const form = document.querySelector('[hx-post]');
-    if (form) {
-        document.getElementById('results-area').innerHTML =
-            document.getElementById('loading-tpl').innerHTML;
-        htmx.trigger(form, 'submit');
-    }
-});
-
-// Render any <math> LaTeX tags in newly loaded content (Surya OCR output).
-document.addEventListener('htmx:afterSettle', function (e) {
-    if (typeof renderMathInElement === 'function') {
-        renderMathInElement(e.detail.elt, {
-            delimiters: [{ left: '<math>', right: '</math>', display: false }],
-        });
-    }
-});
-
-// Browser Back moves the address to an earlier search; reload so the page
-// runs whatever the address says and never shows one search while the URL
-// names another.
-window.addEventListener('popstate', function () {
-    location.reload();
-});
+}
 
 // Engagement beacon — single poster shared by the results list. Auto-attaches
 // the originating search id (stashed in #cc-search-id by the results partial)
@@ -250,9 +201,44 @@ function decorateResultLinks() {
         } catch (e) { /* leave the href untouched */ }
     });
 }
-document.body.addEventListener('htmx:afterSettle', function (e) {
-    if (e.target && e.target.closest && e.target.closest('#results-area')) {
-        decorateResultLinks();
+
+// Browser Back moves the address to an earlier search; reload so the page
+// runs whatever the address says and never shows one search while the URL
+// names another.
+window.addEventListener('popstate', function () {
+    location.reload();
+});
+
+// Example-query chips: fill the query box and run the search through the
+// normal form path, so the loading spinner + hx-post behave exactly as a
+// typed-and-submitted search would. Delegated so it also covers chips in
+// any future re-rendered empty state.
+document.addEventListener('click', function (e) {
+    const chip = e.target.closest('[data-example-query]');
+    if (!chip) return;
+    const form = document.querySelector('form[hx-post]');
+    const input = document.getElementById('query');
+    if (!form || !input) return;
+    input.value = chip.getAttribute('data-example-query');
+    // If the example names a date, set the AS-OF picker to match — the
+    // picker is the date the search actually uses, so without this the
+    // "2016" in the chip text would be ignored.
+    const exDate = chip.getAttribute('data-example-date');
+    if (exDate) {
+        const dateInput = form.querySelector('input[name="date"]');
+        if (dateInput) dateInput.value = exDate;
+    }
+    document.getElementById('results-area').innerHTML =
+        document.getElementById('loading-tpl').innerHTML;
+    htmx.trigger(form, 'submit');
+});
+
+// Render any <math> LaTeX tags in newly loaded content (Surya OCR output).
+document.addEventListener('htmx:afterSettle', function (e) {
+    if (typeof renderMathInElement === 'function') {
+        renderMathInElement(e.detail.elt, {
+            delimiters: [{ left: '<math>', right: '</math>', display: false }],
+        });
     }
 });
 
@@ -276,3 +262,32 @@ document.addEventListener('click', function (e) {
         },
     });
 }, true);
+
+onReady(function () {
+    // Allow HTMX to swap the response body on 429 (rate limit) so the
+    // notification banner replaces the loading spinner.
+    document.body.addEventListener('htmx:beforeSwap', function (evt) {
+        if (evt.detail.xhr.status === 429) {
+            evt.detail.shouldSwap = true;
+            evt.detail.isError = false;
+        }
+    });
+
+    document.body.addEventListener('htmx:afterSettle', function (e) {
+        if (e.target && e.target.closest && e.target.closest('#results-area')) {
+            decorateResultLinks();
+        }
+    });
+
+    // A link that carries ?q= runs its own search, so a reader who follows one
+    // from the front page, from their history, or out of an email lands on results
+    // rather than on a filled-in box.
+    if (document.querySelector('[data-autorun-search]')) {
+        const form = document.querySelector('[hx-post]');
+        if (form) {
+            document.getElementById('results-area').innerHTML =
+                document.getElementById('loading-tpl').innerHTML;
+            htmx.trigger(form, 'submit');
+        }
+    }
+});

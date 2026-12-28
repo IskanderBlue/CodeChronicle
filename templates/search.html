@@ -1,6 +1,10 @@
 {% extends 'base.html' %}
 {% load static %}
 
+{% block extra_head %}
+<script src="{% static 'js/search.js' %}"></script>
+{% endblock %}
+
 {% block content_width %}max-w-[1700px]{% endblock %}
 
 {% block content %}
@@ -136,8 +140,4 @@
     </div>
     {% if initial_query %}<div data-autorun-search hidden></div>{% endif %}
 </div>
-{% endblock %}
-
-{% block extra_js %}
-<script defer src="{% static 'js/search.js' %}"></script>
 {% endblock %}

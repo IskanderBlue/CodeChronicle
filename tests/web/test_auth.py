@@ -218,7 +218,12 @@ class TestTheDailyAllowance:
 
         def fake_run_search(query, **kwargs):
             ran.append(query)
-            return {"success": False, "error": "stub"}
+            return {
+                "success": True,
+                "results": [],
+                "applicable_codes": [],
+                "parsed_params": {"date": "2020-01-01", "province": "ON", "keywords": [query]},
+            }
 
         monkeypatch.setattr("web.api.views.run_search", fake_run_search)
         response = self.client.post(

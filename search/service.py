@@ -102,6 +102,7 @@ def run_search(
             "error": "Your search query contains an unsupported control character.",
             "results": [],
             "not_charged": True,
+            "error_kind": "validation",
         }
     # Before the parser, because the parse is the cost.  Here rather than in a
     # view, so every way of searching without an account meets it.
@@ -115,6 +116,7 @@ def run_search(
             ),
             "results": [],
             "not_charged": True,
+            "error_kind": "validation",
         }
     # Validate manual date override before paying for an LLM parse so bad
     # picker/API input never incurs an Anthropic call. ``invalid_date`` lets
@@ -132,6 +134,7 @@ def run_search(
                 "results": [],
                 "invalid_date": date_override,
                 "not_charged": True,
+                "error_kind": "validation",
             }
     try:
         # Step 1: Parse natural language with LLM
@@ -226,6 +229,7 @@ def run_search(
                 "success": False,
                 "error": search_data["error"],
                 "results": [],
+                "error_kind": "validation",
             }
 
         raw_results = search_data["results"]
@@ -317,6 +321,7 @@ def run_search(
             "results": [],
             "not_charged": True,
             "unavailable": True,
+            "error_kind": "unavailable",
         }
     except ValueError as e:
         # Known user-facing validation errors (e.g. unrecognized keywords).
@@ -327,6 +332,7 @@ def run_search(
             "error": f"Search failed: {error_msg}",
             "results": [],
             "not_charged": False,
+            "error_kind": "validation",
         }
     except Exception as e:
         # Fail closed on rate limiting: an unexpected error may have occurred
@@ -338,4 +344,5 @@ def run_search(
             "error": "An unexpected error occurred while searching. Please try again.",
             "results": [],
             "not_charged": False,
+            "error_kind": "server",
         }

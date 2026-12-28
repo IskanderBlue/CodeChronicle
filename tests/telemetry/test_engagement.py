@@ -409,11 +409,20 @@ class TestSourceLinkBeaconWiring:
     """
 
     def test_handler_ships_on_the_capture_phase(self, client: Client):
-        # The search page moved to /search/ when / became the landing page.
+        # The search page moved to /search/ when / became the landing page, and
+        # its script lives in static/js/search.js (loaded synchronously before Alpine).
+        from pathlib import Path
+
+        from django.conf import settings
+
         body = client.get(reverse("web:search")).content.decode()
-        start = body.find("Source-link beacon for the results list")
+        assert "js/search.js" in body, "search page must load static/js/search.js"
+        script = (Path(settings.BASE_DIR) / "static" / "js" / "search.js").read_text(
+            encoding="utf-8"
+        )
+        start = script.find("Source-link beacon for the results list")
         assert start != -1, "results-list source-link beacon handler is missing"
-        handler = body[start:start + 2000]
+        handler = script[start:start + 2000]
         assert "surface: 'source_link'" in handler
         assert "result_link_click" in handler
         assert "}, true);" in handler, (

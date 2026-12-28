@@ -19,6 +19,7 @@ from django.db import connection
 from django.http import HttpRequest, HttpResponse
 from django.utils import timezone
 from ninja import NinjaAPI, Schema
+from ninja.errors import ValidationError
 from ninja.parser import Parser
 
 from accounts.access import edition_allowed
@@ -89,6 +90,26 @@ api = NinjaAPI(
 @api.exception_handler(ApiAuthError)
 def _handle_api_auth_error(request: HttpRequest, exc: ApiAuthError) -> HttpResponse:
     return api.create_response(request, exc.payload, status=exc.status)
+
+
+@api.exception_handler(ValidationError)
+def _handle_validation_error(request: HttpRequest, exc: ValidationError) -> HttpResponse:
+    parts = []
+    for err in exc.errors:
+        loc = ".".join(str(p) for p in err.get("loc", ()) if p != "body")
+        msg = err.get("msg", "Invalid value")
+        parts.append(f"{loc}: {msg}" if loc else msg)
+    message = "; ".join(parts) if parts else "Invalid request payload."
+    return api.create_response(
+        request,
+        {
+            "success": False,
+            "results": [],
+            "error": message,
+            "meta": None,
+        },
+        status=422,
+    )
 
 
 class ApiErrorResponse(Schema):
@@ -325,7 +346,9 @@ def _extract_search_params_from_request(request) -> dict[str, str | None]:
         400: ApiErrorResponse,
         401: ApiErrorResponse,
         403: ApiErrorResponse,
+        422: ApiErrorResponse,
         429: ApiErrorResponse,
+        500: ApiErrorResponse,
         503: ApiErrorResponse,
     },
 )
@@ -376,7 +399,13 @@ def search(request: HttpRequest, response: HttpResponse, payload: SearchRequest 
         release_search_throttle(request)
 
     if not result["success"]:
-        status = 503 if result.get("unavailable") else 400
+        error_kind = result.get("error_kind")
+        if result.get("unavailable") or error_kind == "unavailable":
+            status = 503
+        elif result.get("invalid_date") or error_kind == "validation":
+            status = 400
+        else:
+            status = 500
         return status, {
             "success": False,
             "results": [],

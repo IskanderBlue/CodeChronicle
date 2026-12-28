@@ -2,8 +2,8 @@
    CI — same v4.3.0 binary, so the two surfaces can't skew). `@config` loads the
    legacy-style JS config (content globs + theme.extend with the legacy palette
    AND the design role tokens). Design theme tokens live at top level and
-   hand-written component classes live under `@layer components` so Tailwind
-   utilities can override them cleanly and everything is cached via
+   hand-written component classes live unlayered (matching their prior
+   specificity in base.html) and everything is cached via
    ManifestStaticFilesStorage.
    Build: tailwindcss -i static/css/input.css -o static/css/tailwind.css [--watch] */
 @import "tailwindcss";
@@ -114,7 +114,7 @@ mark.match-highlight {
   border-bottom: 1px solid rgb(var(--highlight));
 }
 
-@layer components {
+/* ── Hand-written component classes (unlayered to preserve cascade) ──────── */
 [x-cloak] { display: none !important; }
 /* The three-column working grid — navigation · provision · provenance
    rail — shared by the search results and the provision permalink so
@@ -844,4 +844,3 @@ mark.match-highlight {
 .flow-key { display: flex; margin-bottom: 0.75rem; gap: 1.25rem; font-size: 12px; color: rgb(var(--ink-2)); }
 .flow-key > span::before { content: ""; display: inline-block; width: 1.5rem; margin-right: 0.375rem; vertical-align: middle; border-top: 3px solid rgb(var(--known)); }
 .flow-key > .is-open::before { border-top: 3px dashed rgb(var(--open)); }
-}
