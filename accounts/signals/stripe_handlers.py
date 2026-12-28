@@ -5,13 +5,14 @@ Uses the djstripe_receiver decorator (dj-stripe 2.9+) instead of the legacy
 @webhooks.handler decorator.
 """
 
-from coloured_logger import Logger
+import logging
+
 from djstripe.event_handlers import djstripe_receiver
 from djstripe.models import Customer
 
 from core.models import Organization
 
-logger = Logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 @djstripe_receiver("customer.subscription.created")

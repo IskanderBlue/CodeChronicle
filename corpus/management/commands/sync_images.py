@@ -42,6 +42,7 @@ from __future__ import annotations
 import hashlib
 import itertools
 import json
+import logging
 import mimetypes
 import shutil
 from datetime import datetime, timezone
@@ -50,14 +51,13 @@ from typing import Any
 
 import boto3
 from botocore.exceptions import ClientError
-from coloured_logger import Logger
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
 from core.models import ProvisionVersionAsset, RegulationAsset
 from data.assets import DEFAULT_ASSET_SOURCES, MIRRORED_PREFIXES
 
-logger = Logger(__name__)
+logger = logging.getLogger(__name__)
 
 LOG_FILENAME = "image_sync_log.jsonl"
 SHA_METADATA_KEY = "sha256"

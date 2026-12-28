@@ -40,6 +40,7 @@ re-run ``load_edition`` to refill the corpus.
 
 from __future__ import annotations
 
+import logging
 import os
 import shutil
 import subprocess
@@ -52,14 +53,13 @@ from pathlib import Path
 from typing import Any
 
 import boto3
-from coloured_logger import Logger
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.utils.timezone import now as timezone_now
 
 from core.models import BackupRun
 
-logger = Logger(__name__)
+logger = logging.getLogger(__name__)
 
 #: How long to wait on the dead-man's-switch ping.  Short on purpose: the ping
 #: is a notification, and a slow notifier must never hold up or fail a backup

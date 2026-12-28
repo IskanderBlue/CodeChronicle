@@ -1,12 +1,11 @@
 import glob
 import json
+import logging
 import os
-
-from coloured_logger import Logger
 
 from data.synonyms import SYNONYMS
 
-logger = Logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 def is_searchable_keyword(kw: str) -> bool:

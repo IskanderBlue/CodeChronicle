@@ -27,11 +27,11 @@ Pillow is a development dependency only.  Nothing the server runs imports this
 module — Django loads a management command's module when the command runs.
 """
 
+import logging
 from datetime import date
 from pathlib import Path
 from typing import Any
 
-from coloured_logger import Logger
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from PIL import Image, ImageChops, ImageDraw, ImageFont
@@ -39,7 +39,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFont
 from core.models import CodeEdition, CodeEditionProvisionVersion
 from corpus.seo import SOCIAL_IMAGE_HEIGHT, SOCIAL_IMAGE_PATH, SOCIAL_IMAGE_WIDTH
 
-logger = Logger(__name__)
+logger = logging.getLogger(__name__)
 
 #: The canvas the card is drawn on, and the frame it is cut to.  The frame is
 #: 2:1 because that is the ratio every platform renders without cropping;

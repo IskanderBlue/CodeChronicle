@@ -444,3 +444,34 @@ class TestParserHardening:
         assert "occupancy" not in result
         assert result["section_references"] == ["Table A-1"]
         assert QueryCache.objects.count() == 1
+
+    def test_cache_misses_when_claude_model_changes_and_resets_hits(self, settings):
+        settings.CLAUDE_MODEL = "model-a"
+        with patch("anthropic.Anthropic") as mock_anthropic:
+            mock_anthropic.return_value.messages.create.return_value = (
+                _tool_use_response("2020-01-01", keywords=("fire",))
+            )
+            parse_user_query("fire safety in 2020")
+            parse_user_query("fire safety in 2020")
+            assert QueryCache.objects.get().hits == 2
+            assert mock_anthropic.return_value.messages.create.call_count == 1
+
+            settings.CLAUDE_MODEL = "model-b"
+            parse_user_query("fire safety in 2020")
+            assert mock_anthropic.return_value.messages.create.call_count == 2
+            row = QueryCache.objects.get()
+            assert row.llm_model == "model-b"
+            assert row.hits == 1
+
+    def test_anthropic_client_reused_across_cache_misses(self):
+        with patch("anthropic.Anthropic") as mock_anthropic:
+            mock_anthropic.return_value.messages.create.return_value = (
+                _tool_use_response("2020-01-01", keywords=("fire",))
+            )
+            parse_user_query("fire safety in 2020")
+            parse_user_query("fire exits in 2021")
+        mock_anthropic.assert_called_once_with(
+            api_key="test-key",
+            timeout=ANTHROPIC_TIMEOUT_SECONDS,
+            max_retries=ANTHROPIC_MAX_RETRIES,
+        )

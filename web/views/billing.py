@@ -10,10 +10,10 @@ is one checkout, one portal and one Stripe customer per billing entity, and
 owns only the conversation with Stripe.
 """
 
+import logging
 from typing import Any
 
 import stripe
-from coloured_logger import Logger
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -29,7 +29,7 @@ from accounts.teams import (
 )
 from core.models import Membership, Organization
 
-logger = Logger(__name__)
+logger = logging.getLogger(__name__)
 
 #: The largest seat count a self-serve checkout accepts.  This is a **guard
 #: against a typing mistake, not a sales boundary**: a silent 500-seat card

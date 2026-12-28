@@ -3,11 +3,11 @@ HTTP-agnostic search service that consolidates the shared logic
 between web/views/ (HTMX) and web/api/views.py (Django Ninja).
 """
 
+import logging
 from datetime import date
 from typing import Any
 
 import anthropic
-from coloured_logger import Logger
 
 from accounts.access import allowed_edition_names
 from core.models import CorpusCurrency, SearchHistory
@@ -21,7 +21,7 @@ from search.engine import execute_search
 from search.formatters.formatters import format_search_results
 from search.llm.llm_parser import ParserUnavailableError, parse_user_query
 
-logger = Logger(__name__)
+logger = logging.getLogger(__name__)
 
 # Full province names for the "we don't cover X yet" notice (the LLM emits
 # two-letter codes; users read prose).
@@ -321,4 +321,5 @@ def run_search(
             "success": False,
             "error": "An unexpected error occurred while searching. Please try again.",
             "results": [],
+            "not_charged": True,
         }

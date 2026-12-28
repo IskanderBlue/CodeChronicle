@@ -25,10 +25,10 @@ Wired for side effects in ``CoreConfig.ready`` (``core.apps``).
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from allauth.account.signals import user_signed_up
-from coloured_logger import Logger
 from django.conf import settings
 from django.core.mail import send_mail
 from django.dispatch import receiver
@@ -38,7 +38,7 @@ from django.utils import timezone
 from core.models import User
 from shared.ip import client_ip
 
-logger = Logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 def _body(user: Any, request: HttpRequest | None) -> str:

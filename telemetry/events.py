@@ -9,17 +9,17 @@ is derived from the request the same way the search path does it.
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 from urllib.parse import urlparse
 
-from coloured_logger import Logger
 from django.http import HttpRequest
 from django.urls import Resolver404, resolve
 
 from core.models import EngagementEvent
 from shared.ip import extract_client_ip
 
-logger = Logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 def _coerce_search_id(value: Any) -> int | None:

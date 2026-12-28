@@ -12,12 +12,12 @@ API gives it.
 
 from __future__ import annotations
 
+import logging
 import math
 import secrets
 from datetime import timedelta
 from typing import cast
 
-from coloured_logger import Logger
 from django.http import HttpRequest, HttpResponse
 from django.utils import timezone
 
@@ -26,7 +26,7 @@ from core.models import ApiKey, SearchHistory, User
 from shared.cache_lock import cache_add_atomic, cache_refresh_if_equal
 from telemetry.throttle_notice import notify_api_throttle
 
-logger = Logger(__name__)
+logger = logging.getLogger(__name__)
 
 #: The scheme the header must use.  Case-insensitive, because clients differ.
 BEARER_SCHEME = "bearer"

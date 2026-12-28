@@ -26,16 +26,16 @@ the notice off, which is what a local run wants.
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
-from coloured_logger import Logger
 from django.conf import settings
 from django.core.mail import send_mail
 from django.utils import timezone
 
 from core.models import EngagementEvent
 
-logger = Logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 def _already_notified_today(user: Any) -> bool:

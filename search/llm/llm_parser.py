@@ -168,8 +168,36 @@ _VALID_PROVINCES: frozenset[str] = frozenset(
 _VALID_OCCUPANCIES: frozenset[str] = frozenset(OCCUPANCIES)
 
 # Fail fast on sync WSGI workers rather than using the SDK's 10-minute default.
-ANTHROPIC_TIMEOUT_SECONDS = 15.0
+# Two attempts (1 initial + 1 retry) + backoff stay well inside gunicorn's
+# worker timeout so stalled upstream calls return a clean error, not SIGKILL.
+ANTHROPIC_TIMEOUT_SECONDS = 10.0
 ANTHROPIC_MAX_RETRIES = 1
+
+_anthropic_client_cache: tuple[tuple[Any, str, float, int], Any] | None = None
+
+
+def _get_anthropic_client(api_key: str) -> Any:
+    """Reuse one Anthropic client (and its httpx TLS pool) per worker.
+
+    Keyed on the constructor itself alongside config so test patches on
+    ``anthropic.Anthropic`` never reuse a client from another test.
+    """
+    global _anthropic_client_cache
+    key = (
+        anthropic.Anthropic,
+        api_key,
+        ANTHROPIC_TIMEOUT_SECONDS,
+        ANTHROPIC_MAX_RETRIES,
+    )
+    if _anthropic_client_cache is not None and _anthropic_client_cache[0] == key:
+        return _anthropic_client_cache[1]
+    client = anthropic.Anthropic(
+        api_key=api_key,
+        timeout=ANTHROPIC_TIMEOUT_SECONDS,
+        max_retries=ANTHROPIC_MAX_RETRIES,
+    )
+    _anthropic_client_cache = (key, client)
+    return client
 
 # The prompt does not carry the corpus vocabulary.  It once did, 7,000 words in
 # every call, which was over 90% of the tokens.  ``parse_user_query`` drops a
@@ -289,7 +317,9 @@ def parse_user_query(query: str) -> Dict[str, Any]:
 
     # 1. Check Cache
     cached = QueryCache.objects.filter(
-        query_hash=query_hash, prompt__prompt_hash=prompt_hash
+        query_hash=query_hash,
+        prompt__prompt_hash=prompt_hash,
+        llm_model=settings.CLAUDE_MODEL,
     ).first()
 
     if cached and not _parse_is_stale(cached):
@@ -307,11 +337,7 @@ def parse_user_query(query: str) -> Dict[str, Any]:
     if not settings.ANTHROPIC_API_KEY:
         raise ParserUnavailableError("ANTHROPIC_API_KEY is not configured.")
 
-    client = anthropic.Anthropic(
-        api_key=settings.ANTHROPIC_API_KEY,
-        timeout=ANTHROPIC_TIMEOUT_SECONDS,
-        max_retries=ANTHROPIC_MAX_RETRIES,
-    )
+    client = _get_anthropic_client(settings.ANTHROPIC_API_KEY)
 
     try:
         # The extracted words go to the model as a list to build on.  "none
@@ -447,6 +473,7 @@ def parse_user_query(query: str) -> Dict[str, Any]:
                     "parsed_params": params,
                     "llm_model": settings.CLAUDE_MODEL,
                     "prompt": prompt_obj,
+                    "hits": 1,
                     # The parse is time-relative iff its date is today's date
                     # (the LLM's default when the query names no date).
                     "date_is_relative": (

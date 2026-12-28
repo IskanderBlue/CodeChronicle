@@ -25,14 +25,14 @@ The price fails to read in two ways, and they need different answers:
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from typing import Any
 
-from coloured_logger import Logger
 from django.conf import settings
 from djstripe.models import Price
 
-logger = Logger(__name__)
+logger = logging.getLogger(__name__)
 
 #: Stripe's interval names, shortened for display beside the figure.  An
 #: interval Stripe adds later is printed as Stripe spells it rather than

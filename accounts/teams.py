@@ -17,7 +17,8 @@ Three rules run through everything here:
 
 from __future__ import annotations
 
-from coloured_logger import Logger
+import logging
+
 from django.conf import settings
 from django.core.mail import send_mail
 from django.db import transaction
@@ -25,7 +26,7 @@ from django.utils import timezone
 
 from core.models import Invite, Membership, Organization, User
 
-logger = Logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 def team_memberships_enabled() -> bool:

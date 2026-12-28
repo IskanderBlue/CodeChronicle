@@ -1,9 +1,9 @@
 """Load regulations, clauses, commencement provenance, and filing assets."""
 
 import json
+import logging
 from typing import Any
 
-from coloured_logger import Logger
 from django.core.management.base import CommandError
 
 from core.models import CodeEdition, RegClause, Regulation, RegulationAsset
@@ -15,7 +15,7 @@ from corpus.loader.validation import (
     require_loader_date,
 )
 
-logger = Logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 def load_regulations(

@@ -145,6 +145,7 @@ class TestRunSearchErrorSanitization:
         result = run_search("fire separation")
 
         assert result["success"] is False
+        assert result["not_charged"] is True
         assert (
             result["error"]
             == "An unexpected error occurred while searching. Please try again."

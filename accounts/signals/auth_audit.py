@@ -12,9 +12,9 @@ Wired for side effects in ``CoreConfig.ready`` (``core.apps``).
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
-from coloured_logger import Logger
 from django.contrib.auth.signals import (
     user_logged_in,
     user_logged_out,
@@ -26,7 +26,7 @@ from django.http import HttpRequest
 from core.models import AuthEvent
 from shared.ip import client_ip
 
-logger = Logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 def _record(

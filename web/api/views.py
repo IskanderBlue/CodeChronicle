@@ -11,11 +11,10 @@ buys nothing here and is not accepted.
 """
 
 import json
+import logging
 import time
 from datetime import date
 
-from coloured_logger import Logger
-from django.core.cache import cache
 from django.db import connection
 from django.http import HttpRequest, HttpResponse
 from ninja import NinjaAPI, Schema
@@ -25,6 +24,7 @@ from core.models import CodeEdition, EngagementEvent, SearchHistory
 from corpus.transition_rules import merge_notices, notices_for
 from search.formatters.band import parse_iso_date
 from search.service import PROVINCE_NAMES, run_search
+from shared.cache_lock import cache_increment_with_ttl
 from shared.ip import extract_client_ip, visitor_range
 from telemetry.events import record_event
 from web.api.auth import apply_search_throttle, release_search_throttle, require_api_key
@@ -40,7 +40,7 @@ from web.api.schemas import (
     transition_rule_out,
 )
 
-logger = Logger(__name__)
+logger = logging.getLogger(__name__)
 
 api = NinjaAPI(
     title="CodeChronicle API",
@@ -402,17 +402,15 @@ def _beacon_allowance_spent(request: HttpRequest) -> bool:
     """Count this event against its address, and say whether it is one too many.
 
     The hour is part of the key, so a count ends with its hour and needs no
-    reset.  Reading and then writing is not atomic; two workers can let a few
-    extra events through, which does not matter for a limit of this kind.
+    reset.  The increment is locked across gunicorn workers and writes a fixed
+    TTL covering the remainder of the current hour.
     """
-    hour = int(time.time() // 3600)
+    now = time.time()
+    hour = int(now // 3600)
+    remaining_seconds = max(1, int((hour + 1) * 3600 - now))
     ip = extract_client_ip(request.META)
     key = f"beacon:{visitor_range(ip)[0] if ip else 'unknown'}:{hour}"
-    sent = cache.get(key, 0)
-    if sent >= BEACON_EVENTS_PER_HOUR:
-        return True
-    cache.set(key, sent + 1, 3600)
-    return False
+    return cache_increment_with_ttl(key, timeout=remaining_seconds) > BEACON_EVENTS_PER_HOUR
 
 
 @api.post(

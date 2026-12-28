@@ -27,18 +27,18 @@ Three rules the callers depend on:
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterable
 from functools import reduce
 from operator import or_
 
-from coloured_logger import Logger
 from django.db.models import F, Q
 from django.http import HttpRequest
 from django.utils import timezone
 
 from core.models import CodeEditionProvisionVersion, ProvisionFetch
 
-logger = Logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 def keys_for(

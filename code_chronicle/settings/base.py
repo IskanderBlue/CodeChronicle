@@ -423,3 +423,35 @@ EMAIL_TIMEOUT = 10
 # explicitly configured.  production.py populates both.
 CONTENT_SECURITY_POLICY_REPORT_ONLY = ""
 PERMISSIONS_POLICY = ""
+
+# ===================
+# Logging
+# ===================
+# Plain stdout logging across all app packages so gunicorn / Docker capture
+# structured levels and timestamps without ANSI escape codes.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "standard": {
+            "format": "%(asctime)s %(levelname)s %(name)s: %(message)s",
+        },
+    },
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "standard",
+        },
+    },
+    "root": {
+        "handlers": ["console"],
+        "level": os.environ.get("LOG_LEVEL", "INFO"),
+    },
+    "loggers": {
+        "django.request": {
+            "handlers": ["console"],
+            "level": "WARNING",
+            "propagate": False,
+        },
+    },
+}

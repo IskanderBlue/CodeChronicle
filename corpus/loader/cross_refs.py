@@ -1,8 +1,8 @@
 """Load internal cross-references and curator intended-reading alternates."""
 
+import logging
 from typing import Any
 
-from coloured_logger import Logger
 from django.core.management.base import CommandError
 
 from core.models import (
@@ -13,7 +13,7 @@ from core.models import (
 )
 from corpus.cross_refs import assign_occurrences
 
-logger = Logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 def _container_html(

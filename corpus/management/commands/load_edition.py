@@ -7,11 +7,11 @@ ranges populated.
 """
 
 import json
+import logging
 from datetime import date
 from pathlib import Path
 from typing import Any
 
-from coloured_logger import Logger
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
@@ -50,7 +50,7 @@ from corpus.loader.regulations import (
 from corpus.loader.validation import parse_loader_date, require_loader_date
 from data.code_metadata import DISPLAY_NAMES
 
-logger = Logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 class Command(BaseCommand):

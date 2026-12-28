@@ -1,8 +1,8 @@
 """Load provision mappings, dispositions, and transition coverage declarations."""
 
+import logging
 from typing import Any
 
-from coloured_logger import Logger
 from django.core.management.base import CommandError
 
 from core.models import (
@@ -16,7 +16,7 @@ from core.models import (
 )
 from corpus.loader.validation import text_change_fields
 
-logger = Logger(__name__)
+logger = logging.getLogger(__name__)
 
 #: Sentinel ``new_provision_id`` on a provision_mappings row meaning the
 #: old provision's content left our corpus (e.g. OBC 2006 Part 12

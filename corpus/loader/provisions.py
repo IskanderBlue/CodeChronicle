@@ -1,9 +1,9 @@
 """Load provisions, versions, clause links, tables, assets, and transition rules."""
 
+import logging
 from datetime import date
 from typing import Any
 
-from coloured_logger import Logger
 from django.core.management.base import CommandError
 from django.db.models import Count
 
@@ -28,7 +28,7 @@ from corpus.loader.validation import (
 )
 from data.provision_notes import normalize_loaded_notes
 
-logger = Logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 def load_provisions(

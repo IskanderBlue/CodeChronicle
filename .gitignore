@@ -82,6 +82,9 @@ secrets/
 # Licensing correspondence (contains personal contact details)
 emails/
 
+# Security hardening, ops gaps, and GTM notes kept out of the public repo
+tasks/sensitive/
+
 # Local working copy of the prod secrets bundle (see docs/edit-prod-settings.md)
 bundle.json
 
