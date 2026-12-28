@@ -2,6 +2,8 @@
 
 ## Summary (for AI assistants)
 
+For deep design rationale, invariants, and subsystem reference (crawlers, bulk extraction, dependency locking, git safety, etc.), see [docs/architecture.md](docs/architecture.md).
+
 ### Project
 - CodeChronicle: Django 5 app for historical Canadian building code search (OBC/NBC).
 - Natural-language queries are parsed via Anthropic tool calling into structured params (date, province, keywords, building_type), then searched against the in-force provision versions in the database.
