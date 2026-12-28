@@ -87,8 +87,10 @@ def run_search(
         weak_matches_only, accessible_match_count, close_match_count,
         score_buckets, and the free-tier teaser's locked_editions
         ({edition: match count}) / locked_preview (identity-only rows).
-        A failure may carry ``not_charged``: it cost no parse, or the fault is
-        ours, so it must not count against the reader.
+        A failure carries ``not_charged: True`` only when no parse was paid
+        for (pre-parse validation refusals or upstream parser outages);
+        unexpected errors still count against the reader so a post-parse fault
+        cannot bypass the anonymous limit.
     """
     match_threshold = coerce_match_threshold(match_threshold)
     # PostgreSQL rejects NUL bytes in text columns; refuse before the parser so

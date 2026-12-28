@@ -366,8 +366,9 @@ API key have no limit, because a long query can show a use that we do not know.
 **An anonymous address gets two failed searches a day; the third is the last**
 (`RATE_LIMIT_ANONYMOUS_FAILED`, `web/failed_searches.py`). A failed search
 writes no `SearchHistory` row, so the bands above do not count it, but it can
-cost a parse. A fault of ours (`not_charged`), such as a Claude outage, is not a
-failed search.
+cost a parse. Only failures that cost no parse (`not_charged`) — pre-parse
+refusals and upstream parser outages — are skipped; unexpected errors after the
+parse still count so a post-parse fault cannot bypass the limit.
 
 Authenticated users (free and Pro): unlimited searches. Content gating lives in
 `accounts/access.py` (unconditional): anonymous and non-Pro users are scoped to the

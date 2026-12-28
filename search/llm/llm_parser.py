@@ -167,11 +167,13 @@ _VALID_PROVINCES: frozenset[str] = frozenset(
 )
 _VALID_OCCUPANCIES: frozenset[str] = frozenset(OCCUPANCIES)
 
-# Fail fast on sync WSGI workers rather than using the SDK's 10-minute default.
-# Two attempts (1 initial + 1 retry) + backoff stay well inside gunicorn's
-# worker timeout so stalled upstream calls return a clean error, not SIGKILL.
+# Fail fast on sync WSGI workers rather than using the SDK's 10-minute default
+# or retrying on 429/529.  The Anthropic SDK honours Retry-After up to 60s,
+# which on two sync workers would tie up the site and hit nginx's 60s default
+# proxy_read_timeout.  With max_retries=0 a rate limit returns "temporarily
+# unavailable" immediately instead of sleeping in a worker.
 ANTHROPIC_TIMEOUT_SECONDS = 10.0
-ANTHROPIC_MAX_RETRIES = 1
+ANTHROPIC_MAX_RETRIES = 0
 
 _anthropic_client_cache: tuple[tuple[Any, str, float, int], Any] | None = None
 

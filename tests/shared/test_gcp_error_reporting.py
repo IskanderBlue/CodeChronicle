@@ -86,25 +86,40 @@ def test_django_request_attaches_method_path_and_status_without_querystring_or_p
     assert "SecretAgent" not in str(payload)
 
 
-def test_sensitive_token_paths_are_redacted():
+def test_sensitive_token_paths_are_redacted_in_url_and_message():
     rf = RequestFactory()
     handler = GcpErrorReportingHandler("my-proj", async_send=False)
     cases = [
-        ("/team/join/secret-invite-token-xyz/", "/team/join/<redacted>/"),
-        ("/accounts/confirm-email/abc123key/", "/accounts/confirm-email/<redacted>/"),
+        ("/team/join/TOKENSECRET/", "/team/join/<redacted>/", "TOKENSECRET"),
+        ("/accounts/confirm-email/abc123key/", "/accounts/confirm-email/<redacted>/", "abc123key"),
         (
             "/accounts/password/reset/key/1a-reset-secret/",
             "/accounts/password/reset/key/<redacted>/",
+            "1a-reset-secret",
         ),
     ]
-    for raw_path, expected_path in cases:
+    for raw_path, expected_path, secret in cases:
         req = rf.get(raw_path)
         payload = handler.build_payload(
-            _make_record("Internal Server Error", request=req, status_code=500)
+            _make_record(
+                f"Internal Server Error: {raw_path}",
+                request=req,
+                status_code=500,
+                name="django.request",
+            )
         )
         assert payload["context"]["httpRequest"]["url"] == expected_path
-        assert "secret" not in str(payload)
-        assert "abc123key" not in str(payload)
+        assert payload["message"] == f"Internal Server Error: {expected_path}"
+        assert secret not in str(payload)
+
+
+def test_email_addresses_in_message_are_redacted():
+    handler = GcpErrorReportingHandler("my-proj", async_send=False)
+    payload = handler.build_payload(
+        _make_record("Could not send invitation 7: {'person@example.com': (550, b'User unknown')}")
+    )
+    assert "person@example.com" not in payload["message"]
+    assert "<redacted-email>" in payload["message"]
 
 
 def test_emit_posts_to_gcp_error_reporting_endpoint():

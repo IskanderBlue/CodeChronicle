@@ -24,18 +24,22 @@ _REPORT_URL_TEMPLATE = (
 )
 _CLOUD_PLATFORM_SCOPE = ("https://www.googleapis.com/auth/cloud-platform",)
 
-# Mask secret tokens embedded in URL path segments before sending to GCP.
-_SENSITIVE_PATH_PATTERNS = (
-    (re.compile(r"^(/team/join/)[^/]+(/.*|)$"), r"\1<redacted>\2"),
-    (re.compile(r"^(/accounts/confirm-email/)[^/]+(/.*|)$"), r"\1<redacted>\2"),
-    (re.compile(r"^(/accounts/password/reset/key/)[^/]+(/.*|)$"), r"\1<redacted>\2"),
+# Mask secret tokens in URL paths and email addresses anywhere in the report
+# (both ``httpRequest.url`` and ``message``, since Django writes the request
+# path into ``Internal Server Error: <path>`` and SMTP exceptions embed
+# recipient addresses).
+_SENSITIVE_TEXT_PATTERNS = (
+    (re.compile(r"(/team/join/)[^/\s'\"<>]+"), r"\1<redacted>"),
+    (re.compile(r"(/accounts/confirm-email/)[^/\s'\"<>]+"), r"\1<redacted>"),
+    (re.compile(r"(/accounts/password/reset/key/)[^/\s'\"<>]+"), r"\1<redacted>"),
+    (re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"), "<redacted-email>"),
 )
 
 
-def _sanitize_path(path: str) -> str:
-    for pattern, replacement in _SENSITIVE_PATH_PATTERNS:
-        path = pattern.sub(replacement, path)
-    return path
+def _sanitize_text(text: str) -> str:
+    for pattern, replacement in _SENSITIVE_TEXT_PATTERNS:
+        text = pattern.sub(replacement, text)
+    return text
 
 
 class GcpErrorReportingHandler(logging.Handler):
@@ -80,7 +84,7 @@ class GcpErrorReportingHandler(logging.Handler):
         if self.version:
             service_context["version"] = self.version
 
-        message = self.format(record)
+        message = _sanitize_text(self.format(record))
         context: dict[str, Any] = {}
 
         # GCP requires either a stack trace in ``message`` or ``reportLocation``.
@@ -103,7 +107,7 @@ class GcpErrorReportingHandler(logging.Handler):
             # terms or invitation/auth tokens never leave the host.
             path = getattr(request, "path", None)
             if isinstance(path, str) and path:
-                http_context["url"] = _sanitize_path(path)
+                http_context["url"] = _sanitize_text(path)
             status_code = getattr(record, "status_code", None)
             if isinstance(status_code, int):
                 http_context["responseStatusCode"] = status_code
