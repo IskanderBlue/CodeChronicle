@@ -18,6 +18,7 @@ from django.contrib.auth.views import redirect_to_login
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
 from django.urls import reverse
+from django.utils import timezone
 
 from accounts.access import edition_allowed, edition_gate
 from core.models import CodeEditionProvisionVersion, EngagementEvent
@@ -256,7 +257,7 @@ def compare_versions(request: HttpRequest, for_print: bool = False) -> HttpRespo
             # explains itself only in the first case — see the print controls.
             "tables_by_default": tables_mode is None,
             "tables_toggle_query": toggle_query(request.GET, tables_separate),
-            "retrieved": date.today(),
+            "retrieved": timezone.localdate(),
             "site_origin": site_origin(request),
             "comparison_path": (
                 f"{reverse('web:compare')}"
@@ -300,7 +301,7 @@ def compare_versions(request: HttpRequest, for_print: bool = False) -> HttpRespo
                     f"{side_a['provision'].provision_id} v{side_a['version'].version} "
                     f"vs {side_b['edition_name']} "
                     f"{side_b['provision'].provision_id} v{side_b['version'].version}",
-                    date.today(),
+                    timezone.localdate(),
                 )
                 if for_print
                 else f"{title}{TITLE_SUFFIX}"

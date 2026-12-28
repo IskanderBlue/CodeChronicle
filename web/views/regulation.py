@@ -21,6 +21,7 @@ from core.models import (
 from corpus.permalinks import edition_contents_url, provision_permalink_url
 from corpus.seo import TITLE_SUFFIX, last_governed_day, regulation_jsonld, site_origin
 from data.part_applicability import part_of
+from shared.dates import parse_iso_date
 from telemetry.attribution import (
     crown_years_for_provisions,
     crown_years_for_regulations,
@@ -175,7 +176,7 @@ def _commencement_schedule(
             })
         tables.sort(key=lambda t: natural_provision_key(t["table_id"]))
         rows.append({
-            "date": _parse_iso_date(rec.get("effective_date")),
+            "date": parse_iso_date(rec.get("effective_date")),
             "is_default": bool(rec.get("is_default")),
             "reg_clause": rec.get("reg_clause", ""),
             "text": rec.get("commencement_reg_clause", ""),
@@ -330,16 +331,6 @@ def _link_commencement_provisions(
                     owners, key=lambda pr: natural_provision_key(pr.provision_id)
                 )
             ]
-
-
-def _parse_iso_date(value: str | None) -> date | None:
-    """Parse an ISO date string from CCM JSON, tolerating None/empty."""
-    if not value:
-        return None
-    try:
-        return date.fromisoformat(value)
-    except ValueError:
-        return None
 
 
 @corpus_conditional

@@ -1,11 +1,11 @@
 """Shared provenance, edition-root, and locked-edition helpers for views."""
 
-from datetime import date
 from typing import Any
 
 from django.db.models import Prefetch, prefetch_related_objects
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
+from django.utils import timezone
 
 from accounts.access import edition_gate
 from core.models import (
@@ -200,7 +200,7 @@ def provenance_result(
         "rail": build_rail(
             target_version,
             target_version.effective_date,
-            date.today(),
+            timezone.localdate(),
             base=base_input(enacting_regulation),
         ),
         # Provision identity, so the banner can build per-version permalinks

@@ -3,9 +3,9 @@
 from datetime import date
 from typing import Any
 
-from django.db.models import F, Q
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
+from django.utils import timezone
 
 from accounts.access import edition_allowed, edition_gate
 from core.models import (
@@ -17,6 +17,7 @@ from corpus.code_names import get_code_display_name
 from corpus.permit_check import annotate_permit_lines
 from corpus.subtrees import contents_view, walk_subtree
 from search.formatters.formatters import code_order_key, highlight_terms
+from shared.dates import parse_iso_date
 from telemetry.events import record_event
 from telemetry.reading_ledger import record_versions
 
@@ -24,15 +25,6 @@ from telemetry.reading_ledger import record_versions
 def _query_value(request: HttpRequest, key: str) -> str:
     value = request.GET.get(key)
     return value if isinstance(value, str) else ""
-
-
-def _parse_query_date(value: str) -> date | None:
-    if not value:
-        return None
-    try:
-        return date.fromisoformat(value)
-    except ValueError:
-        return None
 
 
 def in_force_versions(
@@ -47,12 +39,7 @@ def in_force_versions(
     versions = (
         CodeEditionProvisionVersion.objects
         .filter(provision__in=provisions)
-        .filter(effective_date__lte=query_date)
-        .filter(
-            Q(ineffective_date__isnull=True)
-            | Q(ineffective_date__gt=query_date)
-        )
-        .exclude(ineffective_date=F("effective_date"))
+        .in_force_on(query_date)
         .select_related("provision", "transition_provision__provision")
         .prefetch_related("tables", "contributing_reg_clauses__regulation")
         .order_by("provision_id", "version")
@@ -73,7 +60,7 @@ def viewer_section_content(request: HttpRequest) -> HttpResponse:
     edition_id = _query_value(request, "edition_id")
     division = _query_value(request, "division")
     provision_id = _query_value(request, "provision_id")
-    query_date = _parse_query_date(_query_value(request, "query_date")) or date.today()
+    query_date = parse_iso_date(_query_value(request, "query_date")) or timezone.localdate()
     match_terms = [t for t in _query_value(request, "keywords").split(",") if t.strip()]
 
     empty_ctx = {

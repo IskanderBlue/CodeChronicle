@@ -17,14 +17,15 @@ from datetime import date
 
 from django.db import connection
 from django.http import HttpRequest, HttpResponse
+from django.utils import timezone
 from ninja import NinjaAPI, Schema
 
 from accounts.access import edition_allowed
 from core.models import CodeEdition, EngagementEvent, SearchHistory
 from corpus.transition_rules import merge_notices, notices_for
-from search.formatters.band import parse_iso_date
 from search.service import PROVINCE_NAMES, run_search
 from shared.cache_lock import cache_increment_with_ttl
+from shared.dates import parse_iso_date
 from shared.ip import extract_client_ip, visitor_range
 from telemetry.events import record_event
 from web.api.auth import apply_search_throttle, release_search_throttle, require_api_key
@@ -534,7 +535,7 @@ def get_provision(
         target = provision.versions.filter(version=version).first()
         resolved_by = "requested"
     else:
-        as_of = parse_iso_date(on) if on else date.today()
+        as_of = parse_iso_date(on) if on else timezone.localdate()
         if as_of is None:
             return 400, {
                 "success": False,

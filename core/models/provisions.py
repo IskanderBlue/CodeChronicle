@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any
 
 from django.contrib.postgres.indexes import GinIndex
 from django.db import models
+from django.db.models import F, Q
 from django.utils import timezone
 
 from core.models.corpus import (
@@ -123,6 +124,24 @@ class TextPart(models.TextChoices):
     #: Spacing, hyphens, punctuation, italics, a dropped "(1)" and the labels of a table.
     TRIVIAL = "trivial", "Trivial"
 
+class CodeEditionProvisionVersionQuerySet(
+    models.QuerySet["CodeEditionProvisionVersion"]
+):
+    """Custom queryset for ``CodeEditionProvisionVersion``."""
+
+    def in_force_on(self, day: "date") -> "CodeEditionProvisionVersionQuerySet":
+        """Filter to versions governing on ``day`` (half-open ``[effective, ineffective)``).
+
+        Excludes zero-duration versions (``ineffective_date == effective_date``)
+        which are legal in the JSON as-filed but never governed a day.
+        """
+        return (
+            self.filter(effective_date__lte=day)
+            .filter(Q(ineffective_date__isnull=True) | Q(ineffective_date__gt=day))
+            .exclude(ineffective_date=F("effective_date"))
+        )
+
+
 class CodeEditionProvisionVersion(models.Model):
     """A frozen snapshot of a provision's content at a point in the amendment chain.
 
@@ -209,6 +228,8 @@ class CodeEditionProvisionVersion(models.Model):
     #: those that CCM cannot compare.  Null: nobody compared the two texts.
     changed = models.JSONField(null=True, blank=True)
     changed_unknown = models.JSONField(null=True, blank=True)
+
+    objects = CodeEditionProvisionVersionQuerySet.as_manager()
 
     class Meta:
         db_table = "code_edition_provision_versions"

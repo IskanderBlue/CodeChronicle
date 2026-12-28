@@ -5,8 +5,7 @@ Search orchestration: query provision versions in force, score, group transition
 from datetime import date
 from typing import Any
 
-from django.db import models
-from django.db.models import Prefetch, Q
+from django.db.models import Prefetch
 
 from core.models import (
     CodeEditionProvisionVersion,
@@ -131,12 +130,8 @@ def execute_search(
     base_in_force_qs = (
         CodeEditionProvisionVersion.objects.filter(
             provision__edition__code_id__in=code_ids,
-            effective_date__lte=search_date,
         )
-        .filter(
-            Q(ineffective_date__isnull=True) | Q(ineffective_date__gt=search_date)
-        )
-        .exclude(ineffective_date=models.F("effective_date"))
+        .in_force_on(search_date)
     )
 
     corpus_stats = get_corpus_stats(province, search_date, base_in_force_qs)

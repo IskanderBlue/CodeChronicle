@@ -7,7 +7,6 @@ permit; this view reads the request and builds the links.
 """
 
 from dataclasses import replace
-from datetime import date
 from typing import Any
 from urllib.parse import urlencode
 
@@ -15,6 +14,7 @@ from django.contrib.auth.views import redirect_to_login
 from django.http import HttpRequest, HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import render
 from django.template.loader import render_to_string
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
@@ -189,7 +189,7 @@ def permit_flowchart(request: HttpRequest) -> HttpResponse:
         "answers_toggle_query": _query(hidden ^ {"answers"}) if has_answers else "",
         "rules": "rules" not in hidden,
         "rules_toggle_query": _query(hidden ^ {"rules"}),
-        "retrieved": date.today(),
+        "retrieved": timezone.localdate(),
         "site_origin": site_origin(request),
         "version_path": provision_permalink_url(
             edition.code_name, provision.division, provision.provision_id, version.version),
@@ -200,7 +200,7 @@ def permit_flowchart(request: HttpRequest) -> HttpResponse:
         }),
         "meta_title": exhibit_title(
             f"{label} {division}{provision.provision_id} v{version.version} permit flowchart",
-            date.today(),
+            timezone.localdate(),
         ),
     })
     if part:

@@ -50,6 +50,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 
+from django.utils import timezone
+
 from core.models import CodeEdition, CodeEditionProvision, CodeEditionProvisionVersion
 from corpus.code_names import get_code_display_name
 from corpus.permalinks import provision_permalink_url
@@ -207,7 +209,7 @@ def build_citations(
     text.
     """
     edition = provision.edition
-    retrieved = retrieved or date.today()
+    retrieved = retrieved or timezone.localdate()
     start, end = effective_window(version, edition)
     edition_label = (
         f"{get_code_display_name(edition.code.code)} {edition.edition_id}".strip()

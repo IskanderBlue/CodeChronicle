@@ -88,11 +88,11 @@ def test_measurement_year_does_not_freeze_cache():
     """
     query = "minimum 1900 mm clearance for fire"
     with patch("anthropic.Anthropic") as mock_anthropic, \
-            patch("search.llm.llm_parser.date") as mock_date:
+            patch("search.llm.llm_parser.timezone.localdate") as mock_today:
         mock_client = mock_anthropic.return_value
 
         # Day 1: no real date in the query, so the LLM defaults to today.
-        mock_date.today.return_value = real_date(2026, 6, 3)
+        mock_today.return_value = real_date(2026, 6, 3)
         mock_client.messages.create.return_value = _tool_use_response("2026-06-03")
         r1 = parse_user_query(query)
         assert r1["date"] == "2026-06-03"
@@ -105,7 +105,7 @@ def test_measurement_year_does_not_freeze_cache():
 
         # The day rolls: the relative parse is stale, so we re-parse and get
         # the new today's date instead of the frozen 2026-06-03.
-        mock_date.today.return_value = real_date(2026, 6, 4)
+        mock_today.return_value = real_date(2026, 6, 4)
         mock_client.messages.create.return_value = _tool_use_response("2026-06-04")
         r3 = parse_user_query(query)
         assert r3["date"] == "2026-06-04"
@@ -119,10 +119,10 @@ def test_explicit_date_parse_is_stable_across_days():
     doesn't depend on today, so a day roll must not trigger a re-parse."""
     query = "fire safety for a house built in 1995"
     with patch("anthropic.Anthropic") as mock_anthropic, \
-            patch("search.llm.llm_parser.date") as mock_date:
+            patch("search.llm.llm_parser.timezone.localdate") as mock_today:
         mock_client = mock_anthropic.return_value
 
-        mock_date.today.return_value = real_date(2026, 6, 3)
+        mock_today.return_value = real_date(2026, 6, 3)
         mock_client.messages.create.return_value = _tool_use_response("1995-01-01")
         r1 = parse_user_query(query)
         assert r1["date"] == "1995-01-01"
@@ -130,7 +130,7 @@ def test_explicit_date_parse_is_stable_across_days():
         assert mock_client.messages.create.call_count == 1
 
         # A later day: still a cache hit, no new API call.
-        mock_date.today.return_value = real_date(2027, 1, 1)
+        mock_today.return_value = real_date(2027, 1, 1)
         r2 = parse_user_query(query)
         assert r2["date"] == "1995-01-01"
         assert mock_client.messages.create.call_count == 1

@@ -8,6 +8,7 @@ from datetime import date
 from typing import Any
 
 import anthropic
+from django.utils import timezone
 
 from accounts.access import allowed_edition_names
 from core.models import CorpusCurrency, SearchHistory
@@ -163,7 +164,7 @@ def run_search(
         # A date the user explicitly named (not the parser's "no date -> today"
         # default) that falls outside our coverage. Don't blow smoke by
         # answering at the in-range picker date — say we don't have it and stop.
-        date_explicit = bool(llm_date_str) and llm_date_str != date.today().isoformat()
+        date_explicit = bool(llm_date_str) and llm_date_str != timezone.localdate().isoformat()
         if date_explicit and coverage_start and coverage_end:
             try:
                 named = date.fromisoformat(llm_date_str or "")

@@ -21,7 +21,6 @@ Two rules hold across every export in this module:
 from __future__ import annotations
 
 import csv
-from datetime import date
 from typing import Any
 
 from django.http import (
@@ -31,6 +30,7 @@ from django.http import (
     HttpResponseForbidden,
 )
 from django.shortcuts import render
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.access import edition_allowed
@@ -101,7 +101,7 @@ def citation_panel(request: HttpRequest) -> HttpResponse:
         provision,
         version,
         origin=site_origin(request),
-        retrieved=date.today(),
+        retrieved=timezone.localdate(),
         provenance_lines=provenance["provenance_lines"],
     )
     return render(
@@ -239,7 +239,7 @@ def results_csv(request: HttpRequest) -> HttpResponse:
 
     response = HttpResponse(content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = (
-        f'attachment; filename="codechronicle-results-{date.today().isoformat()}.csv"'
+        f'attachment; filename="codechronicle-results-{timezone.localdate().isoformat()}.csv"'
     )
     # utf-8-sig: Excel reads a plain UTF-8 CSV as Latin-1 and turns every
     # em dash in a provision title into mojibake.  The BOM is the only thing

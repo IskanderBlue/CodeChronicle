@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from search.formatters.band import parse_iso_date
+from shared.dates import parse_iso_date
 
 
 def test_parse_iso_date_accepts_strings_dates_and_junk():

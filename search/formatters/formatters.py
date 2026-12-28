@@ -6,6 +6,8 @@ from collections.abc import Mapping
 from datetime import date
 from typing import Any, Dict, Iterable, List
 
+from django.utils import timezone
+
 from accounts.access import edition_gate
 from core.models import CodeEditionProvision, ProvisionCrossReference
 from corpus.code_names import edition_display_name, format_code_display_name
@@ -30,7 +32,6 @@ from corpus.lineage.provision_lineage import (
 from corpus.permit_check import annotate_permit_lines
 from corpus.provision_levels import CONTAINER_LEVELS
 from corpus.verification.verification import base_input, build_rail, consolidations_for
-from search.formatters.band import parse_iso_date
 from search.formatters.explanations import (
     build_part_explanation,
     build_score_explanation,
@@ -53,6 +54,7 @@ from search.formatters.html_diff import (
     highlight_terms,
     linkify_appendix_refs,
 )
+from shared.dates import parse_iso_date
 
 __all__ = [
     "CONTAINER_LEVELS",
@@ -199,7 +201,7 @@ def _format_single_result(
             cons = consolidations_for(provision.edition_id)
             consolidation_memo[provision.edition_id] = cons
     rail = build_rail(
-        version, query_date, date.today(),
+        version, query_date, timezone.localdate(),
         base=base_input(enacting_regulation), consolidations=cons,
     )
 

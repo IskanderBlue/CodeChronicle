@@ -43,6 +43,7 @@ from typing import Any
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
 from django.urls import reverse
+from django.utils import timezone
 
 from accounts.access import edition_allowed
 from core.models import CodeEditionProvisionVersion
@@ -231,7 +232,7 @@ def guard_height(request: HttpRequest) -> HttpResponse:
         {
             "opening": opening,
             "transitions": transitions,
-            "retrieved": date.today(),
+            "retrieved": timezone.localdate(),
             "meta_title": META_TITLE,
             "meta_description": META_DESCRIPTION,
             "canonical_path": reverse("web:guard_height"),

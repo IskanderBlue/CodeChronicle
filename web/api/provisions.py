@@ -17,7 +17,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
-from django.db.models import F, Q
+from django.db.models import F
 from django.utils import timezone
 
 from core.models import (
@@ -78,9 +78,8 @@ def version_in_force(
     applied to anybody's building.
     """
     return (
-        provision.versions.filter(effective_date__lte=on)
-        .filter(Q(ineffective_date__isnull=True) | Q(ineffective_date__gt=on))
-        .exclude(ineffective_date=F("effective_date"))
+        CodeEditionProvisionVersion.objects.filter(provision=provision)
+        .in_force_on(on)
         .order_by("-version")
         .first()
     )

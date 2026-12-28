@@ -38,6 +38,7 @@ from typing import Any
 from django.db.models import Max
 from django.http import HttpRequest
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.safestring import SafeString, mark_safe
 
 from core.models import (
@@ -326,7 +327,7 @@ def legal_force(
     if version.never_in_force:
         return "NotInForce"
     start, end = effective_window(version, edition)
-    day = today or date.today()
+    day = today or timezone.localdate()
     live = start <= day and (end is None or day < end)
     return "InForce" if live else "NotInForce"
 

@@ -5,12 +5,12 @@ Claude-based query parser to extract structured search parameters from natural l
 import datetime
 import hashlib
 import re
-from datetime import date
 from typing import Any, Dict, cast
 
 import anthropic
 from django.conf import settings
 from django.db.models import F
+from django.utils import timezone
 
 from core.models import QueryCache, QueryPrompt
 from data.part_applicability import OCCUPANCIES
@@ -270,7 +270,7 @@ def _parse_is_stale(cached: Any) -> bool:
     """
     if not cached.date_is_relative:
         return False
-    return cached.parsed_params.get("date") != date.today().isoformat()
+    return cached.parsed_params.get("date") != timezone.localdate().isoformat()
 
 
 def parse_user_query(query: str) -> Dict[str, Any]:
@@ -293,7 +293,7 @@ def parse_user_query(query: str) -> Dict[str, Any]:
 
     if references and not remaining_query:
         return {
-            "date": date.today().isoformat(),
+            "date": timezone.localdate().isoformat(),
             "keywords": [],
             "direct_keywords": [],
             "section_references": references,
@@ -347,7 +347,7 @@ def parse_user_query(query: str) -> Dict[str, Any]:
         # reads as a formatting fault and invites the model to ignore the rule.
         found = ", ".join(direct) if direct else "none found"
         user_message = (
-            f"Today's date: {date.today().isoformat()}\n"
+            f"Today's date: {timezone.localdate().isoformat()}\n"
             f"Words in the query: {found}\n\n"
             f"{remaining_query}"
         )
@@ -479,7 +479,7 @@ def parse_user_query(query: str) -> Dict[str, Any]:
                     # The parse is time-relative iff its date is today's date
                     # (the LLM's default when the query names no date).
                     "date_is_relative": (
-                        params.get("date") == date.today().isoformat()
+                        params.get("date") == timezone.localdate().isoformat()
                     ),
                 },
             )

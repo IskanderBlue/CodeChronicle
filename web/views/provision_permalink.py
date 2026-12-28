@@ -7,6 +7,7 @@ from django.contrib.auth.views import redirect_to_login
 from django.db.models import Prefetch, prefetch_related_objects
 from django.http import HttpRequest, HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, render
+from django.utils import timezone
 
 from accounts.access import edition_allowed, edition_gate
 from core.models import (
@@ -147,7 +148,7 @@ def _print_response(
         "window_phrase": in_force_phrase(target_version, edition),
         "base_reg": base_regulation(target_version),
         "amending_regs": amending_regulations(target_version),
-        "retrieved": date.today(),
+        "retrieved": timezone.localdate(),
         "site_origin": site_origin(request),
         "version_path": provision_permalink_url(
             code_name, division, provision_id, version
@@ -177,7 +178,7 @@ def _print_response(
             f"{edition.code.code} {edition.edition_id} "
             f"{'Div ' + division + ' ' if division else ''}"
             f"{provision_id} v{version}",
-            date.today(),
+            timezone.localdate(),
         ),
     })
 
