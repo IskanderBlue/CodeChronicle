@@ -13,7 +13,12 @@ from django.views.static import serve
 
 from corpus.sitemaps import SITEMAPS
 from data.assets import MIRRORED_PREFIXES
+from web.api.compare import compare_router
+from web.api.permit_check import permit_check_router
 from web.api.views import api
+
+api.add_router("", compare_router)
+api.add_router("", permit_check_router)
 
 # The admin's own login form has no limit on password attempts.  Send an
 # anonymous visitor to the allauth login page, which has one.

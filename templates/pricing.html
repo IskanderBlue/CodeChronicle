@@ -220,6 +220,53 @@
        band of its own. A plan a reader can buy belongs beside the plans
        they are choosing between. {% endcomment %}
 
+    <!-- Direct API & MCP Integration -->
+    <div id="api-mcp" class="mt-12 scroll-mt-24 border border-rule bg-surface-2 p-8">
+        <div class="max-w-3xl mx-auto">
+            <h2 class="font-serif text-2xl font-bold text-ink text-center">Direct API &amp; MCP for AI Assistants</h2>
+            <p class="mt-3 text-sm text-ink-2 text-center">
+                Pro and Team plans include direct REST API access and an official Model Context Protocol (MCP)
+                server (<code class="font-mono text-xs text-ink">codechronicle-mcp</code>) so architects,
+                engineers, and lawyers can query historical Ontario Building Code editions from Claude Desktop,
+                Cursor, or custom workflows.
+            </p>
+
+            <div class="mt-6 grid gap-4 sm:grid-cols-2">
+                <div class="border border-rule bg-surface p-4">
+                    <h3 class="font-mono text-xs font-semibold uppercase tracking-[0.06em] text-ink">REST Endpoints</h3>
+                    <ul class="mt-3 space-y-2 text-sm text-ink-2">
+                        <li><code class="font-mono text-xs text-secondary">POST /api/search</code> &mdash; natural-language historical search</li>
+                        <li><code class="font-mono text-xs text-secondary">GET /api/provision</code> &mdash; fetch a provision as of a date or version</li>
+                        <li><code class="font-mono text-xs text-secondary">GET /api/compare</code> &mdash; diff any two provision versions with pairing basis</li>
+                        <li><code class="font-mono text-xs text-secondary">POST /api/permit-check</code> &mdash; evaluate transition rules for a permit</li>
+                    </ul>
+                    <p class="mt-3 text-xs text-ink-3">
+                        Authenticate with <code class="font-mono">Authorization: Bearer &lt;key&gt;</code> issued from
+                        <a class="ui-link" href="{% url 'web:user_settings' %}#api">Account Settings</a>.
+                        Interactive OpenAPI docs live at <code class="font-mono">/api/docs</code>.
+                    </p>
+                </div>
+
+                <div class="border border-rule bg-surface p-4">
+                    <h3 class="font-mono text-xs font-semibold uppercase tracking-[0.06em] text-ink">MCP Server Configuration</h3>
+                    <p class="mt-2 text-xs text-ink-2">
+                        Install <code class="font-mono">codechronicle-mcp</code> and add it to Claude Desktop or Cursor:
+                    </p>
+                    <pre class="mt-3 overflow-x-auto border border-rule bg-surface-2 p-3 font-mono text-[11px] leading-relaxed text-ink"><code>{
+  "mcpServers": {
+    "codechronicle": {
+      "command": "codechronicle-mcp",
+      "env": {
+        "CODECHRONICLE_API_KEY": "cc_live_..."
+      }
+    }
+  }
+}</code></pre>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Coverage & Jurisdiction Requests -->
     <div class="mt-12 border border-rule bg-surface-2 p-8">
         <div class="text-center max-w-2xl mx-auto">
