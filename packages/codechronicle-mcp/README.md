@@ -5,7 +5,7 @@ Official Model Context Protocol (MCP) server for [CodeChronicle](https://www.cod
 ## Installation
 
 ```bash
-pip install ./packages/codechronicle-mcp
+pip install codechronicle-mcp
 ```
 
 ## Configuration

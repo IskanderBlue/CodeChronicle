@@ -19,10 +19,13 @@ jobs:
         with:
           python-version: "3.12"
 
+      # Without the pytest settings and the conftest.py of the app: they need
+      # Django, and this package has no dependencies.
       - name: Run MCP unit tests
+        working-directory: packages/codechronicle-mcp
         run: |
           python -m pip install pytest
-          pytest packages/codechronicle-mcp/tests/test_server.py -q
+          pytest -c /dev/null --rootdir . --noconftest tests -q
 
       - name: Build sdist and wheel
         working-directory: packages/codechronicle-mcp

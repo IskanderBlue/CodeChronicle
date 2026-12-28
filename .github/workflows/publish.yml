@@ -17,6 +17,7 @@ on:
       - "docs/**"
       - "tasks/**"
       - ".github/**"
+      - "packages/**"
   workflow_dispatch:
     inputs:
       deploy_tag:
