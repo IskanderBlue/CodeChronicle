@@ -88,4 +88,4 @@ def handle_user_signed_up(sender, request=None, user=None, **kwargs) -> None:
             fail_silently=False,
         )
     except Exception as exc:  # noqa: BLE001 — a notice is never fatal to a signup
-        logger.error("Error sending signup notice for %s: %s", user.email, exc)
+        logger.error("Error sending signup notice for user %s: %s", user.pk, exc)

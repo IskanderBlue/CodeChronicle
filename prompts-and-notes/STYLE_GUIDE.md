@@ -43,6 +43,7 @@ CodeChronicle/
 ```python
 # Standard library
 import json
+import logging
 from datetime import datetime
 from typing import Optional
 
@@ -51,7 +52,6 @@ from django.conf import settings
 from django.http import JsonResponse
 
 # Third-party
-from coloured_logger import Logger
 from ninja import NinjaAPI
 from anthropic import Anthropic
 
@@ -75,12 +75,12 @@ def get_applicable_code(code_name: str, year: int) -> dict | None:
 ```
 
 ### Logging
-Use `coloured-logger` instead of `print()` for all application output. Reserve `print()` for temporary debugging only — it should never be committed.
+Use Python's standard `logging` module instead of `print()` for all application output. Reserve `print()` for temporary debugging only — it should never be committed.
 
 ```python
-from coloured_logger import Logger
+import logging
 
-logger = Logger(__name__)
+logger = logging.getLogger(__name__)
 
 # Use the appropriate level for the message
 logger.info("Search completed successfully")

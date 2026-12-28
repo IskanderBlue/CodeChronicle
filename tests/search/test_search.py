@@ -140,17 +140,36 @@ class TestRunSearchErrorSanitization:
         assert "ANTHROPIC_API_KEY" not in result["error"]
 
     @patch("search.service.parse_user_query")
-    def test_unexpected_exception_is_sanitized(self, mock_parse):
+    def test_unexpected_exception_is_sanitized_and_charged(self, mock_parse):
         mock_parse.side_effect = RuntimeError("db connection failed on 10.0.0.5")
         result = run_search("fire separation")
 
         assert result["success"] is False
-        assert result["not_charged"] is True
+        assert result["not_charged"] is False
         assert (
             result["error"]
             == "An unexpected error occurred while searching. Please try again."
         )
         assert "10.0.0.5" not in result["error"]
+
+    @patch("search.service.parse_user_query")
+    def test_nul_character_is_refused_before_parse(self, mock_parse):
+        result = run_search("fire\x00separation")
+
+        mock_parse.assert_not_called()
+        assert result["success"] is False
+        assert result["not_charged"] is True
+        assert "control character" in result["error"]
+
+    @patch("search.service.execute_search")
+    @patch("search.service.parse_user_query")
+    def test_post_parse_unexpected_exception_is_charged(self, mock_parse, mock_execute):
+        mock_parse.return_value = {"date": "2020-01-01", "keywords": ["fire"], "province": "ON"}
+        mock_execute.side_effect = RuntimeError("post-parse failure")
+        result = run_search("fire separation")
+
+        assert result["success"] is False
+        assert result["not_charged"] is False
 
     @patch("search.service.parse_user_query")
     def test_user_facing_value_error_is_preserved(self, mock_parse):

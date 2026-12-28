@@ -131,6 +131,8 @@ jobs:
         with:
           context: .
           push: true
+          build-args: |
+            RELEASE_SHA=${{ github.sha }}
           tags: |
             ghcr.io/iskanderblue/codechroniclenet:latest
             ghcr.io/iskanderblue/codechroniclenet:${{ github.sha }}

@@ -10,15 +10,32 @@ gunicorn worker, and failures are written to stderr rather than re-logged.
 from __future__ import annotations
 
 import logging
+import re
 import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
+import google.auth
+from google.auth.transport.requests import AuthorizedSession
+
 _REPORT_URL_TEMPLATE = (
     "https://clouderrorreporting.googleapis.com/v1beta1/projects/{project_id}/events:report"
 )
 _CLOUD_PLATFORM_SCOPE = ("https://www.googleapis.com/auth/cloud-platform",)
+
+# Mask secret tokens embedded in URL path segments before sending to GCP.
+_SENSITIVE_PATH_PATTERNS = (
+    (re.compile(r"^(/team/join/)[^/]+(/.*|)$"), r"\1<redacted>\2"),
+    (re.compile(r"^(/accounts/confirm-email/)[^/]+(/.*|)$"), r"\1<redacted>\2"),
+    (re.compile(r"^(/accounts/password/reset/key/)[^/]+(/.*|)$"), r"\1<redacted>\2"),
+)
+
+
+def _sanitize_path(path: str) -> str:
+    for pattern, replacement in _SENSITIVE_PATH_PATTERNS:
+        path = pattern.sub(replacement, path)
+    return path
 
 
 class GcpErrorReportingHandler(logging.Handler):
@@ -53,9 +70,6 @@ class GcpErrorReportingHandler(logging.Handler):
             return self._session
         with self._session_lock:
             if self._session is None:
-                import google.auth
-                from google.auth.transport.requests import AuthorizedSession
-
                 credentials, _ = google.auth.default(scopes=_CLOUD_PLATFORM_SCOPE)
                 self._session = AuthorizedSession(credentials)
         return self._session
@@ -85,10 +99,11 @@ class GcpErrorReportingHandler(logging.Handler):
             method = getattr(request, "method", None)
             if isinstance(method, str) and method:
                 http_context["method"] = method
-            # Path only — omit query strings so search terms or tokens never leave the host.
+            # Path only — omit query strings and mask token segments so search
+            # terms or invitation/auth tokens never leave the host.
             path = getattr(request, "path", None)
             if isinstance(path, str) and path:
-                http_context["url"] = path
+                http_context["url"] = _sanitize_path(path)
             status_code = getattr(record, "status_code", None)
             if isinstance(status_code, int):
                 http_context["responseStatusCode"] = status_code

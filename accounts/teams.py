@@ -281,4 +281,4 @@ def send_invite_email(invite: Invite, accept_url: str) -> None:
             fail_silently=False,
         )
     except Exception as exc:  # noqa: BLE001 — a lost mail must not lose the invite
-        logger.error("Could not send the invitation to %s: %s", invite.email, exc)
+        logger.error("Could not send invitation %s: %s", invite.pk, exc)

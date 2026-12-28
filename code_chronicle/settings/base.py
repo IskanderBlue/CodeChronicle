@@ -449,6 +449,12 @@ LOGGING: dict[str, Any] = {
         "level": os.environ.get("LOG_LEVEL", "INFO"),
     },
     "loggers": {
+        # Clear Django's default ``console`` handler on ``django`` so django.*
+        # records propagate once to ``root`` instead of printing twice.
+        "django": {
+            "handlers": [],
+            "propagate": True,
+        },
         "django.request": {
             "handlers": ["console"],
             "level": "WARNING",

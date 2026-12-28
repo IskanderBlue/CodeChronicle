@@ -16,13 +16,14 @@ python manage.py collectstatic --noinput --ignore input.css
 python manage.py refresh_corpus_currency
 
 # --preload loads the app one time, in the master, where no timeout applies.
-# See code_chronicle/wsgi.py.  --timeout exceeds the Anthropic client's worst-
-# case retry window so slow parses return a clean 503/error rather than SIGKILL.
+# See code_chronicle/wsgi.py.  --timeout (90s) exceeds the Anthropic client's
+# worst-case window (2 attempts x 10s + up to 60s Retry-After = 80s) so slow
+# parses return a clean error rather than SIGKILL.
 exec gunicorn code_chronicle.wsgi:application \
   --preload \
   --bind "${GUNICORN_BIND:-127.0.0.1:8000}" \
   --workers "${GUNICORN_WORKERS:-2}" \
-  --timeout "${GUNICORN_TIMEOUT:-45}" \
+  --timeout "${GUNICORN_TIMEOUT:-90}" \
   --graceful-timeout "${GUNICORN_GRACEFUL_TIMEOUT:-30}" \
   --max-requests "${GUNICORN_MAX_REQUESTS:-1000}" \
   --max-requests-jitter "${GUNICORN_MAX_REQUESTS_JITTER:-100}" \

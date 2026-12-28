@@ -86,6 +86,27 @@ def test_django_request_attaches_method_path_and_status_without_querystring_or_p
     assert "SecretAgent" not in str(payload)
 
 
+def test_sensitive_token_paths_are_redacted():
+    rf = RequestFactory()
+    handler = GcpErrorReportingHandler("my-proj", async_send=False)
+    cases = [
+        ("/team/join/secret-invite-token-xyz/", "/team/join/<redacted>/"),
+        ("/accounts/confirm-email/abc123key/", "/accounts/confirm-email/<redacted>/"),
+        (
+            "/accounts/password/reset/key/1a-reset-secret/",
+            "/accounts/password/reset/key/<redacted>/",
+        ),
+    ]
+    for raw_path, expected_path in cases:
+        req = rf.get(raw_path)
+        payload = handler.build_payload(
+            _make_record("Internal Server Error", request=req, status_code=500)
+        )
+        assert payload["context"]["httpRequest"]["url"] == expected_path
+        assert "secret" not in str(payload)
+        assert "abc123key" not in str(payload)
+
+
 def test_emit_posts_to_gcp_error_reporting_endpoint():
     handler = GcpErrorReportingHandler("demo-project", async_send=False)
     mock_session = MagicMock()

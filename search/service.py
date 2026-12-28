@@ -91,6 +91,15 @@ def run_search(
         ours, so it must not count against the reader.
     """
     match_threshold = coerce_match_threshold(match_threshold)
+    # PostgreSQL rejects NUL bytes in text columns; refuse before the parser so
+    # an anonymous caller cannot trigger a post-parse DB error or waste a parse.
+    if "\x00" in query:
+        return {
+            "success": False,
+            "error": "Your search query contains an unsupported control character.",
+            "results": [],
+            "not_charged": True,
+        }
     # Before the parser, because the parse is the cost.  Here rather than in a
     # view, so every way of searching without an account meets it.
     if user is None and len(query) > ANONYMOUS_QUERY_MAX_CHARS:
@@ -308,7 +317,7 @@ def run_search(
     except ValueError as e:
         # Known user-facing validation errors (e.g. unrecognized keywords).
         error_msg = str(e)
-        logger.error("Search validation error: %s", error_msg)
+        logger.info("Search validation error: %s", error_msg)
         return {
             "success": False,
             "error": f"Search failed: {error_msg}",
@@ -316,10 +325,13 @@ def run_search(
             "not_charged": False,
         }
     except Exception as e:
+        # Fail closed on rate limiting: an unexpected error may have occurred
+        # after the Claude parse ran, so leaving it uncharged would let a
+        # caller who can trigger a post-parse fault get unlimited parses.
         logger.error("Unexpected search service error: %s", e, exc_info=True)
         return {
             "success": False,
             "error": "An unexpected error occurred while searching. Please try again.",
             "results": [],
-            "not_charged": True,
+            "not_charged": False,
         }

@@ -310,10 +310,6 @@ charset-normalizer==3.5.3 \
     --hash=sha256:fcb17f1d40c38912a2cdb56ea47aadac3527cd0b06fe24f3a0c4896febbea063 \
     --hash=sha256:fd0341b9dea133d187d7c5a2cd7e21ae6449a7b68ea8c2454f9cf77def11ec1b
     # via requests
-coloured-logger==1.0.3 \
-    --hash=sha256:b9ded202bdad595afa84f00ddd4f4c5d415e35d772d1f76e710572e7a34c8585 \
-    --hash=sha256:ba6860028630bb933e0dd1da710e72fdc815906a41701e0cffbad6914848e699
-    # via code-chronicle (pyproject.toml)
 cryptography==51.0.1 \
     --hash=sha256:0555f595f0c11827b2560d7f426cb8e7f149647fea4c51c459145864aca46d4c \
     --hash=sha256:0cef2293d42372bff229bf460f4f54901f57bc5cfdd3ad22db5eae905e28fd1b \

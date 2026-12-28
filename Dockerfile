@@ -41,7 +41,9 @@ COPY scripts/entrypoint.sh scripts/migrate-as-owner.sh /app/scripts/
 
 RUN chmod +x /app/scripts/entrypoint.sh /app/scripts/migrate-as-owner.sh
 
-ENV DJANGO_SETTINGS_MODULE=code_chronicle.settings.production
+ARG RELEASE_SHA=""
+ENV DJANGO_SETTINGS_MODULE=code_chronicle.settings.production \
+    RELEASE_SHA=${RELEASE_SHA}
 
 # The app does not run as root.  It writes to three places: its home directory
 # (gunicorn), /tmp, and staticfiles.  Docker gives a new, empty volume the owner
