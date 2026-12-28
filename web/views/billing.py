@@ -203,6 +203,7 @@ def stripe_success(request):
 
     session_id = request.GET.get("session_id")
     verified = False
+    is_team = False
     if session_id:
         try:
             session = stripe.checkout.Session.retrieve(session_id)
@@ -212,11 +213,12 @@ def stripe_success(request):
             # their purchase succeeded.
             verified = str(session.client_reference_id) == str(request.user.id)
             if verified and isinstance(session.customer, str):
-                _sync_customer_after_checkout(request.user, session.customer)
+                organization = _sync_customer_after_checkout(request.user, session.customer)
+                is_team = organization is not None and not organization.is_personal
         except Exception as e:
             logger.warning("stripe_success sync error: %s", e)
 
-    return render(request, "stripe_success.html", {"verified": verified})
+    return render(request, "stripe_success.html", {"verified": verified, "is_team": is_team})
 
 
 def _organization_for_stripe_customer(
@@ -270,7 +272,7 @@ def _organization_for_stripe_customer(
     return None
 
 
-def _sync_customer_after_checkout(user, stripe_customer_id: str) -> None:
+def _sync_customer_after_checkout(user, stripe_customer_id: str) -> Organization | None:
     """Pull the customer and its subscriptions back from Stripe, and link them.
 
     The link is set here rather than in the gate, because a property that
@@ -302,8 +304,10 @@ def _sync_customer_after_checkout(user, stripe_customer_id: str) -> None:
         subs = stripe.Subscription.list(customer=stripe_customer_id, status="all", limit=10)
         for sub_data in subs.auto_paging_iter():
             Subscription.sync_from_stripe_data(sub_data)
+        return organization
     except Exception as e:
         logger.warning("_sync_customer_after_checkout error: %s", e)
+        return None
 
 
 def stripe_cancel(request):

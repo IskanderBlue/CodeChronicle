@@ -21,14 +21,20 @@ partial quote would make the wall look arbitrary rather than principled.
             provision match*es*, several provisions match. Hence the
             singular,plural form of the second filter with an empty plural.
             {% endcomment %}
-            {{ teaser_match_count }} provision{{ teaser_match_count|pluralize }} match{{ teaser_match_count|pluralize:"es," }} &mdash; text withheld
+            {{ teaser_match_count }} provision{{ teaser_match_count|pluralize }} match{{ teaser_match_count|pluralize:"es," }} &mdash; sign in to read
         </h3>
         <p class="mt-2 max-w-2xl text-sm text-ink-2">
             You have used today&rsquo;s free search. This one still ran, so here is what it found
             {% if query_date %}in force on {{ query_date }}{% endif %}.
+            {% if teaser_has_locked_editions %}
+            <a href="{{ signup_url }}" class="ui-link font-semibold">Create an account</a>
+            or <a href="{{ login_url }}" class="ui-link font-semibold">log in</a>
+            &mdash; OBC 2006 is free; Pro unlocks all other editions.
+            {% else %}
             <a href="{{ signup_url }}" class="ui-link font-semibold">Create a free account</a>
             to read the text, or
             <a href="{{ login_url }}" class="ui-link font-semibold">log in</a>.
+            {% endif %}
         </p>
         {% if teaser_edition_counts %}
         <p class="mt-2 font-mono text-[11px] tracking-[0.04em] text-ink-3">
@@ -381,13 +387,13 @@ identity only (provision id, title, edition) — the same fields the locked
 lineage rows and edition-nav teasers already show, no body text.
 {% endcomment %}
 {% if locked_edition_counts %}
-<details class="mt-6 border-t border-rule pt-4">
+<details class="mt-6 border-t border-rule pt-4"{% if not results %} open{% endif %}>
     <summary class="ui-action cursor-pointer font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
         {% with noun=locked_noun|default:"result" suffix=locked_noun_suffix|default:"s" %}{{ locked_count }} more <span class="ui-note" title="{{ match_threshold_help }}">{{ noun }}{{ locked_count|pluralize:suffix }}</span> on Pro{% endwith %}
     </summary>
     <p class="mt-3 text-sm text-ink-2">
         Matched in {% for entry in locked_edition_counts %}{{ entry.name }} ({{ entry.count }}){% if not forloop.last %}, {% endif %}{% endfor %} &mdash; outside the free plan&rsquo;s coverage.
-        <a href="{% url 'web:pricing' %}" class="ui-link font-semibold">See plans</a> to unlock every edition.
+        <a href="{% url 'web:pricing' %}" class="ui-link font-semibold">Unlock all covered editions with Pro &rarr;</a>
     </p>
     <ul class="mt-3 divide-y divide-rule border-t border-rule">
         {% for row in locked_preview %}

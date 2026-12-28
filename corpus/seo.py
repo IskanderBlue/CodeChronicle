@@ -100,10 +100,10 @@ def exhibit_title(subject: str, retrieved: date) -> str:
 #: The title and description a page carries when it says nothing of its own.
 #: Both the ``<title>`` and the social card read them, so a page cannot
 #: describe itself one way to a reader and another way to a crawler.
-DEFAULT_TITLE = "CodeChronicle — the Ontario Building Code, dated, sourced, and searchable"
+DEFAULT_TITLE = "CodeChronicle — historical Ontario Building Code search"
 DEFAULT_DESCRIPTION = (
-    "Search the Ontario Building Code as it read in the past, with "
-    "the amendment history and the regulation behind every change."
+    "Search the Ontario Building Code by date — every covered edition, "
+    "its amending regulations, redlines, and O. Reg. clause citations."
 )
 
 #: The static social card, 1200x630. A path, never a resolved URL: the

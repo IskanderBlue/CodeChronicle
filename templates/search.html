@@ -83,7 +83,7 @@
        (the relevance-floor control re-runs this query with
        hx-include="#search-form") and the bare `id="query"` this page's script
        focuses, and it posts `query` / `date` / `province`. {% endcomment %}
-    {% include "partials/_search_form.html" with mode="live" meta_note="Natural-language query → parsed jurisdiction, date & keywords, searched against in-force editions" %}
+    {% include "partials/_search_form.html" with mode="live" meta_note="Ask in plain language or enter an article number (e.g. 9.8.8.1) and set the date that matters" %}
 
     {% comment %} The permit of the reader. static/js/permit.js fills it, because
        this page is in a shared cache. {% endcomment %}
@@ -114,10 +114,8 @@
                     <div>
                         <p class="font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-3">What it does</p>
                         <p class="mt-2 leading-relaxed">
-                            Get the version of building code provisions in force on a specific date.
-                            <br>
-                            We meticulously track amendments to each edition of a building code to show you the version in force on the
-                            <span class="font-mono text-[12px] text-ink">AS-OF</span> date alongside links to the chain of amendments as well as each specific version of a provision so you can trace the changes yourself.
+                            Find the exact Ontario Building Code wording in force on your
+                            <span class="font-mono text-[12px] text-ink">AS-OF</span> date, with the full chain of amending regulations and direct links to each version.
                         </p>
                     </div>
                     <div>

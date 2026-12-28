@@ -549,8 +549,8 @@
                behind them, and its citations are not live links). {% endcomment %}
             <p class="lp-sub lp-rise" style="--d:140ms">
                 Search by date, not by edition &mdash; back to
-                {% if span_start %}{{ span_start|date:"F Y" }}{% endif %}, years before the
-                online consolidation record begins. Every provision comes back with the
+                {% if span_start %}{{ span_start|date:"F Y" }}{% endif %}, years before
+                e-Laws consolidations begin. Every provision comes back with the
                 regulation and the clause that made it read that way.
             </p>
 
@@ -668,124 +668,10 @@
         </div>
     </section>
 
-    {# ══ II · Built twice — the centrepiece ════════════════════════════ #}
+    {# ══ II · What you get ═════════════════════════════════════════════ #}
     <section class="lp-sec">
         <div class="lp-wrap">
-            <p class="lp-sec-num lp-rise">II &middot; How we know it is right</p>
-            <h2 class="lp-h2 lp-rise" style="--d:60ms">
-                We build every edition <em>twice</em>, two different ways, and diff them.
-            </h2>
-            <p class="lp-lede lp-rise" style="--d:110ms">
-                A reconstruction you cannot check is only an assertion. So the Code is rebuilt
-                from the regulations &mdash; and then rebuilt a second time by a completely
-                different method. The two results are compared provision by provision,
-                version by version, before anything is published.
-            </p>
-
-            {% comment %} Regulation-parsing comes FIRST: it is the route the published
-               corpus is actually built from, and version-comparison is the independent
-               check on it rather than an equal sibling. "Path A / Path B" told a reader
-               nothing about which was which. {% endcomment %}
-            <div class="lp-paths lp-rise grid gap-4 sm:gap-6 md:grid-cols-2 md:gap-10" style="--d:160ms">
-                <article class="lp-path">
-                    <span class="tag">What we publish</span>
-                    <h3>Regulation&#8209;parsing</h3>
-                    <p>
-                        Start at the base regulation that enacts the edition, then apply what each
-                        amending regulation actually instructs &mdash; revoke this, substitute that,
-                        add these words here &mdash; in filing order. This is the corpus you search.
-                    </p>
-                    <ol>
-                        <li>Parse the base regulation into provisions</li>
-                        <li>Parse each amending regulation into directives</li>
-                        <li>Apply the directives in filing order</li>
-                        <li>Date each change from its own commencement</li>
-                    </ol>
-                </article>
-
-                <article class="lp-path">
-                    <span class="tag">The independent check</span>
-                    <h3>Historical&#8209;version comparison</h3>
-                    <p>
-                        Ontario republishes the consolidated Code every time an amendment takes
-                        effect. Read those snapshots in order and the differences between them
-                        <em>are</em> the amendment history &mdash; recovered without reading a
-                        single directive.
-                    </p>
-                    <ol>
-                        <li>Fetch every e-Laws consolidation of the edition</li>
-                        <li>Align them provision by provision</li>
-                        <li>Diff each consecutive pair</li>
-                        <li>Date each change from the period it appears in</li>
-                    </ol>
-                </article>
-            </div>
-
-            {% comment %} Two rules leaning in to a single point, drawn in SVG so the
-               angles stay exact at any width. The reveal is a top-down clip on the
-               whole drawing — see the note on `.lp-converge svg`. {% endcomment %}
-            <div class="lp-converge lp-rise" style="--d:200ms">
-                <svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-                    <path d="M 25 0 L 25 12 L 50 26" vector-effect="non-scaling-stroke"></path>
-                    <path d="M 75 0 L 75 12 L 50 26" vector-effect="non-scaling-stroke"></path>
-                </svg>
-                <div class="lp-seal">
-                    <div class="mark" aria-hidden="true">&equiv;</div>
-                    <p class="say">The two reconstructions agree.</p>
-                    <p class="fine">
-                        Every provision. Every version. Every date in the edition&rsquo;s life.
-                    </p>
-                </div>
-            </div>
-
-            <h2 class="lp-h2 lp-rise" style="--d:60ms; margin-top: clamp(56px, 7vw, 92px)">
-                And where they differ, the difference has <em>a name</em>.
-            </h2>
-            <p class="lp-lede lp-rise" style="--d:110ms">
-                Not every difference is an error. Ontario sometimes restyles text no regulation
-                touched, or prints a change before the day it commences. Each of those is
-                classified, named and reviewed by hand &mdash; never averaged into a margin of
-                error, never quietly patched. This is the whole vocabulary &mdash; and which
-                entries can arise at all depends on the era, since the table and OCR classes
-                belong to the years that survive only as scanned paper:
-            </p>
-            {% comment %} Each class links to a provision the parity report actually
-               closed on it (web.views.landing.DIFFERENCE_CLASSES). Exemplars are
-               OBC 2006 wherever possible, because that edition opens for everyone —
-               but OBC 2006 only ever raised THREE of the eleven, so the other eight
-               have to come from 1997 or 2012 and land on the locked-edition teaser.
-               The `seen in` note carries that, so the edition reads as forced rather
-               than chosen; the Pro chip says the link is gated rather than springing
-               it. Neither is a count — see the note on `occurs_in` in the view. {% endcomment %}
-            <div class="lp-classes lp-rise" style="--d:160ms">
-                {% for c in difference_classes %}
-                <div class="lp-class">
-                    <code>{{ c.name }}</code>
-                    <span>{{ c.gloss }}</span>
-                    {% if c.url %}
-                    <a class="ex" href="{{ c.url }}">
-                        See {{ c.cite }} <span class="ed">{{ c.edition_label }}</span>
-                        {% if c.locked %}<span class="pro" title="Outside the free tier — this link shows what the edition covers">Pro</span>{% endif %}
-                    </a>
-                    {% endif %}
-                    {% if c.absent_from_free_tier %}<span class="seen" title="Editions whose parity review raised this class at all">Never arose in OBC 2006 &middot; seen in {% for ed in c.occurs_in %}{{ ed }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>{% endif %}
-                </div>
-                {% endfor %}
-            </div>
-            <p class="lp-note lp-rise" style="--d:220ms; margin-top:22px">
-                An edition is published only after that review closes. Where the record itself is
-                genuinely silent &mdash; most often the punctuation joining a phrase an amendment
-                inserts into a list &mdash; we say so on the provision and state the convention we
-                used: <a href="{% url 'web:list_punctuation' %}" class="ui-link">how inserted
-                phrases are punctuated</a>.
-            </p>
-        </div>
-    </section>
-
-    {# ══ III · What you get ════════════════════════════════════════════ #}
-    <section class="lp-sec">
-        <div class="lp-wrap">
-            <p class="lp-sec-num lp-rise">III &middot; What that buys you</p>
+            <p class="lp-sec-num lp-rise">II &middot; What you get</p>
             <h2 class="lp-h2 lp-rise" style="--d:60ms">
                 A citation you can hand to <em>someone who will check it</em>.
             </h2>
@@ -1002,6 +888,140 @@
         </div>
     </section>
 
+    {# ══ III · Built twice — the verification method ═══════════════════ #}
+    <section class="lp-sec">
+        <div class="lp-wrap">
+            <p class="lp-sec-num lp-rise">III &middot; How we know it is right</p>
+            <h2 class="lp-h2 lp-rise" style="--d:60ms">
+                We build every edition <em>twice</em>, two different ways, and diff them.
+            </h2>
+            <p class="lp-lede lp-rise" style="--d:110ms">
+                A reconstruction you cannot check is only an assertion. So the Code is rebuilt
+                from the regulations &mdash; and then rebuilt a second time by a completely
+                different method. The two results are compared provision by provision,
+                version by version, before anything is published.
+            </p>
+
+            {% comment %} Regulation-parsing comes FIRST: it is the route the published
+               corpus is actually built from, and version-comparison is the independent
+               check on it rather than an equal sibling. {% endcomment %}
+            <div class="lp-paths lp-rise grid gap-4 sm:gap-6 md:grid-cols-2 md:gap-10" style="--d:160ms">
+                <article class="lp-path">
+                    <span class="tag">What we publish</span>
+                    <h3>Regulation&#8209;parsing</h3>
+                    <p>
+                        Start at the base regulation that enacts the edition, then apply what each
+                        amending regulation actually instructs &mdash; revoke this, substitute that,
+                        add these words here &mdash; in filing order. This is the corpus you search.
+                    </p>
+                    <ol>
+                        <li>Parse the base regulation into provisions</li>
+                        <li>Parse each amending regulation into directives</li>
+                        <li>Apply the directives in filing order</li>
+                        <li>Date each change from its own commencement</li>
+                    </ol>
+                </article>
+
+                <article class="lp-path">
+                    <span class="tag">The independent check</span>
+                    <h3>Historical&#8209;version comparison</h3>
+                    <p>
+                        Ontario periodically republishes the consolidated Code.
+                        Read those snapshots in order and the differences between them
+                        <em>are</em> the amendment history &mdash; recovered without reading a
+                        single directive.
+                    </p>
+                    <ol>
+                        <li>Fetch every consolidation of the edition</li>
+                        <li>Align them provision by provision</li>
+                        <li>Diff each consecutive pair</li>
+                        <li>Date each change from the period it appears in</li>
+                        <li>Match changes to regulatory directives</li>
+                    </ol>
+                </article>
+            </div>
+
+            {% comment %} Two rules leaning in to a single point, drawn in SVG so the
+               angles stay exact at any width. The reveal is a top-down clip on the
+               whole drawing — see the note on `.lp-converge svg`. {% endcomment %}
+            <div class="lp-converge lp-rise" style="--d:200ms">
+                <svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                    <path d="M 25 0 L 25 12 L 50 26" vector-effect="non-scaling-stroke"></path>
+                    <path d="M 75 0 L 75 12 L 50 26" vector-effect="non-scaling-stroke"></path>
+                </svg>
+                <div class="lp-seal">
+                    <div class="mark" aria-hidden="true">&equiv;</div>
+                    <p class="say">The two reconstructions agree.</p>
+                    <p class="fine">
+                        Every provision. Every version. Every date in the edition&rsquo;s life.
+                    </p>
+                </div>
+            </div>
+
+            <h2 class="lp-h2 lp-rise" style="--d:60ms; margin-top: clamp(56px, 7vw, 92px)">
+                And where they differ, the difference has <em>a name</em>.
+            </h2>
+            <p class="lp-lede lp-rise" style="--d:110ms">
+                Not every difference is an error. Ontario sometimes restyles text no regulation
+                touched, or prints a change before the day it commences. Each of those is
+                classified, named and reviewed by hand. Below are three common examples,
+                followed by the full classification list:
+            </p>
+            {% comment %} Each class links to a provision the parity report actually
+               closed on it (web.views.landing.DIFFERENCE_CLASSES). Exemplars are
+               OBC 2006 wherever possible, because that edition opens for everyone —
+               but OBC 2006 only ever raised THREE of the eleven, so the other eight
+               have to come from 1997 or 2012 and land on the locked-edition teaser.
+               The `seen in` note carries that, so the edition reads as forced rather
+               than chosen; the Pro chip says the link is gated rather than springing
+               it. Neither is a count — see the note on `occurs_in` in the view. {% endcomment %}
+            <div class="lp-classes lp-rise" style="--d:160ms">
+                {% for c in difference_classes|slice:":3" %}
+                <div class="lp-class">
+                    <code>{{ c.name }}</code>
+                    <span>{{ c.gloss }}</span>
+                    {% if c.url %}
+                    <a class="ex" href="{{ c.url }}">
+                        See {{ c.cite }} <span class="ed">{{ c.edition_label }}</span>
+                        {% if c.locked %}<span class="pro" title="Outside the free tier — this link shows what the edition covers">Pro</span>{% endif %}
+                    </a>
+                    {% endif %}
+                    {% if c.absent_from_free_tier %}<span class="seen" title="Editions whose parity review raised this class at all">Never arose in OBC 2006 &middot; seen in {% for ed in c.occurs_in %}{{ ed }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>{% endif %}
+                </div>
+                {% endfor %}
+            </div>
+            {% if difference_classes|length > 3 %}
+            <details class="mt-4 lp-rise" style="--d:190ms">
+                <summary class="ui-action cursor-pointer font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
+                    See the other {{ difference_classes|length|add:"-3" }} parity classifications
+                </summary>
+                <div class="lp-classes mt-3">
+                    {% for c in difference_classes|slice:"3:" %}
+                    <div class="lp-class">
+                        <code>{{ c.name }}</code>
+                        <span>{{ c.gloss }}</span>
+                        {% if c.url %}
+                        <a class="ex" href="{{ c.url }}">
+                            See {{ c.cite }} <span class="ed">{{ c.edition_label }}</span>
+                            {% if c.locked %}<span class="pro" title="Outside the free tier — this link shows what the edition covers">Pro</span>{% endif %}
+                        </a>
+                        {% endif %}
+                        {% if c.absent_from_free_tier %}<span class="seen" title="Editions whose parity review raised this class at all">Never arose in OBC 2006 &middot; seen in {% for ed in c.occurs_in %}{{ ed }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>{% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+            </details>
+            {% endif %}
+            <p class="lp-note lp-rise" style="--d:220ms; margin-top:22px">
+                An edition is published only after that review closes. Where the record itself is
+                genuinely silent &mdash; most often the punctuation joining a phrase an amendment
+                inserts into a list &mdash; we say so on the provision and state the convention we
+                used: <a href="{% url 'web:list_punctuation' %}" class="ui-link">how inserted
+                phrases are punctuated</a>.
+            </p>
+        </div>
+    </section>
+
     {# ══ IV · The corpus, in full ══════════════════════════════════════ #}
     {% if editions %}
     <section class="lp-sec">
@@ -1064,7 +1084,7 @@
         <div class="lp-wrap">
             <h2 class="lp-h2 lp-rise">Start with the day, <em>not the edition</em>.</h2>
             <p class="lp-lede lp-rise" style="--d:70ms; margin-inline:auto; text-align:center">
-                One free search without an account. Unlimited with one.
+                Try 1 search without an account, or create a free account for unlimited OBC 2006 searches. Pro unlocks every covered edition{% if span_start %} back to {{ span_start|date:"Y" }}{% endif %}.
             </p>
             <div class="lp-cta lp-rise mt-8 flex flex-wrap justify-center gap-3.5" style="--d:130ms">
                 <a class="go" href="{% url 'web:search' %}">Search the Code <span aria-hidden="true">&rarr;</span></a>

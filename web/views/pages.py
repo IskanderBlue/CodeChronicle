@@ -19,7 +19,7 @@ from accounts.pricing import (
 )
 from accounts.teams import access_membership, administered_organizations
 from core.models import CodeEdition, Membership
-from corpus.seo import TITLE_SUFFIX
+from corpus.seo import TITLE_SUFFIX, last_governed_day
 from web.api.auth import API_SEARCHES_BEFORE_THROTTLE
 from web.http_cache import nginx_kept
 from web.views.api_keys import MAX_ACTIVE_KEYS, NEW_TOKEN_SESSION_KEY
@@ -96,6 +96,8 @@ def data_sources(request):
         )
         .order_by("effective_date")
     )
+    for edition in editions:
+        edition.last_day = last_governed_day(edition.ineffective_date)  # type: ignore[attr-defined]
     consolidation_count = CodeEdition.objects.filter(source="elaws").count()
     # Era-specific source bullets, keyed to what's actually loaded:
     # pre-e-Laws editions (1997 and older) draw their amending regulations
@@ -265,7 +267,7 @@ PRICING_FEATURES: dict[str, list[str]] = {
     "free": [
         "Ontario Building Code 2006",
         "Amendment history & amending regulations",
-        "Provision permalinks & regulation detail",
+        "Citation permalinks & regulation detail",
         # Comparing two versions of one provision is free, and was not stated.
         # `edition_allowed` gates per edition, so both sides of a comparison
         # inside the free edition pass — a free reader really does get the
@@ -290,14 +292,15 @@ PRICING_FEATURES: dict[str, list[str]] = {
     ],
     # What a firm adds is how it buys, not what anybody can read.
     "team": [
-        "Seats on one invoice — add or remove one at any time",
+        "Seats on one invoice — add or remove seats any time",
         "A team panel: invite, remove, and see who holds a seat",
+        "Private individual search history and saved permits for every member",
     ],
-    # Custom says what to do, not what it includes.  Everything it includes
-    # is negotiated, so a list would be a guess at somebody else's quote — and
-    # an "Everything in Team, plus" line over a single bullet claimed a
-    # difference the page cannot state.
+    # Custom names the common firm procurement triggers without guessing at a quote.
     "custom": [
+        "Annual invoicing & purchase orders",
+        "Custom seat counts & API allowances",
+        "Input on which editions or jurisdictions we load next",
         "Contact us to discuss your needs.",
     ],
 }
@@ -325,8 +328,8 @@ PRICING_INHERITS: dict[str, str | None] = {
 # months after OBC 1997 went live.
 PRICING_ROADMAP: list[str] = [
     "Ontario codes back to 1975",
-    "Current Ontario code (OBC2024)",
-    "Supplementary standards for 2012, 2006",
+    "Current Ontario code (OBC 2024)",
+    "Supplementary standards for 2006 and 2012",
     "National codes",
     "Other provincial codes",
 ]

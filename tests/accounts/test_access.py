@@ -277,7 +277,7 @@ class TestGatedViews:
 class TestPricingPage:
     def test_serves_plan_cards(self, client: Client):
         content = client.get("/pricing/").content.decode()
-        assert "Choose your plan" in content
+        assert "Unlock every covered Ontario Building Code edition" in content
         assert "Ontario Building Code 2006" in content
         # The Pro cell must name OBC 1997: it is the edition a reader cannot
         # get elsewhere, so it is the reason to pay, and the page that has to

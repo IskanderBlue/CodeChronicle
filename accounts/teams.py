@@ -265,7 +265,10 @@ def send_invite_email(invite: Invite, accept_url: str) -> None:
             f"{inviter} has given you a seat on CodeChronicle "
             f"for {invite.organization.name}.",
             "",
-            "Open this link to take it:",
+            "CodeChronicle lets you search historical Ontario Building Code "
+            "provisions by date, with full amendment chains and redlines.",
+            "",
+            "Open this link to take your seat:",
             accept_url,
             "",
             f"The link works until {invite.expires_at:%Y-%m-%d}, "

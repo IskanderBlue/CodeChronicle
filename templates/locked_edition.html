@@ -21,18 +21,22 @@
                     <p class="mt-3 font-serif text-base text-ink-2">
                         The free plan covers the Ontario Building Code 2006 &mdash;
                         all of its provisions and its full amendment history.
-                        Content from other editions, including this page, is part
-                        of the Pro plan.
+                        Pro unlocks full provision text, amendment chains, redlines,
+                        cross-edition comparisons, and printable exhibits across
+                        every covered edition, including {{ edition_display_name }}.
                     </p>
-                    <p class="mt-4 text-sm text-ink-2">
-                        <a href="{% url 'web:pricing' %}" class="ui-link font-semibold">See plans</a>
+                    <div class="mt-5 flex flex-wrap items-center gap-4">
+                        <a href="{% url 'web:pricing' %}"
+                            class="ui-btn px-4 py-2 text-xs uppercase tracking-[0.06em]">
+                            View Pro plans &rarr;
+                        </a>
                         {% if not user.is_authenticated %}
-                        or <a href="{% url 'account_login' %}" class="ui-link font-semibold">log in</a>
-                        if you already have access.
-                        {% else %}
-                        to unlock every edition.
+                        <a href="{% url 'account_login' %}?next={{ request.get_full_path|urlencode }}"
+                            class="ui-link text-sm font-semibold">
+                            Log in
+                        </a>
                         {% endif %}
-                    </p>
+                    </div>
                 </div>
             </div>
         </div>

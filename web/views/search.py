@@ -382,6 +382,7 @@ def _teaser_context(result: dict[str, Any]) -> dict[str, Any]:
         # capped and the count is not, so they are different numbers and the
         # template says so with the "and N more" tail.
         "teaser_match_count": accessible + sum(locked_editions.values()),
+        "teaser_has_locked_editions": bool(locked_editions),
         "teaser_row_remainder": max(0, accessible - len(preview)),
         "teaser_edition_counts": [
             {"name": edition_display_name(code), "count": count}
