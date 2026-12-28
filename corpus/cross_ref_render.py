@@ -76,7 +76,9 @@ def _iter_matches(
     return starts
 
 
-def _span_runs(html: str, start: int, end: int) -> list[tuple[int, int]]:
+def _span_runs(
+    html: str, start: int, end: int, text_spans: Sequence[tuple[int, int]]
+) -> list[tuple[int, int]]:
     """The text runs of ``html[start:end]`` — the span minus any markup it spans.
 
     A producer span is exact but not necessarily contiguous text: a citation
@@ -84,10 +86,14 @@ def _span_runs(html: str, start: int, end: int) -> list[tuple[int, int]]:
     that whole slice in an anchor would nest a block element inside an inline
     one, so the citation links as one anchor per run instead.  Whitespace-only
     runs are dropped (they'd render as a stray clickable gap).
+
+    ``text_spans`` comes from the caller, one time for the whole html.  The
+    standards table of 1.3.1.2. has hundreds of citations, and a new split for
+    each one took longer than the 45 seconds that production allows a page.
     """
     return [
         (max(start, s), min(end, e))
-        for s, e in _text_spans(html)
+        for s, e in text_spans
         if s < end and start < e and html[max(start, s):min(end, e)].strip()
     ]
 
@@ -329,9 +335,10 @@ def linkify(
         locate_surfaces(html, (r.surface_text for r in fallback)) if fallback else {}
     )
 
+    text_spans = _text_spans(html)
     edits: list[tuple[int, int, str]] = []
     for record in records:
-        for start, end, is_last in _record_runs(html, record, located):
+        for start, end, is_last in _record_runs(html, record, located, text_spans):
             edits.append((start, end, render_citation(
                 record, code_name,
                 label=html[start:end],
@@ -360,6 +367,7 @@ def _record_runs(
     html: str,
     record: ProvisionCrossReference,
     located: dict[str, list[tuple[int, int]]],
+    text_spans: Sequence[tuple[int, int]],
 ) -> list[tuple[int, int, bool]]:
     """Where one record anchors: ``(start, end, is_last_run)`` per anchor."""
     if record.start is not None and record.end is not None:
@@ -368,7 +376,7 @@ def _record_runs(
             # rows outlived the body they indexed (an edited/partial reload)
             # or the span itself is malformed.
             return []
-        runs = _span_runs(html, record.start, record.end)
+        runs = _span_runs(html, record.start, record.end, text_spans)
     else:
         spans = located.get(record.surface_text, [])
         if record.occurrence is None or record.occurrence >= len(spans):

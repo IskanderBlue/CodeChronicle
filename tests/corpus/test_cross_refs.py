@@ -19,6 +19,7 @@ from core.models import (
     ProvisionCrossReferenceAlternate,
     ProvisionVersionTable,
 )
+from corpus import cross_ref_render
 from corpus.cross_refs import (
     annotate_tables,
     assign_occurrences,
@@ -234,6 +235,26 @@ class TestLinkify:
         assert "<a " not in out
         assert 'class="cross-ref-nolink"' in out
         assert "never enacted" in out
+
+    def test_the_html_is_split_one_time_for_all_its_records(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A split for each record made the 1.3.1.2. comparison time out."""
+        calls: list[int] = []
+        split = cross_ref_render._text_spans
+
+        def counted(html: str) -> list[tuple[int, int]]:
+            calls.append(1)
+            return split(html)
+
+        monkeypatch.setattr(cross_ref_render, "_text_spans", counted)
+        html = "<td>A-1</td>" * 50
+        records = [
+            _record("A-1", to_provision=None, targets=[], start=i * 12 + 4, end=i * 12 + 7)
+            for i in range(50)
+        ]
+        assert linkify(html, records, CODE_NAME).count("A-1</") == 50
+        assert len(calls) == 1
 
     def test_unanchored_record_leaves_the_body_alone(self) -> None:
         record = _record("Section 9.41.", occurrence=None)
