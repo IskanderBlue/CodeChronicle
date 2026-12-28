@@ -2,7 +2,9 @@
 
 ## Summary (for AI assistants)
 
-For deep design rationale, invariants, and subsystem reference (crawlers, bulk extraction, dependency locking, git safety, etc.), see [docs/architecture.md](docs/architecture.md).
+For deep design rationale, invariants, and subsystem reference (crawlers, bulk extraction, dependency locking, etc.), see [docs/architecture.md](docs/architecture.md).
+
+Before you run a git command, read [Git Safety in CLAUDE.md](CLAUDE.md#git-safety). The rules apply to all agents.
 
 ### Project
 - CodeChronicle: Django 5 app for historical Canadian building code search (OBC/NBC).
