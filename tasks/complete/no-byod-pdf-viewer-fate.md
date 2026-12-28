@@ -1,6 +1,10 @@
 # Decide the fate of the BYOD PDF viewer (post-provenance-cleanup)
 
-**Status: OPEN — product/licensing decision needed before any code change.**
+**Status: COMPLETE — Outcome 1 chosen and implemented (2026-12-28).**
+Removed `static/js/pdf-viewer.mjs`, vendored `pdfjs-dist` (`static/vendor/pdfjs-5.4.149/`),
+the dead viewer overlay and `data-pdf-block` markup/JS in `templates/search.html`, the
+PDF-cache UI in `templates/settings.html`, and the unused `viewer_edition_nav` /
+`viewer_edition_dates` views, templates, URLs, and tests.
 Raised 2026-06-02 during the provenance cleanup (`tasks/complete/provenance/5-cleanup.md`).
 
 ## The question

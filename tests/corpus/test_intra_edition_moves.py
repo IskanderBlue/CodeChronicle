@@ -18,7 +18,6 @@ from typing import Any
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.urls import reverse
 
 from core.models import (
     Code,
@@ -526,21 +525,6 @@ class TestLineageIntraEditionMoves:
             effective_date=date(2006, 12, 31), ineffective_date=date(2006, 12, 31))
         lineage = resolve_lineage([filed])[filed.pk]
         assert lineage.predecessors.state == lineage.successors.state == NEVER_IN_FORCE
-
-    def test_the_viewer_explains_a_reused_number(self, client, obc_moves_fixture, settings):
-        settings.FREE_TIER_CODE_NAMES = ["OBC_2006"]
-
-        def _nav(provision_id: str) -> str:
-            return client.get(reverse("web:viewer_edition_nav"), {
-                "code": "OBC_2006", "provision_id": provision_id, "division": "B",
-                "query_date": "2009-01-01",
-            }).content.decode()
-
-        merged = _nav("3.2.6.4.")
-        assert "Sprinklered building provisions" in merged
-        assert merged.count("this number was reused for a different subject") == 1
-        ended = _nav("3.2.6.3.")
-        assert "Discontinued by" in ended and "number reused by 3.2.6.3." in ended
 
     def test_a_clause_in_html_becomes_plain_text(self):
         """A cut inside a tag of the clause broke the page."""

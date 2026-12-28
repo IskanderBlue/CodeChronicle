@@ -2,46 +2,10 @@
 
 {% block title %}CodeChronicle - Settings{% endblock %}
 
-{% load static %}
-{% block extra_head %}
-<script type="module">
-    import { restorePdfMappings, getPdfMappingCount, clearAllPdfMappings } from '{% static "js/pdf-viewer.mjs" %}';
-
-    document.addEventListener('DOMContentLoaded', async () => {
-        const clearButton = document.querySelector('[data-pdf-clear-cache]');
-        if (!clearButton) return;
-
-        // Toggle `hidden` and `inline-flex` together: with both on the element
-        // at once, `.inline-flex` out-cascades `.hidden` in the built CSS
-        // (later source order, equal specificity), so `hidden` alone can never
-        // hide the button. Keeping them mutually exclusive avoids that.
-        const show = () => { clearButton.classList.add('inline-flex'); clearButton.classList.remove('hidden'); };
-        const hide = () => { clearButton.classList.remove('inline-flex'); clearButton.classList.add('hidden'); };
-
-        await restorePdfMappings();
-        if (getPdfMappingCount() > 0) show();
-
-        clearButton.addEventListener('click', async () => {
-            try {
-                await clearAllPdfMappings();
-                hide();
-            } catch (e) {
-                console.error('Failed to clear cached PDFs:', e);
-            }
-        });
-    });
-</script>
-{% endblock %}
-
 {% block content %}
 <div class="max-w-2xl mx-auto px-4 py-8">
-    <div class="flex items-center justify-between mb-6">
+    <div class="mb-6">
         <h1 class="font-serif text-2xl font-bold text-ink">Settings</h1>
-        <button type="button" data-pdf-clear-cache
-            title="These locally cached PDFs are obsolete — CodeChronicle no longer uses them. Clear them to free up browser storage."
-            class="hidden items-center px-2.5 py-1.5 font-mono text-xs uppercase tracking-[0.04em] border border-ink-2 text-ink-2 hover:bg-surface-2">
-            Clear cached PDFs
-        </button>
     </div>
 
     <!-- Subscription -->

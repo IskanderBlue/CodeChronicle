@@ -45,8 +45,6 @@ from web.api.schemas import flatten
 from web.failed_searches import record_outcome
 from web.views.viewer import (
     in_force_versions,
-    viewer_edition_dates,
-    viewer_edition_nav,
     viewer_section_content,
 )
 
@@ -57,8 +55,6 @@ __all__ = [
     "in_force_versions",
     "search_page",
     "search_results",
-    "viewer_edition_dates",
-    "viewer_edition_nav",
     "viewer_section_content",
 ]
 

@@ -21,10 +21,6 @@ SERVED_FILES = {
     "alpinejs": ["alpinejs/alpine.min.js"],
     "htmx.org": ["htmx/htmx.min.js"],
     "katex": ["katex/katex.min.js"],
-    "pdfjs-dist": [
-        f"pdfjs-{VERSIONS['pdfjs-dist']}/pdf.min.mjs",
-        f"pdfjs-{VERSIONS['pdfjs-dist']}/pdf.worker.min.mjs",
-    ],
 }
 
 # Cloudflare changes these two itself, so a copy of one stops working.
@@ -78,11 +74,3 @@ def test_the_production_storage_accepts_the_copies(tmp_path: Path) -> None:
     results = list(storage.post_process(paths))
 
     assert [result for result in results if isinstance(result[2], Exception)] == []
-
-
-def test_pdf_viewer_finds_its_copy_of_pdfjs() -> None:
-    viewer = ROOT / "static" / "js" / "pdf-viewer.mjs"
-    names = re.findall(r"'(\.\./vendor/[^']+)'", viewer.read_text("utf-8"))
-    assert len(names) == 2
-    for name in names:
-        assert (viewer.parent / name).is_file(), name
