@@ -201,7 +201,7 @@ class TestTheTurnstileSettings:
         assert "localhost" not in settings.TURNSTILE_HOSTNAMES
         assert "127.0.0.1" not in settings.TURNSTILE_HOSTNAMES
         assert "www.codechronicle.ca" in settings.TURNSTILE_HOSTNAMES
-        assert "app.codechronicle.ca" in settings.TURNSTILE_HOSTNAMES
+        assert "app.codechronicle.ca" not in settings.TURNSTILE_HOSTNAMES
 
 
 class TestTheDeployRefusesAnUnsignableInstance:

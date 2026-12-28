@@ -24,6 +24,7 @@ from core.models import (
     Regulation,
     User,
 )
+from corpus.currency import forget_corpus_currency
 from telemetry.events import PAGE_REFRESH_USER_AGENT
 from web.http_cache import EDGE_MAX_AGE, ORIGIN_CACHE_SECONDS
 
@@ -140,6 +141,11 @@ class TestTheStampTracksTheCorpus:
         CorpusCurrency.objects.filter(pk=CorpusCurrency.SINGLETON_PK).update(
             refreshed_at=timezone.now() + timedelta(seconds=2)
         )
+        # A running worker keeps the stamp.  The command after a load makes new
+        # workers, which read it again.
+        kept = client.get(PERMALINK, HTTP_IF_MODIFIED_SINCE=first["Last-Modified"])
+        assert kept.status_code == 304
+        forget_corpus_currency()
         again = client.get(PERMALINK, HTTP_IF_MODIFIED_SINCE=first["Last-Modified"])
         assert again.status_code == 200
         assert again["Last-Modified"] != first["Last-Modified"]
@@ -152,6 +158,7 @@ class TestTheStampTracksTheCorpus:
 
     def test_no_validator_before_the_first_load(self, client: Client, corpus):
         CorpusCurrency.objects.all().delete()
+        forget_corpus_currency()
         response = client.get(PERMALINK)
         assert response.status_code == 200
         assert response.get("Last-Modified") is None
@@ -253,10 +260,10 @@ class TestOnlyAServableBodyIsStamped:
 class TestTheOtherReadSurfaces:
     def test_regulation_detail_is_conditional(self, client: Client, corpus):
         reg = Regulation.objects.get(reg_id="403/97")
-        first = client.get(f"/regulation/{reg.pk}/")
+        first = client.get(f"/regulation/{reg.reg_id}/")
         assert first["Last-Modified"] == _stamp()
         second = client.get(
-            f"/regulation/{reg.pk}/", HTTP_IF_MODIFIED_SINCE=first["Last-Modified"]
+            f"/regulation/{reg.reg_id}/", HTTP_IF_MODIFIED_SINCE=first["Last-Modified"]
         )
         assert second.status_code == 304
 
@@ -268,7 +275,7 @@ class TestTheOtherReadSurfaces:
         assert second.status_code == 304
 
     def test_edition_chain_is_conditional(self, client: Client, corpus):
-        url = reverse("web:edition_chain", kwargs={"pk": corpus["edition"].pk})
+        url = reverse("web:edition_chain", args=[corpus["edition"].code_name])
         first = client.get(url)
         assert first["Last-Modified"] == _stamp()
         second = client.get(url, HTTP_IF_MODIFIED_SINCE=first["Last-Modified"])

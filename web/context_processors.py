@@ -4,7 +4,7 @@ from typing import Any
 
 from django.http import HttpRequest
 
-from core.models import CorpusCurrency
+from corpus.currency import kept_corpus_currency
 from corpus.seo import (
     DEFAULT_DESCRIPTION,
     DEFAULT_TITLE,
@@ -45,12 +45,12 @@ def page_metadata(request: HttpRequest) -> dict[str, Any]:
 def masthead_currency(_request: HttpRequest) -> dict[str, Any]:
     """Expose the precomputed corpus/consolidation stamp to the masthead.
 
-    A single PK read of the :class:`~core.models.CorpusCurrency` singleton
-    (refreshed once per data load).  Returns an empty dict before the first
+    The :class:`~core.models.CorpusCurrency` singleton (refreshed once per data
+    load), which each worker reads one time.  Returns an empty dict before the first
     load so the masthead falls back to the corpus-label default and hides the
     currency side — never a faked date.
     """
-    obj = CorpusCurrency.get_solo()
+    obj = kept_corpus_currency()
     if obj is None:
         return {}
     return {

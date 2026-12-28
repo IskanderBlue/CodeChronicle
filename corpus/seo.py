@@ -37,7 +37,6 @@ from typing import Any
 
 from django.db.models import Max
 from django.http import HttpRequest
-from django.urls import reverse
 from django.utils import timezone
 from django.utils.safestring import SafeString, mark_safe
 
@@ -48,7 +47,7 @@ from core.models import (
     Regulation,
 )
 from corpus.code_names import format_code_display_name
-from corpus.permalinks import provision_permalink_url
+from corpus.permalinks import edition_chain_url, provision_permalink_url, regulation_url
 
 #: Longest description we emit. Search engines truncate around 155-160
 #: characters; a sentence cut mid-word in the results page reads as neglect.
@@ -420,7 +419,7 @@ def _regulation_node(reg: Regulation, origin: str) -> dict[str, Any]:
         # know it was a regulation number.
         "name": reg.citation,
         "legislationIdentifier": reg.citation,
-        "url": f"{origin}{reverse('web:regulation_detail', args=[reg.pk])}",
+        "url": f"{origin}{regulation_url(reg.reg_id)}",
     }
     if reg.source_url:
         # The instrument as published elsewhere — e-Laws, a gazette scan.
@@ -435,7 +434,7 @@ def _edition_node(edition: CodeEdition, origin: str) -> dict[str, Any]:
     return {
         "@type": "Legislation",
         "name": f"{format_code_display_name(edition.code.code, edition.code.display_name)} {edition.edition_id}".strip(),
-        "url": f"{origin}{reverse('web:edition_chain', args=[edition.pk])}",
+        "url": f"{origin}{edition_chain_url(edition.code_name)}",
     }
 
 

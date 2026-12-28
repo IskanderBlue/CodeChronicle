@@ -9,15 +9,13 @@ A sentence here says "may", because this module does not know the permit.
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
-from django.urls import reverse
-
 from core.models import (
     CodeEdition,
     CodeEditionProvision,
     CodeEditionProvisionVersion,
     TransitionRule,
 )
-from corpus.permalinks import provision_permalink_url
+from corpus.permalinks import provision_permalink_url, regulation_url
 from data.regulation_citation import regulation_citation
 
 
@@ -124,8 +122,8 @@ def _source(rule: TransitionRule) -> tuple[str, str]:
         )
     return (
         f"{regulation_citation(clause.regulation.reg_id)}, cl. {clause.reg_clause_id}",
-        f"{reverse('web:regulation_detail', args=[clause.regulation.pk])}"
-        f"#reg-clause-{clause.pk}",
+        f"{regulation_url(clause.regulation.reg_id)}"
+        f"#{clause.reg_clause_id}",
     )
 
 

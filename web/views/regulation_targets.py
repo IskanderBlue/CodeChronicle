@@ -19,7 +19,6 @@ import re
 from typing import Any
 
 from django.db.models import Prefetch
-from django.urls import reverse
 
 from core.models import (
     CodeEditionProvision,
@@ -28,7 +27,7 @@ from core.models import (
     Regulation,
     natural_provision_key,
 )
-from corpus.permalinks import provision_permalink_url
+from corpus.permalinks import provision_permalink_url, regulation_url
 from data.regulation_citation import regulation_citation
 
 _ITEM_RE = re.compile(r"\(Item \d+\)")
@@ -216,7 +215,7 @@ def reg_clause_targets(
             reg = Regulation.objects.filter(reg_id=reg_clause.target_id).first()
         return [{
             "label": regulation_citation(reg_clause.target_id),
-            "url": reverse("web:regulation_detail", args=[reg.pk]) if reg else None,
+            "url": regulation_url(reg.reg_id) if reg else None,
             "level": "regulation",
             "version": None,
             # A regulation target has no provision title; the label already

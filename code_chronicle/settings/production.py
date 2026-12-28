@@ -279,9 +279,9 @@ ASSET_SIGNING_KEY = _resolve_runtime_setting("ASSET_SIGNING_KEY")
 # Without it the check is off and accounts.E001 refuses the deploy.
 TURNSTILE_SECRET_KEY = _resolve_runtime_setting("TURNSTILE_SECRET_KEY")
 # Never localhost here: a token solved on a developer's machine must not open
-# the production forms.  The list must name every host that serves the forms:
-# nginx does not send app.codechronicle.ca to www, so a signup there is real.
-TURNSTILE_HOSTNAMES = ("www.codechronicle.ca", "app.codechronicle.ca", "codechronicle.ca")
+# the production forms.  The list must name every host that serves the forms.
+# app.codechronicle.ca is not one: nginx sends each request there to www.
+TURNSTILE_HOSTNAMES = ("www.codechronicle.ca", "codechronicle.ca")
 
 # Hashed static filenames for cache busting (e.g. tailwind.a1b2c3d4.css)
 STORAGES = {

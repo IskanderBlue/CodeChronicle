@@ -40,6 +40,20 @@ def edition_contents_url(code_name: str) -> str:
     return reverse("web:edition_contents", args=[code_name])
 
 
+def regulation_url(reg_id: str) -> str:
+    """The page of one regulation, e.g. ``/regulation/413/90/``.
+
+    Named by its number and not by the row, because a corpus load makes new
+    rows: a bookmark must open the same regulation after it.
+    """
+    return reverse("web:regulation_detail", args=[reg_id])
+
+
+def edition_chain_url(code_name: str) -> str:
+    """The amendment chain of one edition, e.g. ``/edition/OBC_2006/chain/``."""
+    return reverse("web:edition_chain", args=[code_name])
+
+
 def provision_text_url(
     code_name: str, division: str, provision_id: str, version: int
 ) -> str:

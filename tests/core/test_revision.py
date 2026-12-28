@@ -142,10 +142,10 @@ def test_the_pages_name_the_revision(chain: dict[str, Any], client: Client) -> N
         User.objects.create_user(email="pro@example.com", password="testpass", pro_courtesy=True)
     )
     revision = chain["revision"]
-    detail = client.get(f"/regulation/{revision.pk}/").content.decode()
+    detail = client.get(f"/regulation/{revision.reg_id}/").content.decode()
     assert "R.R.O. 1990, Reg. 61" in detail
     assert "Complete revision of" in detail
-    timeline = client.get(f"/edition/{chain['edition'].pk}/chain/")
+    timeline = client.get(f"/edition/{chain['edition'].code_name}/chain/")
     assert timeline.status_code == 200
     assert "Amends R.R.O. 1990, Reg. 61" in timeline.content.decode()
     assert "O. Reg. RRO" not in detail + timeline.content.decode()

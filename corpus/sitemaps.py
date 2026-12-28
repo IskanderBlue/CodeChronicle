@@ -32,7 +32,12 @@ from core.models import (
     Regulation,
 )
 from corpus.lineage.compare import PreparedPair, is_between, subject_breaks, version_ref
-from corpus.permalinks import edition_contents_url, provision_permalink_url
+from corpus.permalinks import (
+    edition_chain_url,
+    edition_contents_url,
+    provision_permalink_url,
+    regulation_url,
+)
 
 
 def free_tier_edition_ids() -> list[int]:
@@ -164,12 +169,12 @@ class RegulationSitemap(Sitemap):
     def items(self) -> QuerySet[Regulation]:
         return (
             Regulation.objects.filter(edition_id__in=free_tier_edition_ids())
-            .only("id", "effective_date", "filed_date")
+            .only("id", "reg_id", "effective_date", "filed_date")
             .order_by("effective_date", "filed_date", "pk")
         )
 
     def location(self, item: Regulation) -> str:
-        return reverse("web:regulation_detail", args=[item.pk])
+        return regulation_url(item.reg_id)
 
     def lastmod(self, item: Regulation) -> date | None:
         return item.effective_date or item.filed_date
@@ -211,16 +216,17 @@ class EditionChainSitemap(Sitemap):
 
     def items(self) -> QuerySet[CodeEdition]:
         return (
-            CodeEdition.objects.filter(pk__in=free_tier_edition_ids())
+            CodeEdition.objects.select_related("code")
+            .filter(pk__in=free_tier_edition_ids())
             .filter(
                 Exists(Regulation.objects.filter(edition_id=OuterRef("pk")))
             )
-            .only("id", "effective_date")
+            .only("id", "edition_id", "effective_date", "code__code")
             .order_by("effective_date", "pk")
         )
 
     def location(self, item: CodeEdition) -> str:
-        return reverse("web:edition_chain", args=[item.pk])
+        return edition_chain_url(item.code_name)
 
     def lastmod(self, item: CodeEdition) -> date | None:
         return item.effective_date

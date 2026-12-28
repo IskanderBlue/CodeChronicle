@@ -8,9 +8,8 @@ from datetime import timedelta
 from html import unescape
 from typing import Any
 
-from django.urls import reverse
-
 from core.models import ProvisionMapping, RegClause
+from corpus.permalinks import regulation_url
 from data.regulation_citation import regulation_citation
 from shared.html import HTML_TAG_RE
 
@@ -228,8 +227,8 @@ def merge_provision_mapping_transitions(
                     if chosen_clause.reg_clause_id:
                         reg_label = f"{reg_label}, s. {chosen_clause.reg_clause_id}"
                     transition_reg_label = reg_label
-                    transition_reg_url = reverse(
-                        "web:regulation_detail", args=[chosen_clause.regulation_id]
+                    transition_reg_url = regulation_url(
+                        chosen_clause.regulation.reg_id
                     )
             elif mapping.what_moved:
                 transition_text, transition_truncated = truncate_clause_text(

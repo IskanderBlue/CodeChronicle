@@ -93,7 +93,7 @@ class TestRegulationDetailTracking:
             reg_id="403/97", edition=provision_fixtures["edition"], role="base",
             effective_date=date(1998, 4, 6),
         )
-        response = client.get(f"/regulation/{reg.pk}/")
+        response = client.get(f"/regulation/{reg.reg_id}/")
         assert response.status_code == 200
 
         event = EngagementEvent.objects.get()
@@ -116,7 +116,7 @@ class TestRegulationDetailTracking:
         monkeypatch.setattr(EngagementEvent.objects, "create", _boom)
 
         # The page must still render even though the event write blows up.
-        response = client.get(f"/regulation/{reg.pk}/")
+        response = client.get(f"/regulation/{reg.reg_id}/")
         assert response.status_code == 200
         assert "403/97" in response.content.decode()
 
@@ -232,7 +232,7 @@ class TestLockedContentTracking:
             reg_id="403/97", edition=locked_fixtures["edition"], role="base",
             effective_date=date(1998, 4, 6),
         )
-        response = client.get(f"/regulation/{reg.pk}/")
+        response = client.get(f"/regulation/{reg.reg_id}/")
         assert response.status_code == 403
 
         event = EngagementEvent.objects.get()

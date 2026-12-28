@@ -11,12 +11,20 @@ tests) pin their own narrower scope explicitly, overriding this.
 import pytest
 from django.core.cache import cache
 
+from corpus.currency import forget_corpus_currency
+
 
 @pytest.fixture(autouse=True)
 def _cache_starts_empty():
     """The cache outlives a test, and every test client shares one address, so
     one test's failed searches would lock out the next test."""
     cache.clear()
+
+
+@pytest.fixture(autouse=True)
+def _corpus_stamp_is_not_kept():
+    """A worker keeps the stamp for its life, and all tests share one process."""
+    forget_corpus_currency()
 
 
 @pytest.fixture(autouse=True)

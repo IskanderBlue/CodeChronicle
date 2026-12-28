@@ -139,15 +139,15 @@ class TestGatedViews:
         self._enable(settings)
         locked_reg = two_editions["2012"]["regulation"]
         free_reg = two_editions["2006"]["regulation"]
-        assert client.get(f"/regulation/{locked_reg.pk}/").status_code == 403
-        assert client.get(f"/regulation/{free_reg.pk}/").status_code == 200
+        assert client.get(f"/regulation/{locked_reg.reg_id}/").status_code == 403
+        assert client.get(f"/regulation/{free_reg.reg_id}/").status_code == 200
 
     def test_edition_chain_gated(self, settings, client: Client, two_editions):
         self._enable(settings)
         locked = two_editions["2012"]["edition"]
         free = two_editions["2006"]["edition"]
-        assert client.get(f"/edition/{locked.pk}/chain/").status_code == 403
-        assert client.get(f"/edition/{free.pk}/chain/").status_code == 200
+        assert client.get(f"/edition/{locked.code_name}/chain/").status_code == 403
+        assert client.get(f"/edition/{free.code_name}/chain/").status_code == 200
 
 
 @pytest.mark.django_db

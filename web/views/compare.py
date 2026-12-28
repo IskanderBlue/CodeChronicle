@@ -11,12 +11,15 @@ would have to pick a side or say everything twice.  The twin header is the
 rail's content, re-cut for two.
 """
 
+import functools
+import re
+from collections.abc import Callable
 from datetime import date
 from typing import Any
 
 from django.contrib.auth.views import redirect_to_login
 from django.db.models import Prefetch, prefetch_related_objects
-from django.http import HttpRequest, HttpResponse
+from django.http import HttpRequest, HttpResponse, HttpResponsePermanentRedirect
 from django.shortcuts import render
 from django.utils import timezone
 
@@ -103,6 +106,24 @@ def _missing(request: HttpRequest, message: str) -> HttpResponse:
     )
 
 
+def _one_address(view: Callable[..., HttpResponse]) -> Callable[..., HttpResponse]:
+    """Send ``?a=OBC_2006%2FB…`` to the same address with plain slashes.
+
+    Some clients encode the slashes.  Both forms are one comparison, but nginx
+    kept a copy of each.  This runs before the view, so it reads no row.
+    """
+
+    @functools.wraps(view)
+    def wrapper(request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        query, encoded = re.subn("%2f", "/", request.META.get("QUERY_STRING", ""), flags=re.I)
+        if encoded:
+            return HttpResponsePermanentRedirect(f"{request.path}?{query}")
+        return view(request, *args, **kwargs)
+
+    return wrapper
+
+
+@_one_address
 @corpus_conditional
 def compare_versions(request: HttpRequest, for_print: bool = False) -> HttpResponse:
     """Compare the two versions named by ``?a=`` and ``?b=``.

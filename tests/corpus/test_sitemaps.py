@@ -242,8 +242,8 @@ class TestRegulationAndEditionSitemaps:
         response = client.get("/sitemap-regulations.xml")
         assert response.status_code == 200
         body = response.content.decode()
-        assert f"/regulation/{free_reg.pk}/" in body
-        assert f"/regulation/{pro_reg.pk}/" not in body
+        assert f"/regulation/{free_reg.reg_id}/" in body
+        assert f"/regulation/{pro_reg.reg_id}/" not in body
 
     def test_edition_contents_sitemap_lists_loaded_free_tier_only(
         self, client, obc_2006_edition, pro_obc_2012_edition
@@ -282,8 +282,8 @@ class TestRegulationAndEditionSitemaps:
         response = client.get("/sitemap-chains.xml")
         assert response.status_code == 200
         body = response.content.decode()
-        assert f"/edition/{obc_2006_edition.pk}/chain/" in body
-        assert f"/edition/{pro_obc_2012_edition.pk}/chain/" not in body
+        assert f"/edition/{obc_2006_edition.code_name}/chain/" in body
+        assert f"/edition/{pro_obc_2012_edition.code_name}/chain/" not in body
 
 
 @pytest.mark.django_db

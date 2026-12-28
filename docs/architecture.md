@@ -61,12 +61,16 @@ python manage.py load_edition --source ../CodeChronicleMapping/data/outputs
 # else restores them.  Pass --skip-consolidations to stop that.
 python manage.py load_edition --source ../CodeChronicleMapping/data/outputs --all
 
-# After a load to production, replace the pages that nginx keeps.  A load does
-# not deploy, and nothing else tells nginx that the pages changed.  The job takes
-# an hour or more, and an old page answers until its new copy is ready.
+# After a load to production, run this command.  A load does not deploy, and
+# nothing else tells the site that the corpus changed.
+# 1. HUP makes gunicorn start new workers.  A worker reads the corpus stamp one
+#    time and keeps it.  The site answers while the workers change.
+# 2. The job replaces the pages that nginx keeps.  It takes an hour or more, and
+#    an old page answers until its new copy is ready.
 gcloud compute ssh codechroniclenet-vm --zone=us-central1-a --project=codechronicle-487104 \
     --tunnel-through-iap \
-    --command "sudo python3 /home/codechroniclenet/refresh-pages.py --request all"
+    --command "sudo docker kill -s HUP codechroniclenet-web && \
+        sudo python3 /home/codechroniclenet/refresh-pages.py --request all"
 
 # If an old page must not stay for that hour (a wrong legal text), empty the
 # cache first.  Then run the command above.
@@ -756,7 +760,7 @@ duplicated constant, and `regulation` already imports `in_force_versions` from
 **The read surfaces answer 304.** `web/http_cache.py` gives
 `provision_permalink`, `regulation_detail`, `compare_versions`,
 `edition_contents` and `edition_chain` a `Last-Modified` taken from
-`CorpusCurrency.refreshed_at`. Four rules:
+`CorpusCurrency.refreshed_at`. Five rules:
 
 - **Anonymous readers only.** The tier gate makes the same URL render
   differently for a Pro reader, so a reader-blind validator would let somebody
@@ -765,6 +769,9 @@ duplicated constant, and `regulation` already imports `in_force_versions` from
 - **A deploy bumps the stamp**, because `scripts/entrypoint.sh` runs
   `refresh_corpus_currency`. Without that a template change would keep
   answering 304 and serve the previous image's markup.
+- **Each worker reads the stamp one time** (`corpus/currency.py`), for the 304
+  and for the dates in the masthead. So a 304 reads no row. After a corpus load,
+  the workers must start again (see "Commands").
 - **The print routes carry no validator.** They send an anonymous reader to
   the login page, so they have no anonymous body to validate.
 - **Only a 200 or a 304 carries the validator.** Django's `condition`
@@ -809,8 +816,8 @@ up to `EDGE_MAX_AGE`. Going stale is cheap — Cloudflare revalidates with
 `If-Modified-Since` and the origin answers 304 — so this is a staleness
 window, not a cost.
 
-**nginx on the VM keeps the anonymous copy for 30 days.** A 304 from Django
-still reads `CorpusCurrency`, so it wakes the Neon compute. The bots come back
+**nginx on the VM keeps the anonymous copy for 30 days.** Before December 2026,
+each request that Django answered woke the Neon compute. The bots come back
 to a URL days later, after the edge copy has gone: over 7 days to 24 September
 2026, 76% of the read-page requests were repeats. The nginx config is in the
 Terraform repo (`modules/compute/startup.sh`). Nine rules:
@@ -843,11 +850,31 @@ Terraform repo (`modules/compute/startup.sh`). Nine rules:
   job replaces those pages one at a time. A file with no rule means all pages.
   To choose the pages by hand, start the workflow with `refresh_pages`.
 - **Nothing checks a cached page against the corpus.** A corpus load does not
-  deploy, so start the job by hand after a load (see "Commands"). If nobody
-  starts it, the old pages stay until the timer replaces them, on day 1 or 16.
+  deploy, so run the command after a load (see "Commands"). If nobody runs it,
+  the old pages stay until the timer replaces them, on day 1 or 16.
 - **A cache hit records no `EngagementEvent`**, as a 304 does not.
 
 `X-Page-Cache` on a response shows `HIT`, `MISS` or `BYPASS`.
+
+**A page has one address.** Two addresses for one page are two copies in the
+cache, and two times the database work. Four rules:
+
+- **An address names the thing, not a row**: `/regulation/413/90/` and
+  `/edition/OBC_2006/chain/`. A corpus load gives each row a new number, so a
+  bookmark with a number would open another page. Make each address with
+  `corpus/permalinks.py`. A link to one clause uses the clause number of the
+  regulation: `/regulation/413/90/#2(1)`.
+- **The old numbered addresses answer 410** (`numbered_address_gone`), and read
+  no row.
+- **`app.codechronicle.ca` redirects to `www`** with 308, in nginx.
+- **A comparison with `%2F` redirects to the form with plain slashes.**
+
+**A deploy has no outage.** `deploy-web.sh` in the Terraform repo starts the new
+container beside the old one, and nginx moves to it when it answers. If the new
+container does not start, the old one stays and the deploy fails. So for some
+minutes the old code uses the migrated database. **A migration must not remove
+or rename a column that the running code reads.** Stop the use in one deploy, and
+remove the column in the next one.
 
 **`templates/robots.txt` refuses what costs and returns nothing**: the print
 routes (every provision links its own, and an anonymous request is a login

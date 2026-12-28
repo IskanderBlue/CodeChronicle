@@ -87,7 +87,12 @@ urlpatterns = [
     path("stripe/success/", views.stripe_success, name="stripe_success"),
     path("stripe/cancel/", views.stripe_cancel, name="stripe_cancel"),
     path("stripe/portal/", views.create_customer_portal_session, name="stripe_portal"),
-    path("regulation/<int:pk>/", views.regulation_detail, name="regulation_detail"),
+    # The addresses before January 2027, which named a database row.  A corpus
+    # load gave each row a new number.
+    path("regulation/<int:pk>/", views.numbered_address_gone),
+    path("edition/<int:pk>/chain/", views.numbered_address_gone),
+    # ``path`` because a regulation number has a slash: ``/regulation/413/90/``.
+    path("regulation/<path:reg_id>/", views.regulation_detail, name="regulation_detail"),
     path(
         "provision/<str:code_edition>/<str:division>/<str:provision_id>/v<int:version>/",
         views.provision_permalink,
@@ -135,15 +140,18 @@ urlpatterns = [
         name="provision_print_no_division",
         kwargs={"division": "", "for_print": True},
     ),
-    path("edition/<int:pk>/chain/", views.edition_chain, name="edition_chain"),
     # The edition's contents — the top of the navigation ladder. Keyed by the
     # same ``OBC_2006`` reference the provision permalinks use, not by a pk:
-    # a reader who can read one URL can read the other. Declared after the
-    # ``<int:pk>`` route above so a numeric first segment still reaches it.
+    # a reader who can read one URL can read the other.
     path(
         "edition/<str:code_edition>/",
         views.edition_contents,
         name="edition_contents",
+    ),
+    path(
+        "edition/<str:code_edition>/chain/",
+        views.edition_chain,
+        name="edition_chain",
     ),
     # Two version references in, one page out.  Query params rather than path
     # segments because the two references are of equal standing and neither

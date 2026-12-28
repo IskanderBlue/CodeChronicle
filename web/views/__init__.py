@@ -39,6 +39,7 @@ from web.views.reacceptance import accept_terms
 from web.views.regulation import (
     edition_chain,
     edition_contents,
+    numbered_address_gone,
     provision_permalink,
     provision_text,
     regulation_detail,
@@ -89,6 +90,7 @@ __all__ = [
     "provision_permalink",
     "provision_text",
     "record_export",
+    "numbered_address_gone",
     "regulation_detail",
     "remove_from_team",
     "report_form",

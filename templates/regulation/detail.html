@@ -39,7 +39,7 @@
             {% endif %}
             <span>{{ reg_clauses|length }} CLAUSE{{ reg_clauses|length|pluralize|upper }}</span>
             <span class="text-rule">&middot;</span>
-            <a href="{% url 'web:edition_chain' regulation.edition.pk %}"
+            <a href="{% url 'web:edition_chain' regulation.edition.code_name %}"
                class="text-secondary border-b border-secondary hover:text-secondary-2">VIEW AMENDMENT CHAIN →</a>
             {% comment %} The dispute affordance. This page has no attestation rail
                to hang it on, so it joins the metadata row, which is the same mono
@@ -77,9 +77,9 @@
             </div>
             <div class="space-y-0.5">
                 {% for reg_clause in reg_clauses %}
-                <a href="#reg-clause-{{ reg_clause.pk }}"
-                   @click="activeId = 'reg-clause-{{ reg_clause.pk }}'"
-                   :class="activeId === 'reg-clause-{{ reg_clause.pk }}' ? 'border-secondary bg-secondary-soft text-ink' : 'border-transparent text-ink-3 hover:text-ink hover:border-rule'"
+                <a href="#{{ reg_clause.reg_clause_id }}"
+                   @click="activeId = '{{ reg_clause.reg_clause_id }}'"
+                   :class="activeId === '{{ reg_clause.reg_clause_id }}' ? 'border-secondary bg-secondary-soft text-ink' : 'border-transparent text-ink-3 hover:text-ink hover:border-rule'"
                    class="flex items-center gap-1.5 border-l-2 pl-2.5 pr-1 py-1 font-mono text-[11px] leading-tight transition-colors">
                     <span class="truncate">cl. {{ reg_clause.reg_clause_id }}</span>
                     {% if reg_clause.is_staggered %}<span class="ml-auto shrink-0 text-highlight" title="Deferred commencement">&bull;</span>{% endif %}
@@ -181,7 +181,7 @@
        provenance) sits in a 240px margin note.  The bulky source-document image
        spans full width below both columns, sharing one Alpine toggle. {% endcomment %}
         {% for reg_clause in reg_clauses %}
-        <div id="reg-clause-{{ reg_clause.pk }}" data-reg-clause-anchor
+        <div id="{{ reg_clause.reg_clause_id }}" data-reg-clause-anchor
              class="scroll-mt-24 border-b border-rule-2 py-[22px] target:bg-secondary-soft"
              x-data="{ showSource: false }">
             <div class="grid gap-7 md:grid-cols-[1fr_240px]">

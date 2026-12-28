@@ -8,6 +8,8 @@ pass the ladder tests while telling you nothing about the fallback.
 """
 
 from datetime import date
+from typing import Any
+from urllib.parse import urlencode
 
 import pytest
 from django.contrib.auth.models import AnonymousUser
@@ -36,6 +38,25 @@ from corpus.lineage.compare import (
 from corpus.lineage.provision_lineage import resolve_lineage
 
 FREE = ["OBC_2006"]
+
+
+class _LinkClient(Client):
+    """Asks as our links do, with plain slashes in the query.
+
+    Django's client writes ``%2F``, and the page redirects that form.
+    """
+
+    def get(  # type: ignore[override]
+        self, path: str, data: Any = None, *args: Any, **kwargs: Any
+    ) -> Any:
+        if data:
+            path, data = f"{path}?{urlencode(data, safe='/')}", None
+        return super().get(path, data, *args, **kwargs)
+
+
+@pytest.fixture
+def client() -> Client:
+    return _LinkClient()
 
 
 @pytest.fixture

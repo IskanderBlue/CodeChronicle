@@ -18,8 +18,8 @@ Three rules hold this together:
   page.  Anonymous readers are uniformly free-tier, so one stamp describes
   them all — and they are exactly the crawlers this is aimed at.
 * **The stamp is the corpus load stamp**, ``CorpusCurrency.refreshed_at``.
-  It is a single primary-key read, already served on every page by
-  :mod:`web.context_processors`, and ``load_edition`` bumps it.
+  ``load_edition`` bumps it, and each worker keeps the value that it read
+  first (:mod:`corpus.currency`), so a 304 reads no row.
 * **A deploy bumps it too**, because ``scripts/entrypoint.sh`` runs
   ``refresh_corpus_currency``.  Without that a template change would keep
   answering 304 and the site would serve last week's markup.  This errs
@@ -40,7 +40,7 @@ from typing import Any
 from django.http import HttpRequest, HttpResponse
 from django.views.decorators.http import last_modified
 
-from core.models import CorpusCurrency
+from corpus.currency import kept_corpus_currency
 
 
 def corpus_last_modified(
@@ -59,7 +59,7 @@ def corpus_last_modified(
     # exhibit it never fetched.
     if kwargs.get("for_print"):
         return None
-    currency = CorpusCurrency.get_solo()
+    currency = kept_corpus_currency()
     if currency is None or currency.refreshed_at is None:
         return None
     # HTTP dates carry whole seconds.  Truncating here means the value we
@@ -80,9 +80,8 @@ EDGE_MAX_AGE = 3600
 #: 2026: the entries then expired one by one through the day, about 965 misses
 #: a day, and each miss kept the Neon compute awake for five more minutes.
 #: ``inactive`` in the nginx config must be longer than this value, or nginx
-#: drops a page that nobody asked for before its time.  A cache hit in nginx runs no Django and
-#: reads no Neon row, so it lets the compute sleep; a 304 from Django does not,
-#: because the check reads ``CorpusCurrency``.
+#: drops a page that nobody asked for before its time.  A cache hit in nginx runs
+#: no Django and reads no Neon row, so it lets the compute sleep.
 #:
 #: nginx obeys ``X-Accel-Expires`` and removes it, so the edge and the browser
 #: still see only ``Cache-Control``.  Nothing checks the stamp on a hit, so the
@@ -162,9 +161,8 @@ def corpus_conditional(
 def nginx_kept(view: Callable[..., HttpResponse]) -> Callable[..., HttpResponse]:
     """Let nginx keep a public page that is not a read surface.
 
-    For the landing page and the reference pages.  They show no provision, but
-    ``base.html`` reads ``CorpusCurrency`` for the masthead, so each request
-    woke the Neon compute.  The edge does not store them: its cache rule names
+    For the landing page and the reference pages.  Some of them read the corpus,
+    and each such request woke the Neon compute.  The edge does not store them: its cache rule names
     the read surfaces only.
 
     Two conditions decide whether a page may use this:

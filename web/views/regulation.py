@@ -43,11 +43,39 @@ __all__ = [
     "edition_chain",
     "edition_contents",
     "locked_edition_response",
+    "numbered_address_gone",
     "provenance_result",
     "provision_permalink",
     "provision_text",
     "regulation_detail",
 ]
+
+
+def numbered_address_gone(_request: HttpRequest, pk: int) -> HttpResponse:
+    """The old address of a regulation or a chain, which named a database row.
+
+    410 and not a redirect: a load replaced the rows, so the number does not
+    say which page it meant.  Text only, because a crawler asks and a page of
+    the site reads the database.
+    """
+    return HttpResponse(
+        "This address is no longer in use. Search for the regulation by its "
+        "number at /search/.\n",
+        status=410,
+        content_type="text/plain; charset=utf-8",
+    )
+
+
+def _edition_or_404(code_edition: str) -> CodeEdition:
+    """The edition that ``OBC_2006`` names, the form that the permalinks use."""
+    if "_" not in code_edition:
+        raise Http404("Unknown edition")
+    system_code, edition_id = code_edition.split("_", 1)
+    return get_object_or_404(
+        CodeEdition.objects.select_related("code"),
+        code__code=system_code,
+        edition_id=edition_id,
+    )
 
 
 def _sibling_editions(edition: CodeEdition) -> list[CodeEdition]:
@@ -334,11 +362,11 @@ def _link_commencement_provisions(
 
 
 @corpus_conditional
-def regulation_detail(request: HttpRequest, pk: int) -> HttpResponse:
+def regulation_detail(request: HttpRequest, reg_id: str) -> HttpResponse:
     """Show a single regulation with all its clauses."""
     regulation = get_object_or_404(
         Regulation.objects.select_related("edition__code", "amends"),
-        pk=pk,
+        reg_id=reg_id,
     )
     if not edition_allowed(request.user, regulation.edition.code_name):
         return locked_edition_response(
@@ -439,14 +467,7 @@ def edition_contents(request: HttpRequest, code_edition: str) -> HttpResponse:
 
     ``code_edition`` is the ``OBC_2006`` form the provision permalinks use.
     """
-    if "_" not in code_edition:
-        raise Http404("Unknown edition")
-    system_code, edition_id = code_edition.split("_", 1)
-    edition = get_object_or_404(
-        CodeEdition.objects.select_related("code"),
-        code__code=system_code,
-        edition_id=edition_id,
-    )
+    edition = _edition_or_404(code_edition)
     # The gate, before anything is read. An edition's contents is the shape of
     # the edition, which is content.
     if not edition_allowed(request.user, edition.code_name):
@@ -494,12 +515,9 @@ def edition_contents(request: HttpRequest, code_edition: str) -> HttpResponse:
 
 
 @corpus_conditional
-def edition_chain(request: HttpRequest, pk: int) -> HttpResponse:
+def edition_chain(request: HttpRequest, code_edition: str) -> HttpResponse:
     """Show the amendment chain timeline for a code edition."""
-    edition = get_object_or_404(
-        CodeEdition.objects.select_related("code"),
-        pk=pk,
-    )
+    edition = _edition_or_404(code_edition)
     if not edition_allowed(request.user, edition.code_name):
         return locked_edition_response(request, edition, surface="edition_chain")
     regulations = (

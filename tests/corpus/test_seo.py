@@ -698,7 +698,7 @@ class TestRegulationJsonLd:
 
     def test_a_regulation_page_carries_the_block(self, client, enacted):
         base = Regulation.objects.get(reg_id="350/06")
-        body = client.get(f"/regulation/{base.pk}/").content.decode()
+        body = client.get(f"/regulation/{base.reg_id}/").content.decode()
         found = re.search(
             r'<script type="application/ld\+json">(.*?)</script>', body, re.DOTALL
         )
@@ -710,6 +710,6 @@ class TestRegulationJsonLd:
     ):
         settings.FREE_TIER_CODE_NAMES = ["OBC_2012"]
         base = Regulation.objects.get(reg_id="350/06")
-        response = client.get(f"/regulation/{base.pk}/")
+        response = client.get(f"/regulation/{base.reg_id}/")
         assert response.status_code == 403
         assert "application/ld+json" not in response.content.decode()

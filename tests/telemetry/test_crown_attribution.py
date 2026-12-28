@@ -159,7 +159,7 @@ class TestTheReadingSurfaces:
         assert edition is not None
 
         self._assert_carries(
-            self.client.get(reverse("web:edition_chain", args=[edition.pk]))
+            self.client.get(reverse("web:edition_chain", args=[edition.code_name]))
         )
 
     def test_a_page_that_reproduces_nothing_does_not_claim_to(self):

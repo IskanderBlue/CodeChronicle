@@ -232,7 +232,7 @@ class TestTheTriggerOnEachSurface:
 
     def test_the_regulation_page_offers_it(self, client, provision):
         body = client.get(
-            reverse("web:regulation_detail", args=[provision["regulation"].pk])
+            reverse("web:regulation_detail", args=[provision["regulation"].reg_id])
         ).content.decode()
         assert "This looks wrong" in body
         assert f"reg_id={provision['regulation'].reg_id}" in body

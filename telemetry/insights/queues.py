@@ -57,10 +57,20 @@ def edition_requests(limit: int = 25, days: int = DEFAULT_WINDOW_DAYS) -> list[d
     ]
 
 
+def _loaded_regulations(reg_ids: set[str]) -> set[tuple[str, str]]:
+    """Which of these regulations are in the corpus, each with its edition."""
+    return {
+        (reg.reg_id, reg.edition.code_name)
+        for reg in Regulation.objects.filter(reg_id__in=reg_ids).select_related(
+            "edition", "edition__code"
+        )
+    }
+
+
 def _feedback_target_url(
     row: ProvisionFeedback,
     *,
-    regs_by_key: dict[tuple[str, str], int] | None = None,
+    loaded_regs: set[tuple[str, str]] | None = None,
 ) -> str:
     """A link back to what the reader was looking at, or "".
 
@@ -71,18 +81,10 @@ def _feedback_target_url(
     reading, and the queue must not 500 over a dead link.
     """
     if row.reg_id:
-        # Regulation pages are addressed by row pk, and pk is exactly what a
-        # reload replaces, so resolve the number to a row at read time.
-        # code_name is a property, not a column, hence the Python-side match.
-        if regs_by_key is not None:
-            reg_pk = regs_by_key.get((row.reg_id, row.code_edition))
-            return reverse("web:regulation_detail", args=[reg_pk]) if reg_pk is not None else ""
-        for regulation in Regulation.objects.filter(
-            reg_id=row.reg_id
-        ).select_related("edition", "edition__code"):
-            if regulation.edition.code_name == row.code_edition:
-                return reverse("web:regulation_detail", args=[regulation.pk])
-        return ""
+        if loaded_regs is None:
+            loaded_regs = _loaded_regulations({row.reg_id})
+        key = (row.reg_id, row.code_edition)
+        return reverse("web:regulation_detail", args=[row.reg_id]) if key in loaded_regs else ""
     if row.version is None or not row.provision_id:
         return ""
     try:
@@ -102,7 +104,7 @@ def _feedback_target_url(
 def _feedback_dict(
     row: ProvisionFeedback,
     *,
-    regs_by_key: dict[tuple[str, str], int] | None = None,
+    loaded_regs: set[tuple[str, str]] | None = None,
 ) -> dict[str, Any]:
     """One queue row, shaped for the template."""
     return {
@@ -110,7 +112,7 @@ def _feedback_dict(
         "note": row.note,
         "email": row.email,
         "target_ref": row.target_ref,
-        "target_url": _feedback_target_url(row, regs_by_key=regs_by_key),
+        "target_url": _feedback_target_url(row, loaded_regs=loaded_regs),
         "status": row.status,
         # Read from the choices map rather than get_FOO_display() so Pyright
         # (no Django plugin) can see the attribute exists.
@@ -159,15 +161,8 @@ def feedback_reports(limit: int = 50, days: int = DEFAULT_WINDOW_DAYS) -> list[d
         )[:limit]
     )
     reg_ids = {row.reg_id for row in rows if row.reg_id}
-    regs_by_key: dict[tuple[str, str], int] = {}
-    if reg_ids:
-        regs_by_key = {
-            (reg.reg_id, reg.edition.code_name): reg.pk
-            for reg in Regulation.objects.filter(reg_id__in=reg_ids).select_related(
-                "edition", "edition__code"
-            )
-        }
-    return [_feedback_dict(row, regs_by_key=regs_by_key) for row in rows]
+    loaded_regs = _loaded_regulations(reg_ids) if reg_ids else set()
+    return [_feedback_dict(row, loaded_regs=loaded_regs) for row in rows]
 
 
 def export_counts(days: int = DEFAULT_WINDOW_DAYS) -> list[dict[str, Any]]:

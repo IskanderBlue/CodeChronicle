@@ -50,7 +50,6 @@ from datetime import date, timedelta
 from typing import TypeAlias
 
 from django.db.models import Exists, OuterRef, Q
-from django.urls import reverse
 
 from core.models import (
     CodeEdition,
@@ -61,7 +60,7 @@ from core.models import (
     ProvisionMapping,
 )
 from corpus.lineage.subject_walk import in_force, version_before_move
-from corpus.permalinks import provision_permalink_url
+from corpus.permalinks import provision_permalink_url, regulation_url
 from data.regulation_citation import regulation_citation
 
 # Direction states (template-comparable strings).
@@ -212,7 +211,7 @@ def _amendment_citation(
     label = regulation_citation(reg.reg_id)
     if reg_clause is not None and reg_clause.reg_clause_id:
         label = f"{label}, s. {reg_clause.reg_clause_id}"
-    url = reverse("web:regulation_detail", args=[reg.pk])
+    url = regulation_url(reg.reg_id)
     return label, url, version.effective_date
 
 

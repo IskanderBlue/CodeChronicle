@@ -47,19 +47,19 @@ def regulation_fixtures(db):
 class TestRegulationDetailView:
     def test_renders_regulation(self, client: Client, regulation_fixtures):
         reg = regulation_fixtures["amendment"]
-        response = client.get(f"/regulation/{reg.pk}/")
+        response = client.get(f"/regulation/{reg.reg_id}/")
         assert response.status_code == 200
         assert "22/98" in response.content.decode()
         assert "1.(1)" in response.content.decode()
 
     def test_shows_action_pill(self, client: Client, regulation_fixtures):
         reg = regulation_fixtures["amendment"]
-        response = client.get(f"/regulation/{reg.pk}/")
+        response = client.get(f"/regulation/{reg.reg_id}/")
         content = response.content.decode()
         assert "Revoke and substitute" in content
 
     def test_404_for_missing(self, client: Client, regulation_fixtures):
-        response = client.get("/regulation/99999/")
+        response = client.get("/regulation/999/99/")
         assert response.status_code == 404
 
 
@@ -108,12 +108,12 @@ class TestChangeRedline:
     one strike with an empty substitution — more heat than light)."""
 
     def test_single_directive_shows_redline(self, client: Client, redline_reg):
-        content = client.get(f"/regulation/{redline_reg.pk}/").content.decode()
+        content = client.get(f"/regulation/{redline_reg.reg_id}/").content.decode()
         # The clean strike->sub redline is present and not labelled "Multiple".
         assert "line-through decoration-strike" in content
 
     def test_multiple_directives_show_multiple(self, client: Client, redline_reg):
-        content = client.get(f"/regulation/{redline_reg.pk}/").content.decode()
+        content = client.get(f"/regulation/{redline_reg.reg_id}/").content.decode()
         assert ">Multiple<" in content
 
     def test_multiple_directives_suppress_empty_substitution(
@@ -121,7 +121,7 @@ class TestChangeRedline:
     ) -> None:
         """The 92(2) clause must NOT render its collapsed strike 'and' with an
         empty substitution — that was the reported bug."""
-        content = client.get(f"/regulation/{redline_reg.pk}/").content.decode()
+        content = client.get(f"/regulation/{redline_reg.reg_id}/").content.decode()
         # Exactly one redline (the single-directive clause), not two.
         assert content.count("line-through decoration-strike") == 1
 
@@ -220,7 +220,7 @@ def test_clause_that_changes_no_provision_shows_the_reason(client: Client, stagg
         regulation=staggered_reg, reg_clause_id="1", reg_clause_text="The title is revoked.",
         out_of_scope_reason=RegClause.OutOfScopeReason.REGULATION_TITLE,
     )
-    content = client.get(f"/regulation/{staggered_reg.pk}/").content.decode()
+    content = client.get(f"/regulation/{staggered_reg.reg_id}/").content.decode()
     assert content.count("Changes the title of the regulation. This clause changes no provision.") == 1
 
 
@@ -230,7 +230,7 @@ class TestCommencementDisplay:
     own in-force date surface on the detail page."""
 
     def test_schedule_renders_when_staggered(self, client: Client, staggered_reg):
-        response = client.get(f"/regulation/{staggered_reg.pk}/")
+        response = client.get(f"/regulation/{staggered_reg.reg_id}/")
         content = response.content.decode()
         assert "Commencement schedule" in content
         assert "2016-01-01" in content          # the deferred in-force date
@@ -259,7 +259,7 @@ class TestCommencementDisplay:
         assert "Div B · Part 9" in content
 
     def test_clause_shows_own_in_force_date(self, client: Client, staggered_reg):
-        response = client.get(f"/regulation/{staggered_reg.pk}/")
+        response = client.get(f"/regulation/{staggered_reg.reg_id}/")
         content = response.content.decode()
         assert "In force" in content
         assert "2016-01-01" in content              # deferred clause's date
@@ -287,7 +287,7 @@ class TestCommencementDisplay:
             regulation=reg, reg_clause_id="1", target_id="1.1.1.1.",
             effective_date=date(2014, 1, 1), reg_clause_text="c",
         )
-        response = client.get(f"/regulation/{reg.pk}/")
+        response = client.get(f"/regulation/{reg.reg_id}/")
         content = response.content.decode()
         # No deferred record → the header's EFFECTIVE date is the whole story.
         assert "Commencement schedule" not in content
@@ -299,7 +299,7 @@ class TestCommencementPopup:
     CommencementProvenance (the *why* behind the in-force date)."""
 
     def test_marker_opens_popup_with_provenance(self, client: Client, staggered_reg):
-        content = client.get(f"/regulation/{staggered_reg.pk}/").content.decode()
+        content = client.get(f"/regulation/{staggered_reg.reg_id}/").content.decode()
         # Trigger wiring + teleported modal.
         assert "cmOpen" in content
         assert "x-teleport" in content
@@ -318,13 +318,14 @@ class TestClauseIndexAndOverflow:
     navigation) and caps long clause text behind an expand toggle."""
 
     def test_index_lists_each_clause(self, client: Client, staggered_reg):
-        response = client.get(f"/regulation/{staggered_reg.pk}/")
+        response = client.get(f"/regulation/{staggered_reg.reg_id}/")
         content = response.content.decode()
         assert 'aria-label="Clauses"' in content
-        # One jump link in the index per clause card.
-        assert content.count('href="#reg-clause-') == 2
+        # One jump link in the index per clause card, by its number.
+        assert staggered_reg.reg_clauses.count() == 2
         for reg_clause in staggered_reg.reg_clauses.all():
-            assert f'href="#reg-clause-{reg_clause.pk}"' in content
+            assert content.count(f'href="#{reg_clause.reg_clause_id}"') == 1
+            assert content.count(f'id="{reg_clause.reg_clause_id}"') == 1
         # Cards are observable, and the scroll-spy is wired.
         assert "data-reg-clause-anchor" in content
         assert "IntersectionObserver" in content
@@ -332,7 +333,7 @@ class TestClauseIndexAndOverflow:
     def test_long_content_is_collapsible_and_scrollable(
         self, client: Client, staggered_reg,
     ):
-        response = client.get(f"/regulation/{staggered_reg.pk}/")
+        response = client.get(f"/regulation/{staggered_reg.reg_id}/")
         content = response.content.decode()
         # Expand toggle + horizontal-scroll containment for wide e-Laws tables.
         assert "Show full text" in content
@@ -354,7 +355,7 @@ class TestClauseIndexAndOverflow:
                 regulation=reg, reg_clause_id=cid, target_id="1.1.1.1.",
                 reg_clause_text=f"clause {cid}",
             )
-        content = client.get(f"/regulation/{reg.pk}/").content.decode()
+        content = client.get(f"/regulation/{reg.reg_id}/").content.decode()
         # Index labels appear in numeric order, not lexicographic.
         positions = [content.index(f"cl. {cid}</span>") for cid in ["1", "2", "3", "10", "11"]]
         assert positions == sorted(positions)
@@ -366,7 +367,7 @@ class TestClauseIndexAndOverflow:
 class TestEditionChainView:
     def test_renders_chain(self, client: Client, regulation_fixtures):
         edition = regulation_fixtures["edition"]
-        response = client.get(f"/edition/{edition.pk}/chain/")
+        response = client.get(f"/edition/{edition.code_name}/chain/")
         assert response.status_code == 200
         content = response.content.decode()
         assert "403/97" in content
@@ -374,13 +375,13 @@ class TestEditionChainView:
 
     def test_shows_completeness_badge(self, client: Client, regulation_fixtures):
         edition = regulation_fixtures["edition"]
-        response = client.get(f"/edition/{edition.pk}/chain/")
+        response = client.get(f"/edition/{edition.code_name}/chain/")
         content = response.content.decode()
         # amendment_chain_complete defaults to False
         assert "incomplete" in content.lower() or "Incomplete" in content
 
     def test_404_for_missing(self, client: Client, regulation_fixtures):
-        response = client.get("/edition/99999/chain/")
+        response = client.get("/edition/OBC_1900/chain/")
         assert response.status_code == 404
 
 
@@ -577,13 +578,13 @@ def test_regulation_detail_batches_fallback_and_regulation_clause_targets(
 
     _add_pair(1)
     with CaptureQueriesContext(connection) as small_ctx:
-        resp_small = client.get(f"/regulation/{reg.pk}/")
+        resp_small = client.get(f"/regulation/{reg.reg_id}/")
     assert resp_small.status_code == 200
 
     for i in range(2, 6):
         _add_pair(i)
     with CaptureQueriesContext(connection) as large_ctx:
-        resp_large = client.get(f"/regulation/{reg.pk}/")
+        resp_large = client.get(f"/regulation/{reg.reg_id}/")
     assert resp_large.status_code == 200
     body = resp_large.content.decode()
     for i in range(1, 6):

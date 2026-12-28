@@ -159,7 +159,7 @@ class TestNotices:
         notice = self._notice(version)
 
         assert notice.source_label.endswith("183/88, cl. 95")
-        assert notice.source_url == f"/regulation/{regulation.pk}/#reg-clause-{clause.pk}"
+        assert notice.source_url == f"/regulation/{regulation.reg_id}/#{clause.reg_clause_id}"
 
     def test_a_batch_costs_one_query(self, corpus, django_assert_num_queries):
         versions = list(CodeEditionProvisionVersion.objects.select_related("provision"))
