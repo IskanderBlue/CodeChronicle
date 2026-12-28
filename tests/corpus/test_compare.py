@@ -539,7 +539,7 @@ class TestRedlineFloor:
             },
         ).content.decode()
         assert "Show the redline anyway" not in body
-        assert "diff-old-unchanged" in body or "diff-new-unchanged" in body
+        assert "diff-old-changed" in body and "diff-new-changed" in body
 
     def test_a_close_pair_is_redlined(self, client: Client, corpus, settings):
         settings.FREE_TIER_CODE_NAMES = FREE
