@@ -3,6 +3,7 @@
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
+from urllib.parse import quote
 
 from django.db.models import Q
 from django.urls import reverse
@@ -104,6 +105,20 @@ def resolve_version_refs(
     }
 
 
+def compare_url(a: str, b: str) -> str:
+    """``/compare/?a=…&b=…`` with the two reference paths left readable.
+
+    Slashes and dots are legal in a query value, and the whole point of
+    reusing the permalink form is that a reader can read the URL and build
+    one by hand.  Percent-encoding them would parse identically and read
+    like an internal id.
+
+    A space is not legal, and a container has one (``OBC_2006/B/Part 9/v0``).
+    A browser corrects it in a link, but a sitemap must hold a valid address.
+    """
+    return f"{reverse('web:compare')}?a={quote(a, safe='/()')}&b={quote(b, safe='/()')}"
+
+
 @dataclass(frozen=True)
 class PreparedPair:
     """The comparison a "Compare versions" control opens."""
@@ -118,11 +133,5 @@ class PreparedPair:
 
     @property
     def url(self) -> str:
-        """``/compare/?a=…&b=…`` with the references left readable.
-
-        Slashes and dots are legal in a query value, and the whole point of
-        reusing the permalink form is that a reader can read the URL and build
-        one by hand.  Percent-encoding them would parse identically and read
-        like an internal id.
-        """
-        return f"{reverse('web:compare')}?a={self.a.path}&b={self.b.path}"
+        """The address of the comparison.  See :func:`compare_url`."""
+        return compare_url(self.a.path, self.b.path)

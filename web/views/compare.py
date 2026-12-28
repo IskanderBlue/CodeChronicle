@@ -17,7 +17,6 @@ from typing import Any
 from django.contrib.auth.views import redirect_to_login
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
-from django.urls import reverse
 from django.utils import timezone
 
 from accounts.access import edition_allowed, edition_gate
@@ -31,6 +30,7 @@ from corpus.lineage.compare import (
     version_ref,
     version_timeline,
 )
+from corpus.lineage.version_refs import compare_url
 from corpus.permalinks import provision_permalink_url
 from corpus.printing.page_crops import build_crops
 from corpus.printing.print_options import apply_tables_mode, resolve_tables_mode, toggle_query
@@ -259,10 +259,7 @@ def compare_versions(request: HttpRequest, for_print: bool = False) -> HttpRespo
             "tables_toggle_query": toggle_query(request.GET, tables_separate),
             "retrieved": timezone.localdate(),
             "site_origin": site_origin(request),
-            "comparison_path": (
-                f"{reverse('web:compare')}"
-                f"?a={side_a['ref']}&b={side_b['ref']}"
-            ),
+            "comparison_path": compare_url(side_a["ref"], side_b["ref"]),
             "side_a": side_a,
             "side_b": side_b,
             # Both sides: a cross-edition pair is two provisions first

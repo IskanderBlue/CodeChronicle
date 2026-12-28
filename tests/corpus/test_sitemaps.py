@@ -307,6 +307,20 @@ class TestCompareSitemap:
         assert "/compare/?a=OBC_2006/B/1.1.1.1./v0&amp;b=OBC_2006/B/1.1.1.1./v2" in body
         assert "OBC_2012" not in body
 
+    def test_a_container_with_a_space_has_a_valid_address(self, client, obc_2006_edition):
+        part = CodeEditionProvision.objects.create(
+            edition=obc_2006_edition, provision_id="Part 1", level="part", division="C",
+        )
+        for version, start in enumerate((date(2006, 12, 31), date(2010, 4, 1))):
+            CodeEditionProvisionVersion.objects.create(
+                provision=part, version=version, effective_date=start, title="General",
+                html="<p>General</p>",
+            )
+        url = "/compare/?a=OBC_2006/C/Part%201/v0&b=OBC_2006/C/Part%201/v1"
+        sitemap = CompareSitemap()
+        assert url in [sitemap.location(item) for item in sitemap.items()]
+        assert client.get(url).status_code == 200
+
     def test_respects_intra_edition_subject_breaks_and_moves(
         self, obc_2006_edition, pro_obc_2012_edition
     ):
