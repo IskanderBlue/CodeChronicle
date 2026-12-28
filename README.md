@@ -1,6 +1,6 @@
 # CodeChronicle
 
-Historical Canadian Building Code Search - Find code requirements for buildings constructed at specific dates.
+Historical Canadian Building Code Search — find the exact in-force code wording for buildings constructed or renovated at specific dates, with full amending-regulation provenance.
 
 ## Quick Start
 
@@ -18,56 +18,45 @@ pip install -e ".[dev]"
 
 # Create .env from template
 copy .env.example .env
-# Edit .env with your API keys
+# Edit .env with your API keys and DATABASE_URL
+
+# Start local PostgreSQL (optional, via Docker)
+docker-compose up -d
 
 # Run migrations
 python manage.py migrate
-```
 
-If you prefer to use PostgreSQL locally:
+# Build Tailwind CSS (v4.3.0 standalone CLI)
+./tailwindcss -i static/css/input.css -o static/css/tailwind.css --minify
 
-```bash
-# Local Development with Docker (PostgreSQL)
-
-# Start the database
-docker-compose up -d
-
-# In your .env file
-DATABASE_URL=postgres://postgres:postgres@localhost:5432/code_chronicle
-```
-
-Finally:
-
-```bash
-# Create superuser
+# Create superuser & run development server
 python manage.py createsuperuser
-
-# Run development server
 python manage.py runserver
 ```
 
 ## Project Structure
 
-```
+Packages are layered in dependency order (each imports downward only):
 
+```text
 CodeChronicle/
-├── code_chronicle/     # Django project settings
-├── api/                # API endpoints (Django Ninja)
-├── core/               # Models, middleware, frontend views
-├── config/             # Code metadata and map loading
-├── templates/          # HTML templates
-└── prompts-and-notes/  # Planning notes (not deployed)
-
+├── code_chronicle/     # Django project settings (base, development, production)
+├── shared/             # Low-level utilities (dates, IP, email, HTML, cache locks)
+├── data/               # Fixed reference data (keywords, synonyms, limits, applicability)
+├── core/               # Django models, migrations, admin
+├── accounts/           # Access gating, teams, pricing, allauth adapters
+├── telemetry/          # Engagement events, insights, reading ledger
+├── corpus/             # Permalinks, SEO, subtrees, citations, lineage, verification, printing
+├── search/             # Search service, BM25F engine, LLM query parser, formatters
+├── web/                # URLs, middleware, frontend views, Django Ninja API (/api/*)
+├── static/             # CSS (Tailwind v4 input.css, landing.css, elaws.css), JS, vendored scripts
+├── templates/          # Django templates and HTMX partials
+└── tests/              # Pytest suite (mirrored per package)
 ```
 
 ## Environment Variables
 
-See `.env.example` for required configuration.
-
-## Notes
-
-Currently relies upon [Canada_building_code_mcp](https://github.com/DavidCho1999/Canada_building_code_mcp) for maps.
-Historical maps still under construction.
+See `.env.example` for required configuration (`DATABASE_URL`, `ANTHROPIC_API_KEY`, `CLAUDE_MODEL`, etc.).
 
 ## License
 

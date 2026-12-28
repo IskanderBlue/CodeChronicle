@@ -32,5 +32,4 @@ CSRF_COOKIE_SECURE = False
 # MIDDLEWARE.insert(0, 'debug_toolbar.middleware.DebugToolbarMiddleware')
 
 # Required for django.template.context_processors.debug to set debug=True in templates
-# (used to toggle between Tailwind CDN in dev vs compiled CSS in production)
 INTERNAL_IPS = ['127.0.0.1']

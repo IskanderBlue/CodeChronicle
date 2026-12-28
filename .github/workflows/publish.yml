@@ -68,6 +68,9 @@ jobs:
         run: |
           pip install --require-hashes --only-binary :all: -r requirements-dev.lock
 
+      - name: Check for missing or conflicting migrations
+        run: python manage.py makemigrations --check --dry-run
+
       - name: Run database migrations for CI
         run: python manage.py migrate --noinput
 
