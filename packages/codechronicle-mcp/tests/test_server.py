@@ -166,3 +166,36 @@ class TestMCPServer:
         assert reply is not None
         assert reply["result"]["isError"] is True
         assert "Unknown tool" in reply["result"]["content"][0]["text"]
+
+    def test_ping_returns_empty_result(self) -> None:
+        client = CodeChronicleClient(api_key="cc_live_key", base_url="https://example.test")
+        server = MCPServer(client)
+        reply = server.handle_message({"jsonrpc": "2.0", "id": 42, "method": "ping"})
+        assert reply == {"jsonrpc": "2.0", "id": 42, "result": {}}
+
+    def test_timeout_returns_error_result_and_keeps_server_alive(self) -> None:
+        client = CodeChronicleClient(
+            api_key="cc_live_key", base_url="https://example.test", timeout=60.0
+        )
+        server = MCPServer(client)
+        requests = [
+            {
+                "jsonrpc": "2.0",
+                "id": 10,
+                "method": "tools/call",
+                "params": {"name": "search_code", "arguments": {"query": "stairs"}},
+            },
+            {"jsonrpc": "2.0", "id": 11, "method": "ping"},
+        ]
+        stdin = io.StringIO("\n".join(json.dumps(r) for r in requests) + "\n")
+        stdout = io.StringIO()
+
+        with patch("codechronicle_mcp.client.urlopen", side_effect=TimeoutError("timed out")):
+            server.serve(stdin=stdin, stdout=stdout)
+
+        replies = [json.loads(line) for line in stdout.getvalue().splitlines() if line.strip()]
+        assert len(replies) == 2
+        assert replies[0]["id"] == 10
+        assert replies[0]["result"]["isError"] is True
+        assert "timed out after 60s" in replies[0]["result"]["content"][0]["text"]
+        assert replies[1] == {"jsonrpc": "2.0", "id": 11, "result": {}}

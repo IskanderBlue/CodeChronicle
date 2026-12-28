@@ -10,7 +10,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 DEFAULT_BASE_URL = "https://www.codechronicle.ca"
-DEFAULT_TIMEOUT_SECONDS = 30.0
+DEFAULT_TIMEOUT_SECONDS = 60.0
 
 
 class CodeChronicleError(RuntimeError):
@@ -86,9 +86,17 @@ class CodeChronicleClient:
                 f"CodeChronicle API error ({exc.code}): {detail}",
                 status_code=exc.code,
             ) from exc
+        except TimeoutError as exc:
+            raise CodeChronicleError(
+                f"CodeChronicle API request timed out after {self.timeout:.0f}s."
+            ) from exc
         except URLError as exc:
             raise CodeChronicleError(
                 f"Could not reach CodeChronicle API at {self.base_url}: {exc.reason}"
+            ) from exc
+        except OSError as exc:
+            raise CodeChronicleError(
+                f"Network error talking to CodeChronicle API at {self.base_url}: {exc}"
             ) from exc
 
     def search(

@@ -141,6 +141,13 @@ class MCPServer:
         if method == "notifications/initialized":
             return None
 
+        if method == "ping":
+            return {
+                "jsonrpc": "2.0",
+                "id": msg_id,
+                "result": {},
+            }
+
         if method == "initialize":
             return {
                 "jsonrpc": "2.0",
