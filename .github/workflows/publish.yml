@@ -10,9 +10,8 @@ name: Build, publish, and deploy CodeChronicle
 on:
   push:
     branches: [main]
-    # A deploy empties the 30-day page cache on the VM, and the refill wakes the
-    # database.  So a push that changes only these files does not deploy.  Such a
-    # commit has no image, so it is not a valid rollback tag.
+    # These files are not in the image, so a push that changes only them does not
+    # deploy.  Such a commit has no image, so it is not a valid rollback tag.
     paths-ignore:
       - "**/*.md"
       - "docs/**"
@@ -23,6 +22,10 @@ on:
       deploy_tag:
         description: Docker image tag to deploy (use a previous commit SHA to roll back)
         required: true
+        type: string
+      refresh_pages:
+        description: "Cached pages to replace: auto, all, none, or paths (/,/compare/*)"
+        default: auto
         type: string
 
 # Each action is pinned to a commit, because a tag can be moved to other code
@@ -158,17 +161,25 @@ jobs:
 
     env:
       DEPLOY_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_tag || github.sha }}
+      REFRESH_PAGES: ${{ inputs.refresh_pages || 'auto' }}
 
     steps:
       - name: Check out repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+          # All commits, to compare the running image with the new one.
+          fetch-depth: 0
 
       - name: Validate deploy tag
         run: |
           if [[ ! "${DEPLOY_TAG}" =~ ^(latest|[0-9a-f]{40})$ ]]; then
             echo "Invalid DEPLOY_TAG: '${DEPLOY_TAG}'. Expected 'latest' or a 40-character lowercase hex SHA." >&2
+            exit 1
+          fi
+          # This value goes into a shell command on the VM.
+          if [[ ! "${REFRESH_PAGES}" =~ ^[A-Za-z0-9/_.,*-]+$ ]]; then
+            echo "Invalid refresh_pages: '${REFRESH_PAGES}'." >&2
             exit 1
           fi
 
@@ -221,13 +232,29 @@ jobs:
             --tunnel-through-iap \
             --command "sudo docker run --rm --interactive --network host --env-file /home/codechroniclenet/.env ghcr.io/iskanderblue/codechroniclenet:${DEPLOY_TAG} /app/scripts/migrate-as-owner.sh"
 
+      # Before the deploy, because the deploy replaces the running image.  If the
+      # VM does not answer here, the script says "all".
+      - name: Find the cached pages to replace
+        run: |
+          page_scope="${REFRESH_PAGES}"
+          if [ "${page_scope}" = "auto" ]; then
+            live_image=$(gcloud compute ssh "${{ vars.GCP_INSTANCE_NAME }}" \
+              --project "${{ vars.GCP_PROJECT_ID }}" \
+              --zone "${{ vars.GCP_ZONE }}" \
+              --tunnel-through-iap \
+              --command "sudo docker inspect -f '{{.Config.Image}}' codechroniclenet-web") || live_image=""
+            page_scope=$(python3 scripts/page_cache_scope.py --live-image "${live_image}" --new "${DEPLOY_TAG}")
+          fi
+          echo "Pages to replace: ${page_scope}"
+          echo "PAGE_SCOPE=${page_scope}" >> "${GITHUB_ENV}"
+
       - name: Deploy application container
         run: |
           gcloud compute ssh "${{ vars.GCP_INSTANCE_NAME }}" \
             --project "${{ vars.GCP_PROJECT_ID }}" \
             --zone "${{ vars.GCP_ZONE }}" \
             --tunnel-through-iap \
-            --command "sudo bash /home/codechroniclenet/deploy-web.sh ghcr.io/iskanderblue/codechroniclenet:${DEPLOY_TAG}"
+            --command "sudo bash /home/codechroniclenet/deploy-web.sh ghcr.io/iskanderblue/codechroniclenet:${DEPLOY_TAG} '${PAGE_SCOPE}'"
 
       - name: Smoke test production health endpoint
         run: |

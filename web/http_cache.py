@@ -86,9 +86,9 @@ EDGE_MAX_AGE = 3600
 #:
 #: nginx obeys ``X-Accel-Expires`` and removes it, so the edge and the browser
 #: still see only ``Cache-Control``.  Nothing checks the stamp on a hit, so the
-#: copy must be cleared when the pages change: ``deploy-web.sh`` clears it on
-#: every deploy, and a corpus load needs the clear by hand (``CLAUDE.md``).
-#: This value is the limit when somebody forgets.
+#: copy must be replaced when the pages change.  A deploy replaces the pages
+#: that it can change (``scripts/page_cache_scope.py``), and a corpus load needs
+#: a command by hand (``docs/architecture.md``).
 ORIGIN_CACHE_SECONDS = 30 * 24 * 3600
 
 
@@ -173,7 +173,7 @@ def nginx_kept(view: Callable[..., HttpResponse]) -> Callable[..., HttpResponse]
       and nginx would give that token to everybody.
       ``tests/web/test_http_cache.py`` checks each page.
     * **Nothing that changes without a deploy or a corpus load**, because those
-      are the two events that clear the cache.  The pricing page fails this:
+      are the two events that replace the pages.  The pricing page fails this:
       its price follows the Stripe dashboard.
     """
 

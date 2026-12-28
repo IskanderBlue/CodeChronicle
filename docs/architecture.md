@@ -61,12 +61,22 @@ python manage.py load_edition --source ../CodeChronicleMapping/data/outputs
 # else restores them.  Pass --skip-consolidations to stop that.
 python manage.py load_edition --source ../CodeChronicleMapping/data/outputs --all
 
-# After a load to production, clear the nginx page cache.  A load does not
-# deploy, and nothing else tells nginx that the pages changed.  Without this,
-# anonymous readers see the old pages for up to 30 days.
+# After a load to production, replace the pages that nginx keeps.  A load does
+# not deploy, and nothing else tells nginx that the pages changed.  The job takes
+# an hour or more, and an old page answers until its new copy is ready.
+gcloud compute ssh codechroniclenet-vm --zone=us-central1-a --project=codechronicle-487104 \
+    --tunnel-through-iap \
+    --command "sudo python3 /home/codechroniclenet/refresh-pages.py --request all"
+
+# If an old page must not stay for that hour (a wrong legal text), empty the
+# cache first.  Then run the command above.
 gcloud compute ssh codechroniclenet-vm --zone=us-central1-a --project=codechronicle-487104 \
     --tunnel-through-iap --command "sudo docker exec codechroniclenet-nginx \
     find /var/cache/nginx/pages -mindepth 1 -delete && sudo docker restart codechroniclenet-nginx"
+
+# See what the job did.
+gcloud compute ssh codechroniclenet-vm --zone=us-central1-a --project=codechronicle-487104 \
+    --tunnel-through-iap --command "sudo journalctl -u cc-pages -n 30 --no-pager"
 
 # Tell the people who asked for an edition that it has landed. Run by hand,
 # when an edition ships. Prints a report and sends nothing without --send;
@@ -803,7 +813,7 @@ window, not a cost.
 still reads `CorpusCurrency`, so it wakes the Neon compute. The bots come back
 to a URL days later, after the edge copy has gone: over 7 days to 24 September
 2026, 76% of the read-page requests were repeats. The nginx config is in the
-Terraform repo (`modules/compute/startup.sh`). Seven rules:
+Terraform repo (`modules/compute/startup.sh`). Nine rules:
 
 - **The time is 30 days, not 7.** At 7 days the entries expired one at a time
   through the day. That made about 965 misses a day in December 2026, and the
@@ -822,10 +832,19 @@ Terraform repo (`modules/compute/startup.sh`). Seven rules:
 - **A session cookie bypasses the cache**, in both directions: nginx does not
   answer from the cache, and nginx does not keep the answer. A `messages`
   cookie does the same, because a kept page cannot show a waiting notice.
-- **Nothing checks a cached page against the corpus.** `deploy-web.sh` clears
-  the cache on every deploy. A corpus load does not deploy, so clear the cache
-  by hand after a load (see "Commands"). If nobody clears it, the old pages
-  stay for up to 30 days.
+- **A job fills the cache before the crawlers do** (`refresh-pages.py` in the
+  Terraform repo, `cc-pages.service` on the VM). In December 2026 the crawlers
+  asked for 847 different URLs in 898 requests, so a cache that waits for the
+  first request did not help. The job starts at the sitemap and follows the
+  links, so it finds the old versions too. It has the agent name
+  `PAGE_REFRESH_USER_AGENT`, and its visits record no `EngagementEvent`.
+- **A deploy does not empty the cache.** `scripts/page_cache_scope.py` compares
+  the running image with the new commit and names the pages that can change. The
+  job replaces those pages one at a time. A file with no rule means all pages.
+  To choose the pages by hand, start the workflow with `refresh_pages`.
+- **Nothing checks a cached page against the corpus.** A corpus load does not
+  deploy, so start the job by hand after a load (see "Commands"). If nobody
+  starts it, the old pages stay until the timer replaces them, on day 1 or 16.
 - **A cache hit records no `EngagementEvent`**, as a 304 does not.
 
 `X-Page-Cache` on a response shows `HIT`, `MISS` or `BYPASS`.

@@ -24,6 +24,7 @@ from core.models import (
     Regulation,
     User,
 )
+from telemetry.events import PAGE_REFRESH_USER_AGENT
 from web.http_cache import EDGE_MAX_AGE, ORIGIN_CACHE_SECONDS
 
 PERMALINK = reverse(
@@ -324,3 +325,23 @@ class TestTheLightPages:
     def test_pricing_is_not_kept(self, client: Client, corpus):
         """The price follows the Stripe dashboard, with no deploy to clear a copy."""
         assert "X-Accel-Expires" not in client.get(reverse("web:pricing"))
+
+
+@pytest.mark.django_db
+class TestThePageRefreshJob:
+    """The job on the VM opens every page.  It is not a reader."""
+
+    def test_it_gets_the_page_that_a_crawler_gets_and_records_no_view(
+        self, client: Client, corpus
+    ):
+        response = client.get(PERMALINK, HTTP_USER_AGENT=PAGE_REFRESH_USER_AGENT)
+        assert response.status_code == 200
+        assert response["X-Accel-Expires"] == str(ORIGIN_CACHE_SECONDS)
+        assert not EngagementEvent.objects.exists()
+        client.get(PERMALINK, HTTP_USER_AGENT="Googlebot")
+        assert EngagementEvent.objects.count() == 1
+
+    def test_the_agent_name_hides_no_signed_in_reader(self, client: Client, corpus):
+        client.force_login(User.objects.create_user(email="r@example.com", password="x"))
+        client.get(PERMALINK, HTTP_USER_AGENT=PAGE_REFRESH_USER_AGENT)
+        assert EngagementEvent.objects.count() == 1

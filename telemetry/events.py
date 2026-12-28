@@ -21,6 +21,10 @@ from shared.ip import extract_client_ip
 
 logger = logging.getLogger(__name__)
 
+#: The job on the VM that fills the page cache (``refresh-pages.py`` in the
+#: Terraform repository).  It opens every public page, and it is not a reader.
+PAGE_REFRESH_USER_AGENT = "CodeChronicle-page-refresh"
+
 
 def _coerce_search_id(value: Any) -> int | None:
     """Parse a search id that arrives as a query-string/body string.
@@ -86,7 +90,17 @@ def record_event(
     may be a raw string (it usually arrives via a query param) — it's coerced
     and silently dropped if invalid.  Returns the created row, or ``None`` if
     the write failed (logged, never raised).
+
+    An anonymous GET from the page-refresh job writes nothing.  Only a GET: a
+    search is a POST, and its events are part of the daily search limit, which
+    a borrowed agent name must not switch off.
     """
+    if (
+        request.method == "GET"
+        and request.headers.get("User-Agent") == PAGE_REFRESH_USER_AGENT
+        and not request.user.is_authenticated
+    ):
+        return None
     try:
         # Attribute access (not getattr) so django-stubs narrows away
         # AnonymousUser via the Literal[False] is_authenticated — the FK takes
